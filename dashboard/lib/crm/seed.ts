@@ -1,6 +1,6 @@
 import { zonedDateTime, addDays } from "../time";
 import { addMonths } from "./status";
-import type { Activity, Company, Contact, CrmDb, Deal, TeamMember } from "./types";
+import type { Activity, AuditEntry, Company, Contact, CrmDb, Deal, Presence, TeamMember } from "./types";
 
 const ERIC = "fetcho@fdcav.com";
 const JORDAN = "jordan.hale@fdcav.com";
@@ -384,7 +384,108 @@ export function buildSeed(today: string): CrmDb {
     }),
   ];
 
-  return { version: 1, companies, contacts, deals, team };
+  const audit: AuditEntry[] = [
+    {
+      id: "audit-signin-eric",
+      at: at(addDays(today, -5), 8),
+      actorEmail: ERIC,
+      actorName: "Eric Fetcho",
+      action: "session.signin",
+      summary: "Eric Fetcho signed in.",
+    },
+    {
+      id: "audit-slack-jordan",
+      at: at(addDays(today, -4), 9),
+      actorEmail: ERIC,
+      actorName: "Eric Fetcho",
+      action: "team.slack",
+      field: "slackUserId",
+      oldValue: "None",
+      newValue: "U01JORDANH",
+      summary: "Eric Fetcho updated the Slack ID for Jordan Hale.",
+    },
+    {
+      id: "audit-role-jordan",
+      at: at(addDays(today, -4), 9),
+      actorEmail: ERIC,
+      actorName: "Eric Fetcho",
+      action: "team.role",
+      field: "role",
+      oldValue: "ADMIN",
+      newValue: "SALES",
+      summary: "Eric Fetcho changed Jordan Hale from ADMIN to SALES.",
+    },
+    {
+      id: "audit-foellinger-follow",
+      at: at(addDays(today, -2), 11),
+      actorEmail: ERIC,
+      actorName: "Eric Fetcho",
+      action: "deal.followup",
+      dealId: "deal-foellinger",
+      dealName: "Foellinger Summer Kickoff",
+      field: "followUpDate",
+      oldValue: addDays(today, 5),
+      newValue: addDays(today, -2),
+      summary: `Follow-up on Foellinger Summer Kickoff: ${addDays(today, 5)} → ${addDays(today, -2)}.`,
+    },
+    {
+      id: "audit-parkview-value",
+      at: at(addDays(today, -2), 11),
+      actorEmail: JORDAN,
+      actorName: "Jordan Hale",
+      action: "deal.value",
+      dealId: "deal-parkview-summit",
+      dealName: "Parkview Leadership Summit",
+      field: "value",
+      oldValue: "$38,400",
+      newValue: "$41,200",
+      summary: "Estimated value on Parkview Leadership Summit: $38,400 → $41,200.",
+    },
+    {
+      id: "audit-embassy-stage",
+      at: at(addDays(today, -1), 15),
+      actorEmail: ERIC,
+      actorName: "Eric Fetcho",
+      action: "deal.stage",
+      dealId: "deal-embassy-gala",
+      dealName: "Embassy Theatre Gala",
+      field: "stage",
+      oldValue: "Contacted",
+      newValue: "Discovery / Site Visit",
+      summary: "Moved Embassy Theatre Gala from Contacted to Discovery / Site Visit.",
+    },
+    {
+      id: "audit-headwaters",
+      at: at(addDays(today, -1), 9),
+      actorEmail: JORDAN,
+      actorName: "Jordan Hale",
+      action: "deal.created",
+      dealId: "deal-headwaters-wedding",
+      dealName: "Headwaters Park Wedding",
+      newValue: "Headwaters Park Wedding · $11,200",
+      summary: "Created Headwaters Park Wedding for Headwaters Park Alliance.",
+    },
+    {
+      id: "audit-usf-call",
+      at: at(addDays(today, -1), 14),
+      actorEmail: PRIYA,
+      actorName: "Priya Shah",
+      action: "deal.call",
+      dealId: "deal-usf",
+      dealName: "USF Commencement",
+      newValue: "Walked the arena. IMAG package is the open question.",
+      summary: "Call on USF Commencement.",
+    },
+  ] satisfies AuditEntry[];
+  audit.sort((a, b) => b.at.localeCompare(a.at));
+
+  const presence: Presence[] = [
+    { email: ERIC, name: "Eric Fetcho", lastSignInAt: at(today, 8), lastActiveAt: at(today, 9) },
+    { email: JORDAN, name: "Jordan Hale", lastSignInAt: at(addDays(today, -1), 11), lastActiveAt: at(addDays(today, -1), 16) },
+    { email: PRIYA, name: "Priya Shah", lastSignInAt: at(addDays(today, -3), 10), lastActiveAt: at(addDays(today, -1), 14) },
+  ];
+
+  return { version: 1, companies, contacts, deals, team, audit, presence };
 }
 
 function deal(input: {

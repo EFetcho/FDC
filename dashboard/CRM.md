@@ -24,8 +24,12 @@ The first time someone on an allowed domain signs in, they are added as Sales. A
 
 Roles:
 
-- **Admin** — pipeline, deals, companies, team roles, Slack member IDs, test reminder.
+- **Admin** — pipeline, deals, companies, team roles, Slack member IDs, the activity log, and the test reminder.
 - **Sales** — pipeline, deals, companies, and contacts.
+
+The header theme control is Light, Dark, or System. System is the default and follows the phone or computer. The choice is saved in this browser. On a phone, Menu opens the same pages, and the pipeline shows one stage at a time.
+
+**Activity** (admins) lists each person’s last sign-in, last active time, and a change log: stage moves, follow-up dates, values, notes, calls, emails, roles, and Slack IDs, with the old value and the new value.
 
 ## Google OAuth
 

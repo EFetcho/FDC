@@ -1,6 +1,7 @@
 import { dateKey, formatDayLabel } from "../time";
 import { UserFacingError } from "../errors";
 import { adminEmails } from "./access";
+import { auditDealDiff, recordAudit, snapshotDeal } from "./audit";
 import { formatMoney } from "./format";
 import { rebookDate } from "./status";
 import type { Actor, ActivityKind, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember } from "./types";
@@ -97,6 +98,7 @@ function findDeal(db: CrmDb, id: string): Deal {
 export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: Actor, now = new Date()): Deal {
   const deal = findDeal(db, id);
   const today = dateKey(now);
+  const before = snapshotDeal(db, deal);
   const notes: string[] = [];
 
   if (has(patch, "eventName") && patch.eventName !== undefined) {
@@ -249,6 +251,7 @@ export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: A
   }
 
   if (notes.length === 0) return deal;
+  auditDealDiff(db, deal, before, actor, now);
   const kind: ActivityKind = followTouched && notes.length === 1 ? "followup" : notes.some((note) => note.startsWith("Moved")) ? "stage" : "note";
   pushActivity(deal, kind, notes.join(" "), actor, now);
   return deal;
@@ -324,6 +327,16 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
     activities: [],
   };
   pushActivity(deal, "system", `Lead created. ${formatMoney(deal.value)} · ${deal.source}.`, actor, now);
+  recordAudit(db, {
+    at: now.toISOString(),
+    actorEmail: actor.email,
+    actorName: actor.name,
+    action: "deal.created",
+    dealId: deal.id,
+    dealName: deal.eventName,
+    newValue: `${deal.eventName} · ${formatMoney(deal.value)}`,
+    summary: `Created ${deal.eventName} for ${company.name}.`,
+  });
   db.deals.unshift(deal);
   return { deal, company, contact };
 }
@@ -336,11 +349,24 @@ export function addTouch(db: CrmDb, id: string, input: TouchInput, actor: Actor,
     throw new UserFacingError("That touchpoint type is not supported.");
   }
   pushActivity(deal, input.kind, text, actor, now);
+  const action = input.kind === "email" ? "deal.email" : input.kind === "call" ? "deal.call" : "deal.note";
+  recordAudit(db, {
+    at: now.toISOString(),
+    actorEmail: actor.email,
+    actorName: actor.name,
+    action,
+    dealId: deal.id,
+    dealName: deal.eventName,
+    newValue: text.slice(0, 180),
+    summary: `${input.kind === "note" ? "Note" : input.kind === "email" ? "Email" : "Call"} on ${deal.eventName}.`,
+  });
   return deal;
 }
 
-export function saveTeam(db: CrmDb, incoming: TeamMember[], actorEmail: string): void {
+export function saveTeam(db: CrmDb, incoming: TeamMember[], actor: Actor, now = new Date()): void {
+  const actorEmail = actor.email.toLowerCase();
   if (!Array.isArray(incoming) || incoming.length === 0) throw new UserFacingError("The team needs at least one person.");
+  const previous = db.team.map((member) => ({ ...member }));
   const next: TeamMember[] = [];
   const seen = new Set<string>();
   for (const person of incoming) {
@@ -365,6 +391,35 @@ export function saveTeam(db: CrmDb, incoming: TeamMember[], actorEmail: string):
     throw new UserFacingError("You can't remove your own admin access from this screen.");
   }
   db.team = next;
+  const at = now.toISOString();
+  for (const member of next) {
+    const old = previous.find((item) => item.email === member.email);
+    if (!old) continue;
+    if (old.role !== member.role) {
+      recordAudit(db, {
+        at,
+        actorEmail,
+        actorName: actor.name,
+        action: "team.role",
+        field: "role",
+        oldValue: old.role,
+        newValue: member.role,
+        summary: `${actor.name} changed ${member.name} from ${old.role} to ${member.role}.`,
+      });
+    }
+    if ((old.slackUserId || "") !== (member.slackUserId || "")) {
+      recordAudit(db, {
+        at,
+        actorEmail,
+        actorName: actor.name,
+        action: "team.slack",
+        field: "slackUserId",
+        oldValue: old.slackUserId || "None",
+        newValue: member.slackUserId || "None",
+        summary: `${actor.name} updated the Slack ID for ${member.name}.`,
+      });
+    }
+  }
 }
 
 export function upsertTeamMember(db: CrmDb, input: { email: string; name: string }): TeamMember {

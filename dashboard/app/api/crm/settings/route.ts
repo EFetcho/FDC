@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     if (!Array.isArray(body.team)) throw new UserFacingError("The team update was not valid.");
     const team = body.team as TeamMember[];
     const { db } = await mutateCrm((db) => {
-      saveTeam(db, team, session.email);
+      saveTeam(db, team, session);
     });
     return publish(db, today);
   } catch (error) {

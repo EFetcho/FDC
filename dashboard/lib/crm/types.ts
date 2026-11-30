@@ -79,6 +79,43 @@ export type TeamMember = {
   slackUserId: string;
 };
 
+export const AUDIT_ACTIONS = [
+  "deal.created",
+  "deal.stage",
+  "deal.followup",
+  "deal.value",
+  "deal.updated",
+  "deal.note",
+  "deal.email",
+  "deal.call",
+  "team.role",
+  "team.slack",
+  "session.signin",
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export type AuditEntry = {
+  id: string;
+  at: string;
+  actorEmail: string;
+  actorName: string;
+  action: AuditAction;
+  summary: string;
+  dealId?: string;
+  dealName?: string;
+  field?: string;
+  oldValue?: string;
+  newValue?: string;
+};
+
+export type Presence = {
+  email: string;
+  name: string;
+  lastSignInAt?: string;
+  lastActiveAt?: string;
+};
+
 export type Deal = {
   id: string;
   eventName: string;
@@ -112,6 +149,8 @@ export type CrmDb = {
   contacts: Contact[];
   deals: Deal[];
   team: TeamMember[];
+  audit: AuditEntry[];
+  presence: Presence[];
 };
 
 export type Actor = {

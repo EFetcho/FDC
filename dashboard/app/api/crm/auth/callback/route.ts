@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { appOrigin, demoMode } from "../../../../../lib/config";
 import { exchangeCode, fetchGoogleProfile } from "../../../../../lib/google";
 import { crmEmailAllowed } from "../../../../../lib/crm/access";
-import { ensureMember, loadCrm } from "../../../../../lib/crm/db";
+import { ensureMember, loadCrm, recordSignIn } from "../../../../../lib/crm/db";
 import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,7 @@ export async function GET(request: Request) {
     if (!crmEmailAllowed(profile.email)) return fail(request, "denied");
     const db = await loadCrm();
     await ensureMember(db, { email: profile.email, name: profile.name });
+    await recordSignIn({ email: profile.email, name: profile.name });
     const { token, exp } = await createCrmToken({ email: profile.email, name: profile.name, demo: demoMode() });
     const response = NextResponse.redirect(new URL("/crm", appOrigin(request)));
     response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));

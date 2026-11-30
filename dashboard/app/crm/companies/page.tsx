@@ -34,14 +34,14 @@ export default async function CompaniesPage() {
                   const row = companySummary(db, company, today);
                   return (
                     <tr key={company.id}>
-                      <td>
+                      <td data-label="Company">
                         <Link href={`/crm/companies/${company.id}`}>{company.name}</Link>
                         <p className="quiet">{company.city}</p>
                       </td>
-                      <td>{row.openCount}</td>
-                      <td>{row.wonCount}</td>
-                      <td>{row.openLabel}</td>
-                      <td>{row.totalLabel}</td>
+                      <td data-label="Open">{row.openCount}</td>
+                      <td data-label="Won">{row.wonCount}</td>
+                      <td data-label="Open value">{row.openLabel}</td>
+                      <td data-label="Total value">{row.totalLabel}</td>
                     </tr>
                   );
                 })}
@@ -71,15 +71,15 @@ export default async function CompaniesPage() {
                   const href = phoneHref(contact.phone);
                   return (
                     <tr key={contact.id}>
-                      <td>
+                      <td data-label="Name">
                         <strong>{contact.name}</strong>
                         <p className="quiet">{contact.title}</p>
                         {contact.email ? <p className="quiet"><a href={`mailto:${contact.email}`}>{contact.email}</a></p> : null}
                       </td>
-                      <td><Link href={`/crm/companies/${contact.companyId}`}>{row.companyName}</Link></td>
-                      <td>{href ? <a href={href}>{phoneLabel(contact.phone)}</a> : "—"}</td>
-                      <td>{row.openCount}</td>
-                      <td>{row.totalLabel}</td>
+                      <td data-label="Company"><Link href={`/crm/companies/${contact.companyId}`}>{row.companyName}</Link></td>
+                      <td data-label="Phone">{href ? <a href={href}>{phoneLabel(contact.phone)}</a> : "—"}</td>
+                      <td data-label="Open deals">{row.openCount}</td>
+                      <td data-label="Total value">{row.totalLabel}</td>
                     </tr>
                   );
                 })}

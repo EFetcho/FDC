@@ -2,6 +2,7 @@ import { demoMode } from "../config";
 import { dateKey } from "../time";
 import { UserFacingError } from "../errors";
 import { store } from "../store";
+import { ensureCrmLists, markPresence, recordAudit } from "./audit";
 import { upsertTeamMember } from "./mutate";
 import { buildSeed } from "./seed";
 import type { CrmDb } from "./types";
@@ -9,7 +10,7 @@ import type { CrmDb } from "./types";
 const KEY = "crm:database";
 
 function emptyDb(): CrmDb {
-  return { version: 1, companies: [], contacts: [], deals: [], team: [] };
+  return { version: 1, companies: [], contacts: [], deals: [], team: [], audit: [], presence: [] };
 }
 
 function parseDb(raw: string): CrmDb {
@@ -25,6 +26,7 @@ function parseDb(raw: string): CrmDb {
     throw new UserFacingError("The CRM data could not be read.", 500);
   }
   db.version = 1;
+  ensureCrmLists(db);
   return db;
 }
 
@@ -58,6 +60,19 @@ export async function ensureMember(db: CrmDb, input: { email: string; name: stri
   upsertTeamMember(db, input);
   if (!existing || db.team.length !== before) await saveCrm(db);
   return db;
+}
+
+export async function recordSignIn(person: { email: string; name: string }, now = new Date()): Promise<void> {
+  const db = await loadCrm();
+  markPresence(db, person, "signin", now);
+  recordAudit(db, {
+    at: now.toISOString(),
+    actorEmail: person.email,
+    actorName: person.name,
+    action: "session.signin",
+    summary: `${person.name} signed in.`,
+  });
+  await saveCrm(db);
 }
 
 export async function resetDemoData(): Promise<CrmDb> {

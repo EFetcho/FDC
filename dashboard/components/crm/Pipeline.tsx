@@ -30,6 +30,7 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
   const [source, setSource] = useState<LeadSource | "">("");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"board" | "table">("board");
+  const [stageTab, setStageTab] = useState<Stage>("New Lead");
   const [reminderId, setReminderId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [lostFor, setLostFor] = useState<string | null>(null);
@@ -149,7 +150,7 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
               </button>
             ))}
           </div>
-          <div className="filter-group" role="group" aria-label="Stage">
+          <div className="filter-group wide-only" role="group" aria-label="Stage">
             <span className="label">Stage</span>
             {STAGES.map((item) => (
               <button key={item} className="pill" type="button" aria-pressed={stage === item} onClick={() => setStage(stage === item ? "" : item)}>
@@ -186,13 +187,25 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
       <p className="quiet">{filtered.length} lead{filtered.length === 1 ? "" : "s"}</p>
 
       {view === "board" ? (
+        <>
+        <div className="stage-tabs" role="tablist" aria-label="Pipeline stage">
+          {STAGES.map((column) => {
+            const count = filtered.filter((deal) => deal.stage === column).length;
+            return (
+              <button key={column} type="button" role="tab" aria-selected={stageTab === column} onClick={() => setStageTab(column)}>
+                {column === "Discovery / Site Visit" ? "Discovery" : column === "Quote Sent" ? "Quote" : column}
+                <em>{count}</em>
+              </button>
+            );
+          })}
+        </div>
         <div className="board">
           {STAGES.map((column) => {
             const cards = filtered.filter((deal) => deal.stage === column);
             return (
               <section
                 key={column}
-                className="column"
+                className={`column${stageTab === column ? " is-selected" : ""}`}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={(event) => {
                   event.preventDefault();
@@ -257,6 +270,7 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
             );
           })}
         </div>
+        </>
       ) : (
         <div className="card table-wrap">
           <table className="crm-table">
@@ -274,19 +288,19 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
             <tbody>
               {filtered.map((deal) => (
                 <tr key={deal.id}>
-                  <td>
+                  <td data-label="Event">
                     <Link href={`/crm/deals/${deal.id}`}>{deal.eventName}</Link>
                     <p className="quiet">{deal.companyName} · {deal.venue}</p>
                     {deal.stale ? <span className="badge badge-stale">Stale quote · {deal.staleDays}d</span> : null}
                   </td>
-                  <td><Badge status={deal.status} /></td>
-                  <td>
+                  <td data-label="Status"><Badge status={deal.status} /></td>
+                  <td data-label="Stage">
                     <select aria-label={`Stage for ${deal.eventName}`} value={deal.stage} onChange={(event) => requestStage(deal.id, event.target.value as Stage)}>
                       {STAGES.map((item) => <option key={item}>{item}</option>)}
                     </select>
                   </td>
-                  <td>{formatMoney(deal.value)}</td>
-                  <td>
+                  <td data-label="Value">{formatMoney(deal.value)}</td>
+                  <td data-label="Follow-up">
                     <div className="reminder-anchor">
                       <button type="button" className="text-action" aria-expanded={reminderId === deal.id} onClick={() => setReminderId(reminderId === deal.id ? null : deal.id)}>
                         {deal.followUpDate ? formatEventWhen(deal.followUpDate) : "Set reminder"}
@@ -309,8 +323,8 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
                       ) : null}
                     </div>
                   </td>
-                  <td>{deal.ownerName}</td>
-                  <td>{deal.source}</td>
+                  <td data-label="Owner">{deal.ownerName}</td>
+                  <td data-label="Source">{deal.source}</td>
                 </tr>
               ))}
             </tbody>

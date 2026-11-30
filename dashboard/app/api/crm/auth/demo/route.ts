@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { appOrigin, demoMode } from "../../../../../lib/config";
 import { errorResponse, json } from "../../../../../lib/guard";
 import { assertSameOrigin } from "../../../../../lib/guard";
-import { ensureMember, loadCrm } from "../../../../../lib/crm/db";
+import { ensureMember, loadCrm, recordSignIn } from "../../../../../lib/crm/db";
 import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     const person = PEOPLE[as];
     const db = await loadCrm();
     await ensureMember(db, person);
+    await recordSignIn(person);
     const { token, exp } = await createCrmToken({ ...person, demo: true });
     const response = NextResponse.redirect(new URL("/crm", appOrigin(request)), 303);
     response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));

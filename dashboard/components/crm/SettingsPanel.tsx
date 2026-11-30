@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { crmSend } from "./api";
 import type { SlackBlock } from "../../lib/crm/slack";
@@ -50,6 +51,7 @@ export default function SettingsPanel({
   return (
     <div className="split">
       <div className="stack">
+        <p><Link href="/crm/admin/activity">Open the activity and change log</Link></p>
         <section className="card">
           <header>
             <h2>Who can sign in</h2>
