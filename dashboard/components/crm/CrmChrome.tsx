@@ -41,7 +41,7 @@ export default function CrmChrome({
           <div>
             <p className="eyebrow">Event Technology · Sales</p>
             <h1>Sales CRM</h1>
-            <p className="sub">AV pipeline, Lasso quotes, and follow-ups for the Fort Wayne team.</p>
+            <p className="sub">AV pipeline, Lasso quotes, and follow-ups for the team.</p>
           </div>
           <div className="top-actions desktop-actions">
             <span className="who">

@@ -262,6 +262,40 @@
   color: var(--muted);
   padding: 8px;
 }
+.crm-table th .sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.crm-table th[aria-sort="ascending"] .sort-btn,
+.crm-table th[aria-sort="descending"] .sort-btn,
+.crm-table th .sort-btn:hover,
+.crm-table th .sort-btn:focus-visible {
+  color: var(--ink);
+}
+.crm-table th .sort-btn:focus-visible {
+  outline: 2px solid var(--gold-line);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.sort-mark {
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mobile-sort { display: none; }
 .crm-table td { border-top: 1px solid var(--row-line); padding: 10px 8px; vertical-align: top; }
 .crm-table a { font-weight: 700; }
 
@@ -523,6 +557,21 @@
     background: var(--note-bg);
   }
   .crm-drawer a[aria-current="page"] { background: var(--btn-bg); color: var(--btn-ink); }
+  .mobile-sort {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    max-width: 100%;
+    margin: 0 0 8px;
+    padding-bottom: 4px;
+  }
+  .mobile-sort .pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
   .crm-table thead { display: none; }
   .crm-table, .crm-table tbody, .crm-table tr, .crm-table td { display: block; width: 100%; }
   .crm-table tr {

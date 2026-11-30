@@ -9,7 +9,19 @@ import { formatEventWhen, formatMoney } from "../../lib/crm/format";
 import { pipelineKpis } from "../../lib/crm/status";
 import { FOLLOW_UP_STATUSES, LEAD_SOURCES, LOST_REASONS, STAGES } from "../../lib/crm/types";
 import type { Company, Contact, FollowUpStatus, LeadSource, LostReason, Stage, TeamMember } from "../../lib/crm/types";
-import type { DealView } from "../../lib/crm/view";
+import { sortDeals, type DealSortKey, type DealView } from "../../lib/crm/view";
+import { MobileSort, SortableTh, type SortColumn } from "./SortHeader";
+import type { SortState } from "../../lib/crm/sort";
+
+const DEAL_COLUMNS = [
+  { key: "event", label: "Event" },
+  { key: "status", label: "Status" },
+  { key: "stage", label: "Stage" },
+  { key: "value", label: "Value", firstDir: "desc" },
+  { key: "followUp", label: "Follow-up" },
+  { key: "owner", label: "Owner" },
+  { key: "source", label: "Source" },
+] as const satisfies readonly SortColumn<DealSortKey>[];
 
 type Snapshot = {
   today: string;
@@ -29,6 +41,7 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
   const [owner, setOwner] = useState("");
   const [source, setSource] = useState<LeadSource | "">("");
   const [query, setQuery] = useState("");
+  const [tableSort, setTableSort] = useState<SortState<DealSortKey> | null>(null);
   const [view, setView] = useState<"board" | "table">("board");
   const [stageTab, setStageTab] = useState<Stage>("New Lead");
   const [reminderId, setReminderId] = useState<string | null>(null);
@@ -52,6 +65,7 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
       return hay.includes(q);
     });
   }, [deals, status, stage, owner, source, query]);
+  const tableRows = useMemo(() => sortDeals(filtered, tableSort), [filtered, tableSort]);
 
   function absorb(data: Record<string, unknown>, removeId?: string) {
     if (Array.isArray(data.companies)) setCompanies(data.companies as Company[]);
@@ -272,21 +286,26 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
         </div>
         </>
       ) : (
-        <div className="card table-wrap">
+        <div className="card">
+          <MobileSort label="Sort deals" columns={DEAL_COLUMNS} sort={tableSort} onSort={setTableSort} />
+          <div className="table-wrap">
           <table className="crm-table">
             <thead>
               <tr>
-                <th>Event</th>
-                <th>Status</th>
-                <th>Stage</th>
-                <th>Value</th>
-                <th>Follow-up</th>
-                <th>Owner</th>
-                <th>Source</th>
+                {DEAL_COLUMNS.map((column) => (
+                  <SortableTh
+                    key={column.key}
+                    label={column.label}
+                    column={column.key}
+                    sort={tableSort}
+                    onSort={setTableSort}
+                    firstDir={"firstDir" in column ? column.firstDir : "asc"}
+                  />
+                ))}
               </tr>
             </thead>
             <tbody>
-              {filtered.map((deal) => (
+              {tableRows.map((deal) => (
                 <tr key={deal.id}>
                   <td data-label="Event">
                     <Link href={`/crm/deals/${deal.id}`}>{deal.eventName}</Link>
@@ -329,6 +348,7 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
