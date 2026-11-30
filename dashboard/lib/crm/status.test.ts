@@ -88,7 +88,7 @@ test("sample pipeline covers every status and stage", () => {
   const kpis = pipelineKpis(db.deals, today);
   assert.equal(kpis.overdue >= 1, true);
   assert.equal(kpis.dueToday >= 1, true);
-  assert.equal(kpis.wonYtd, 28400 + 9600);
+  assert.equal(kpis.wonYtd, 28400 + 9600 + 22000 + 18500 + 31000);
   assert.equal(kpis.weighted < kpis.openPipeline, true);
   assert.equal(db.deals.some((item) => isStaleQuote(item, today)), true);
   assert.equal(db.companies.length >= 8, true);

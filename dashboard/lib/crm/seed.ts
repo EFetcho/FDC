@@ -10,6 +10,14 @@ function at(key: string, hour = 10): string {
   return zonedDateTime(key, hour).toISOString();
 }
 
+function monthDate(today: string, monthsBack: number): string {
+  const [year, month] = today.split("-").map(Number);
+  const cursor = new Date(Date.UTC(year, month - 1 - monthsBack, 12));
+  const y = cursor.getUTCFullYear();
+  const m = String(cursor.getUTCMonth() + 1).padStart(2, "0");
+  return `${y}-${m}-12`;
+}
+
 function ytd(today: string, daysBack: number): string {
   const candidate = addDays(today, -daysBack);
   return candidate.slice(0, 4) === today.slice(0, 4) ? candidate : today;
@@ -288,8 +296,8 @@ export function buildSeed(today: string): CrmDb {
       followUpAssigneeEmail: ERIC,
       wonAt: sweetwaterWon,
       activities: [
-        act("a-sweet-1", sweetwaterWon, "stage", "Marked won. Production is on the calendar.", ERIC),
-        act("a-sweet-2", sweetwaterWon, "followup", "Annual rebooking reminder set for 9 months.", ERIC, 16),
+        act("a-sweet-1", addDays(sweetwaterWon, -22), "system", "Repeat holiday party. Started the quote.", ERIC),
+        act("a-sweet-2", sweetwaterWon, "stage", "Marked won. Production is on the calendar.", ERIC, 16),
       ],
     }),
     deal({
@@ -381,6 +389,115 @@ export function buildSeed(today: string): CrmDb {
         act("a-prom-1", addDays(today, -8), "system", "Website request for a two-day outdoor concert.", ERIC),
         act("a-prom-2", addDays(today, -3), "call", "Alex confirmed the stage plot is still being drawn.", ERIC),
       ],
+    }),
+    closedDeal(today, {
+      id: "deal-spring-gala",
+      eventName: "Embassy Spring Gala",
+      companyId: "co-embassy",
+      contactId: "ct-lena",
+      ownerEmail: ERIC,
+      stage: "Won",
+      when: monthDate(today, 8),
+      cycleDays: 34,
+      value: 22000,
+      guestCount: 360,
+      venue: "Embassy Theatre",
+      source: "Referral",
+      repeatClient: true,
+      lassoUrl: "https://app.lasso.io/quotes/embassy-spring",
+    }),
+    closedDeal(today, {
+      id: "deal-june-show",
+      eventName: "Komets Fan Fest",
+      companyId: "co-komets",
+      contactId: "ct-chris",
+      ownerEmail: JORDAN,
+      stage: "Won",
+      when: monthDate(today, 5),
+      cycleDays: 28,
+      value: 18500,
+      guestCount: 900,
+      venue: "Allen County War Memorial Coliseum",
+      source: "Venue Partner",
+      repeatClient: false,
+      lassoUrl: "https://app.lasso.io/quotes/komets-fan-fest",
+    }),
+    closedDeal(today, {
+      id: "deal-august-summit",
+      eventName: "Parkview Donor Evening",
+      companyId: "co-parkview",
+      contactId: "ct-marcus",
+      ownerEmail: PRIYA,
+      stage: "Won",
+      when: monthDate(today, 3),
+      cycleDays: 41,
+      value: 31000,
+      guestCount: 180,
+      venue: "Parkview Mirro Center",
+      source: "Website",
+      repeatClient: true,
+      lassoUrl: "https://app.lasso.io/quotes/parkview-donor",
+    }),
+    closedDeal(today, {
+      id: "deal-ghosted",
+      eventName: "Clyde Album Release",
+      companyId: "co-clyde",
+      contactId: "ct-sam",
+      ownerEmail: ERIC,
+      stage: "Lost",
+      when: monthDate(today, 7),
+      cycleDays: 21,
+      value: 8900,
+      guestCount: 200,
+      venue: "The Clyde Theatre",
+      source: "Cold Outreach",
+      lostReason: "Ghosted",
+    }),
+    closedDeal(today, {
+      id: "deal-inhouse",
+      eventName: "Foellinger Jazz Night",
+      companyId: "co-foellinger",
+      contactId: "ct-mark",
+      ownerEmail: JORDAN,
+      stage: "Lost",
+      when: monthDate(today, 4),
+      cycleDays: 18,
+      value: 14200,
+      guestCount: 450,
+      venue: "Foellinger Theatre",
+      source: "Venue Partner",
+      lostReason: "Venue In-House AV",
+    }),
+    closedDeal(today, {
+      id: "deal-conflict",
+      eventName: "Embassy Date Hold",
+      companyId: "co-embassy",
+      contactId: "ct-lena",
+      ownerEmail: PRIYA,
+      stage: "Lost",
+      when: monthDate(today, 2),
+      cycleDays: 12,
+      value: 6700,
+      guestCount: 150,
+      venue: "Embassy Theatre",
+      source: "Referral",
+      lostReason: "Date Conflict",
+    }),
+    closedDeal(today, {
+      id: "deal-other-lost",
+      eventName: "Grand Wayne Breakout",
+      companyId: "co-grandwayne",
+      contactId: "ct-mia",
+      ownerEmail: ERIC,
+      stage: "Lost",
+      when: monthDate(today, 6),
+      cycleDays: 16,
+      value: 4200,
+      guestCount: 80,
+      venue: "Grand Wayne Convention Center",
+      source: "Other",
+      lostReason: "Other",
+      lostNote: "They postponed the series and did not pick a new producer.",
     }),
   ];
 
@@ -541,4 +658,59 @@ function deal(input: {
     wonAt: input.wonAt,
     activities,
   };
+}
+
+function closedDeal(
+  today: string,
+  input: {
+    id: string;
+    eventName: string;
+    companyId: string;
+    contactId: string;
+    ownerEmail: string;
+    stage: "Won" | "Lost";
+    when: string;
+    cycleDays: number;
+    value: number;
+    guestCount: number;
+    venue: string;
+    source: Deal["source"];
+    repeatClient?: boolean;
+    lassoUrl?: string;
+    lostReason?: Deal["lostReason"];
+    lostNote?: string;
+  },
+): Deal {
+  const opened = addDays(input.when, -input.cycleDays);
+  return deal({
+    id: input.id,
+    today,
+    eventName: input.eventName,
+    companyId: input.companyId,
+    contactId: input.contactId,
+    ownerEmail: input.ownerEmail,
+    stage: input.stage,
+    eventStart: input.when,
+    venue: input.venue,
+    guestCount: input.guestCount,
+    value: input.value,
+    repeatClient: Boolean(input.repeatClient),
+    lassoUrl: input.lassoUrl ?? "",
+    source: input.source,
+    lostReason: input.lostReason,
+    lostNote: input.lostNote,
+    wonAt: input.stage === "Won" ? input.when : undefined,
+    followUpAssigneeEmail: input.ownerEmail,
+    activities: [
+      act(`${input.id}-open`, opened, "system", "Lead created.", input.ownerEmail),
+      act(
+        `${input.id}-close`,
+        input.when,
+        "stage",
+        input.stage === "Won" ? "Marked won." : `Marked lost. Reason: ${input.lostReason}.`,
+        input.ownerEmail,
+        16,
+      ),
+    ],
+  });
 }

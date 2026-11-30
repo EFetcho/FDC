@@ -25,7 +25,9 @@ The first time someone on an allowed domain signs in, they are added as Sales. A
 Roles:
 
 - **Admin** — pipeline, deals, companies, team roles, Slack member IDs, the activity log, and the test reminder.
-- **Sales** — pipeline, deals, companies, and contacts.
+- **Sales** — pipeline, reports, deals, companies, and contacts.
+
+**Reports** (`/crm/reports`) shows win rate, weighted coverage, average deal size, sales cycle, and repeat-client share, plus charts for the funnel, event month, lead source, rep, and lost reason. Filter by the last 30 days, last 90 days, this year, or all time, and by sales rep.
 
 The header theme control is Light, Dark, or System. System is the default and follows the phone or computer. The choice is saved in this browser. On a phone, Menu opens the same pages, and the pipeline shows one stage at a time.
 

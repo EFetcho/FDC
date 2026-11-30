@@ -370,6 +370,32 @@
 
 .audit-feed { margin-top: 12px; }
 
+.chart-scroll { overflow-x: auto; }
+.chart-scroll svg { width: 100%; min-width: 320px; height: auto; display: block; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.hbar-list { display: grid; gap: 12px; }
+.hbar-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+.hbar-label span { color: var(--muted); font-size: 13.5px; }
+.hbar-track { display: flex; height: 14px; border-radius: 999px; background: var(--note-bg); overflow: hidden; }
+.hbar-fill { height: 100%; min-width: 0; }
+.chart-won { background: #c8922a; fill: #c8922a; }
+.chart-weighted { background: #3d6fbf; fill: #3d6fbf; }
+.chart-open { background: #0e2a5e; fill: #0e2a5e; }
+.chart-lost { background: #8a2e16; fill: #8a2e16; }
+
+:root[data-theme="dark"] .chart-won { background: #e2b15a; fill: #e2b15a; }
+:root[data-theme="dark"] .chart-weighted { background: #8eb4f0; fill: #8eb4f0; }
+:root[data-theme="dark"] .chart-open { background: #c5d2e8; fill: #c5d2e8; }
+:root[data-theme="dark"] .chart-lost { background: #ffb4a4; fill: #ffb4a4; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .chart-won { background: #e2b15a; fill: #e2b15a; }
+  :root:not([data-theme="light"]) .chart-weighted { background: #8eb4f0; fill: #8eb4f0; }
+  :root:not([data-theme="light"]) .chart-open { background: #c5d2e8; fill: #c5d2e8; }
+  :root:not([data-theme="light"]) .chart-lost { background: #ffb4a4; fill: #ffb4a4; }
+}
+
 .deal-card h3 a, .quiet, .template, .slack-preview, .change-values span {
   overflow-wrap: anywhere;
 }

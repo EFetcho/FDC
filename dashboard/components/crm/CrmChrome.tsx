@@ -7,6 +7,7 @@ import type { Role } from "../../lib/crm/types";
 
 const LINKS = [
   { id: "pipeline", href: "/crm", label: "Pipeline" },
+  { id: "reports", href: "/crm/reports", label: "Reports" },
   { id: "companies", href: "/crm/companies", label: "Companies" },
   { id: "activity", href: "/crm/admin/activity", label: "Activity" },
   { id: "settings", href: "/crm/settings", label: "Settings" },
@@ -18,7 +19,7 @@ export default function CrmChrome({
   children,
 }: {
   session: { name: string; role: Role; demo: boolean };
-  current: "pipeline" | "companies" | "settings" | "deal" | "activity";
+  current: "pipeline" | "reports" | "companies" | "settings" | "deal" | "activity";
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);

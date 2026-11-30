@@ -7,7 +7,7 @@ export default function CrmFrame({
   children,
 }: {
   session: CrmSession;
-  current: "pipeline" | "companies" | "settings" | "deal" | "activity";
+  current: "pipeline" | "reports" | "companies" | "settings" | "deal" | "activity";
   children: React.ReactNode;
 }) {
   return (
