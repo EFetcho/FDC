@@ -23,6 +23,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
           <p className="quiet"><Link href="/crm/companies">Companies</Link></p>
           <h2>{company.name}</h2>
           <p>{company.city}{company.website ? <> · <a href={company.website}>{company.website.replace(/^https?:\/\//, "")}</a></> : null}</p>
+          <p>Sales manager: <strong>{row.salesManager.name}</strong>{row.salesManager.also.length > 0 ? <span className="quiet"> · Also {row.salesManager.also.map((person) => person.name).join(", ")}</span> : null}</p>
           <p className="quiet">{row.openCount} open · {row.wonCount} won · {row.openLabel} open · {row.totalLabel} total</p>
         </header>
         <h3>Contacts</h3>
