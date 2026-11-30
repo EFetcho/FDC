@@ -1,9 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSession } from "./lib/session";
 
+function isCrmPath(pathname: string): boolean {
+  return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
+  // The sales CRM signs in on its own. The Slack cron checks CRON_SECRET in the route.
+  if (isCrmPath(pathname) || pathname === "/api/cron/slack-reminders") return NextResponse.next();
 
   const session = await readSession(request.cookies.get("fdc_session")?.value);
 

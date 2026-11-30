@@ -11,6 +11,7 @@ function applyTheme(theme: "light" | "dark") {
   const root = document.documentElement;
   root.setAttribute("data-theme", theme);
   root.style.colorScheme = theme;
+  root.setAttribute("data-theme-choice", theme);
   localStorage.setItem(THEME_STORAGE_KEY, theme);
   document.cookie = `${THEME_COOKIE}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
