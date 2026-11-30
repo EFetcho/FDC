@@ -1,0 +1,444 @@
+import { dateKey, formatDayLabel } from "../time";
+import { UserFacingError } from "../errors";
+import { adminEmails } from "./access";
+import { formatMoney } from "./format";
+import { rebookDate } from "./status";
+import type { Actor, ActivityKind, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember } from "./types";
+import { LEAD_SOURCES, LOST_REASONS, STAGES } from "./types";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export type DealPatch = {
+  eventName?: string;
+  companyId?: string;
+  contactId?: string;
+  ownerEmail?: string;
+  stage?: Stage;
+  eventStart?: string;
+  eventEnd?: string | null;
+  venue?: string;
+  guestCount?: number;
+  value?: number;
+  repeatClient?: boolean;
+  lassoUrl?: string;
+  source?: LeadSource;
+  lostReason?: LostReason | null;
+  lostNote?: string;
+  followUpDate?: string | null;
+  followUpNote?: string;
+  followUpAssigneeEmail?: string | null;
+  rebookMonths?: 9 | 10;
+};
+
+export type NewDealInput = {
+  eventName: string;
+  companyId?: string;
+  companyName?: string;
+  contactId?: string;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactTitle?: string;
+  ownerEmail?: string;
+  stage?: Stage;
+  eventStart: string;
+  eventEnd?: string;
+  venue?: string;
+  guestCount?: number;
+  value?: number;
+  repeatClient?: boolean;
+  lassoUrl?: string;
+  source?: LeadSource;
+  followUpDate?: string;
+  followUpNote?: string;
+};
+
+export type TouchInput = {
+  kind: "note" | "email" | "call";
+  text: string;
+};
+
+function has(patch: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(patch, key);
+}
+
+function clean(value: string, max: number): string {
+  return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function requireDate(value: string, label: string): string {
+  if (!DATE.test(value)) throw new UserFacingError(`${label} needs a real date.`);
+  return value;
+}
+
+function newId(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function pushActivity(deal: Deal, kind: ActivityKind, text: string, actor: Actor, now: Date): void {
+  deal.activities.push({
+    id: newId("act"),
+    at: now.toISOString(),
+    kind,
+    text: text.slice(0, 2000),
+    by: actor.email,
+  });
+  if (deal.activities.length > 200) deal.activities.splice(0, deal.activities.length - 200);
+  deal.lastActivityAt = now.toISOString();
+  deal.updatedAt = now.toISOString();
+}
+
+function findDeal(db: CrmDb, id: string): Deal {
+  const deal = db.deals.find((item) => item.id === id);
+  if (!deal) throw new UserFacingError("That deal is not in the pipeline.", 404);
+  return deal;
+}
+
+export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: Actor, now = new Date()): Deal {
+  const deal = findDeal(db, id);
+  const today = dateKey(now);
+  const notes: string[] = [];
+
+  if (has(patch, "eventName") && patch.eventName !== undefined) {
+    const name = clean(patch.eventName, 140);
+    if (!name) throw new UserFacingError("The event needs a name.");
+    if (name !== deal.eventName) {
+      deal.eventName = name;
+      notes.push("Updated the event name.");
+    }
+  }
+  if (has(patch, "companyId") && patch.companyId && patch.companyId !== deal.companyId) {
+    if (!db.companies.some((company) => company.id === patch.companyId)) {
+      throw new UserFacingError("Pick a company from the directory.");
+    }
+    deal.companyId = patch.companyId;
+    notes.push("Moved the deal to another company.");
+  }
+  if (has(patch, "contactId") && patch.contactId && patch.contactId !== deal.contactId) {
+    const contact = db.contacts.find((item) => item.id === patch.contactId);
+    if (!contact || contact.companyId !== deal.companyId) throw new UserFacingError("That contact is not on this company.");
+    deal.contactId = patch.contactId;
+    notes.push("Updated the contact.");
+  }
+  if (has(patch, "ownerEmail") && patch.ownerEmail) {
+    const owner = patch.ownerEmail.toLowerCase();
+    if (!db.team.some((person) => person.email === owner)) throw new UserFacingError("Assign the deal to someone on the team.");
+    if (owner !== deal.ownerEmail) {
+      deal.ownerEmail = owner;
+      notes.push("Changed the owner.");
+    }
+  }
+  if (has(patch, "venue") && patch.venue !== undefined) {
+    const venue = clean(patch.venue, 160);
+    if (venue !== deal.venue) {
+      deal.venue = venue;
+      notes.push("Updated the venue.");
+    }
+  }
+  if (has(patch, "eventStart") && patch.eventStart) {
+    const eventStart = requireDate(patch.eventStart, "The event date");
+    if (eventStart !== deal.eventStart) {
+      deal.eventStart = eventStart;
+      notes.push("Updated the event date.");
+    }
+  }
+  if (has(patch, "eventEnd")) {
+    const eventEnd = patch.eventEnd ? requireDate(patch.eventEnd, "The event end date") : undefined;
+    if (eventEnd !== deal.eventEnd) {
+      deal.eventEnd = eventEnd;
+      notes.push("Updated the event end date.");
+    }
+  }
+  if (deal.eventEnd && deal.eventEnd < deal.eventStart) {
+    throw new UserFacingError("The event end date is before the start date.");
+  }
+  if (has(patch, "guestCount") && patch.guestCount !== undefined) {
+    if (!Number.isFinite(patch.guestCount) || patch.guestCount < 0) throw new UserFacingError("Guest count needs to be a number.");
+    const guestCount = Math.round(patch.guestCount);
+    if (guestCount !== deal.guestCount) {
+      deal.guestCount = guestCount;
+      notes.push("Updated the guest count.");
+    }
+  }
+  if (has(patch, "value") && patch.value !== undefined) {
+    if (!Number.isFinite(patch.value) || patch.value < 0) throw new UserFacingError("Estimated value needs to be a dollar amount.");
+    const value = Math.round(patch.value * 100) / 100;
+    if (value !== deal.value) {
+      deal.value = value;
+      notes.push("Updated the estimated value.");
+    }
+  }
+  if (has(patch, "repeatClient") && patch.repeatClient !== undefined && Boolean(patch.repeatClient) !== deal.repeatClient) {
+    deal.repeatClient = Boolean(patch.repeatClient);
+    notes.push(deal.repeatClient ? "Marked as a repeat client." : "Cleared the repeat-client flag.");
+  }
+  if (has(patch, "lassoUrl") && patch.lassoUrl !== undefined) {
+    const url = patch.lassoUrl.trim();
+    if (url && !/^https?:\/\//i.test(url)) throw new UserFacingError("The Lasso quote link should start with https://.");
+    const lassoUrl = url.slice(0, 400);
+    if (lassoUrl !== deal.lassoUrl) {
+      deal.lassoUrl = lassoUrl;
+      notes.push(lassoUrl ? "Updated the Lasso quote link." : "Removed the Lasso quote link.");
+    }
+  }
+  if (has(patch, "source") && patch.source) {
+    if (!LEAD_SOURCES.includes(patch.source)) throw new UserFacingError("Pick a lead source.");
+    if (patch.source !== deal.source) {
+      deal.source = patch.source;
+      notes.push("Updated the lead source.");
+    }
+  }
+  if (has(patch, "lostNote") && patch.lostNote !== undefined) {
+    const lostNote = clean(patch.lostNote, 500);
+    if (lostNote !== (deal.lostNote ?? "")) {
+      deal.lostNote = lostNote;
+      notes.push("Updated the lost note.");
+    }
+  }
+
+  let followTouched = false;
+  if (patch.rebookMonths === 9 || patch.rebookMonths === 10) {
+    deal.followUpDate = rebookDate(today, patch.rebookMonths);
+    deal.followUpNote = "Pitch next year's event — annual rebooking.";
+    if (!deal.followUpAssigneeEmail) deal.followUpAssigneeEmail = deal.ownerEmail;
+    followTouched = true;
+    notes.push(`Set a ${patch.rebookMonths}-month rebooking reminder for ${formatDayLabel(deal.followUpDate, today)}.`);
+  }
+  if (has(patch, "followUpDate")) {
+    if (!patch.followUpDate) deal.followUpDate = undefined;
+    else deal.followUpDate = requireDate(patch.followUpDate, "The follow-up");
+    followTouched = true;
+  }
+  if (has(patch, "followUpNote") && patch.followUpNote !== undefined) {
+    deal.followUpNote = clean(patch.followUpNote, 400);
+    followTouched = true;
+  }
+  if (has(patch, "followUpAssigneeEmail")) {
+    if (!patch.followUpAssigneeEmail) deal.followUpAssigneeEmail = undefined;
+    else {
+      const email = patch.followUpAssigneeEmail.toLowerCase();
+      if (!db.team.some((person) => person.email === email)) throw new UserFacingError("Assign the reminder to someone on the team.");
+      deal.followUpAssigneeEmail = email;
+    }
+    followTouched = true;
+  }
+  if (followTouched && patch.rebookMonths === undefined) {
+    const when = deal.followUpDate ? formatDayLabel(deal.followUpDate, today) : "cleared";
+    const assignee = db.team.find((person) => person.email === deal.followUpAssigneeEmail);
+    notes.push(
+      `Follow-up ${when}${assignee ? ` for ${assignee.name}` : ""}${deal.followUpNote ? `. ${deal.followUpNote}` : ""}.`,
+    );
+  }
+
+  if (has(patch, "stage") && patch.stage && patch.stage !== deal.stage) {
+    if (!STAGES.includes(patch.stage)) throw new UserFacingError("That stage is not on the board.");
+    if (patch.stage === "Lost") {
+      const reason = has(patch, "lostReason") ? patch.lostReason : deal.lostReason;
+      if (!reason || !LOST_REASONS.includes(reason)) throw new UserFacingError("Add a lost reason before moving the deal to Lost.");
+      deal.lostReason = reason;
+    }
+    const previous = deal.stage;
+    deal.stage = patch.stage;
+    if (patch.stage === "Won" && !deal.wonAt) deal.wonAt = today;
+    if (patch.stage !== "Won") deal.wonAt = undefined;
+    notes.push(patch.stage === "Lost" && deal.lostReason ? `Moved from ${previous} to Lost (${deal.lostReason}).` : `Moved from ${previous} to ${patch.stage}.`);
+  } else if (has(patch, "lostReason")) {
+    if (patch.lostReason && !LOST_REASONS.includes(patch.lostReason)) throw new UserFacingError("Pick a lost reason.");
+    if (deal.stage === "Lost" && !patch.lostReason) throw new UserFacingError("A lost deal keeps a reason.");
+    if (patch.lostReason) deal.lostReason = patch.lostReason;
+  }
+
+  if (notes.length === 0) return deal;
+  const kind: ActivityKind = followTouched && notes.length === 1 ? "followup" : notes.some((note) => note.startsWith("Moved")) ? "stage" : "note";
+  pushActivity(deal, kind, notes.join(" "), actor, now);
+  return deal;
+}
+
+export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = new Date()): { deal: Deal; company: Company; contact: Contact } {
+  const eventName = clean(input.eventName ?? "", 140);
+  if (!eventName) throw new UserFacingError("The event needs a name.");
+  const eventStart = requireDate(input.eventStart, "The event date");
+  const eventEnd = input.eventEnd ? requireDate(input.eventEnd, "The event end date") : undefined;
+  if (eventEnd && eventEnd < eventStart) throw new UserFacingError("The event end date is before the start date.");
+  const source = input.source && LEAD_SOURCES.includes(input.source) ? input.source : "Other";
+  const stage = input.stage && STAGES.includes(input.stage) ? input.stage : "New Lead";
+  if (stage === "Lost") throw new UserFacingError("New leads start before Lost. Open the deal and mark it lost there.");
+  const ownerEmail = (input.ownerEmail || actor.email).toLowerCase();
+  if (!db.team.some((person) => person.email === ownerEmail)) throw new UserFacingError("Assign the deal to someone on the team.");
+
+  let company = input.companyId ? db.companies.find((item) => item.id === input.companyId) : undefined;
+  if (!company) {
+    const name = clean(input.companyName ?? "", 140);
+    if (!name) throw new UserFacingError("Add a company.");
+    company = { id: newId("co"), name, city: "Fort Wayne, IN" };
+    db.companies.push(company);
+  }
+
+  let contact = input.contactId ? db.contacts.find((item) => item.id === input.contactId) : undefined;
+  if (contact && contact.companyId !== company.id) contact = undefined;
+  if (!contact) {
+    const name = clean(input.contactName ?? "", 120);
+    const email = (input.contactEmail ?? "").trim().toLowerCase();
+    if (!name) throw new UserFacingError("Add a contact name.");
+    if (email && !email.includes("@")) throw new UserFacingError("The contact email looks incomplete.");
+    contact = {
+      id: newId("ct"),
+      companyId: company.id,
+      name,
+      email,
+      phone: (input.contactPhone ?? "").replace(/[^\d+]/g, "").slice(0, 20),
+      title: clean(input.contactTitle ?? "", 80),
+    };
+    db.contacts.push(contact);
+  }
+
+  const value = Number(input.value ?? 0);
+  if (!Number.isFinite(value) || value < 0) throw new UserFacingError("Estimated value needs to be a dollar amount.");
+  const guests = Number(input.guestCount ?? 0);
+  if (!Number.isFinite(guests) || guests < 0) throw new UserFacingError("Guest count needs to be a number.");
+  const lassoUrl = (input.lassoUrl ?? "").trim();
+  if (lassoUrl && !/^https?:\/\//i.test(lassoUrl)) throw new UserFacingError("The Lasso quote link should start with https://.");
+
+  const deal: Deal = {
+    id: newId("deal"),
+    eventName,
+    companyId: company.id,
+    contactId: contact.id,
+    ownerEmail,
+    stage,
+    eventStart,
+    eventEnd,
+    venue: clean(input.venue ?? company.name, 160),
+    guestCount: Math.round(guests),
+    value: Math.round(value * 100) / 100,
+    repeatClient: Boolean(input.repeatClient),
+    lassoUrl: lassoUrl.slice(0, 400),
+    source,
+    followUpDate: input.followUpDate ? requireDate(input.followUpDate, "The follow-up") : undefined,
+    followUpNote: clean(input.followUpNote ?? "", 400) || undefined,
+    followUpAssigneeEmail: ownerEmail,
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+    lastActivityAt: now.toISOString(),
+    wonAt: stage === "Won" ? dateKey(now) : undefined,
+    activities: [],
+  };
+  pushActivity(deal, "system", `Lead created. ${formatMoney(deal.value)} · ${deal.source}.`, actor, now);
+  db.deals.unshift(deal);
+  return { deal, company, contact };
+}
+
+export function addTouch(db: CrmDb, id: string, input: TouchInput, actor: Actor, now = new Date()): Deal {
+  const deal = findDeal(db, id);
+  const text = clean(input.text ?? "", 2000);
+  if (!text) throw new UserFacingError("Add a note before saving the touchpoint.");
+  if (input.kind !== "note" && input.kind !== "email" && input.kind !== "call") {
+    throw new UserFacingError("That touchpoint type is not supported.");
+  }
+  pushActivity(deal, input.kind, text, actor, now);
+  return deal;
+}
+
+export function saveTeam(db: CrmDb, incoming: TeamMember[], actorEmail: string): void {
+  if (!Array.isArray(incoming) || incoming.length === 0) throw new UserFacingError("The team needs at least one person.");
+  const next: TeamMember[] = [];
+  const seen = new Set<string>();
+  for (const person of incoming) {
+    const email = person.email?.trim().toLowerCase() ?? "";
+    if (!email || seen.has(email)) continue;
+    if (!db.team.some((member) => member.email === email)) throw new UserFacingError("Only people who have signed in can be edited here.");
+    const current = db.team.find((member) => member.email === email)!;
+    const role = person.role === "ADMIN" ? "ADMIN" : "SALES";
+    const slack = (person.slackUserId ?? "").trim();
+    if (slack && !/^[UW][A-Z0-9]{6,}$/.test(slack)) {
+      throw new UserFacingError(`Slack member ID for ${current.name} should look like U01ABCDEF.`);
+    }
+    seen.add(email);
+    next.push({ email, name: current.name, role, slackUserId: slack });
+  }
+  for (const member of db.team) {
+    if (!seen.has(member.email)) next.push(member);
+  }
+  const admins = next.filter((member) => member.role === "ADMIN");
+  if (admins.length === 0) throw new UserFacingError("Keep at least one admin.");
+  if (!next.some((member) => member.email === actorEmail && member.role === "ADMIN")) {
+    throw new UserFacingError("You can't remove your own admin access from this screen.");
+  }
+  db.team = next;
+}
+
+export function upsertTeamMember(db: CrmDb, input: { email: string; name: string }): TeamMember {
+  const email = input.email.trim().toLowerCase();
+  const existing = db.team.find((member) => member.email === email);
+  if (existing) {
+    if (input.name.trim()) existing.name = clean(input.name, 80);
+    return existing;
+  }
+  const member: TeamMember = {
+    email,
+    name: clean(input.name, 80) || email,
+    role: adminEmails().includes(email) ? "ADMIN" : "SALES",
+    slackUserId: "",
+  };
+  db.team.push(member);
+  return member;
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : value == null ? "" : String(value);
+}
+
+export function patchFromJson(body: Record<string, unknown>): DealPatch {
+  const patch: DealPatch = {};
+  if ("eventName" in body) patch.eventName = text(body.eventName);
+  if ("companyId" in body) patch.companyId = text(body.companyId);
+  if ("contactId" in body) patch.contactId = text(body.contactId);
+  if ("ownerEmail" in body) patch.ownerEmail = text(body.ownerEmail);
+  if ("stage" in body) patch.stage = text(body.stage) as Stage;
+  if ("eventStart" in body) patch.eventStart = text(body.eventStart);
+  if ("eventEnd" in body) patch.eventEnd = body.eventEnd ? text(body.eventEnd) : null;
+  if ("venue" in body) patch.venue = text(body.venue);
+  if ("guestCount" in body) patch.guestCount = Number(body.guestCount);
+  if ("value" in body) patch.value = Number(body.value);
+  if ("repeatClient" in body) patch.repeatClient = Boolean(body.repeatClient);
+  if ("lassoUrl" in body) patch.lassoUrl = text(body.lassoUrl);
+  if ("source" in body) patch.source = text(body.source) as LeadSource;
+  if ("lostReason" in body) patch.lostReason = body.lostReason ? (text(body.lostReason) as LostReason) : null;
+  if ("lostNote" in body) patch.lostNote = text(body.lostNote);
+  if ("followUpDate" in body) patch.followUpDate = body.followUpDate ? text(body.followUpDate) : null;
+  if ("followUpNote" in body) patch.followUpNote = text(body.followUpNote);
+  if ("followUpAssigneeEmail" in body) {
+    patch.followUpAssigneeEmail = body.followUpAssigneeEmail ? text(body.followUpAssigneeEmail) : null;
+  }
+  if ("rebookMonths" in body) {
+    const months = Number(body.rebookMonths);
+    if (months !== 9 && months !== 10) throw new UserFacingError("Rebooking is 9 or 10 months.");
+    patch.rebookMonths = months;
+  }
+  return patch;
+}
+
+export function dealFromJson(body: Record<string, unknown>): NewDealInput {
+  return {
+    eventName: text(body.eventName),
+    companyId: text(body.companyId) || undefined,
+    companyName: text(body.companyName),
+    contactId: text(body.contactId) || undefined,
+    contactName: text(body.contactName),
+    contactEmail: text(body.contactEmail),
+    contactPhone: text(body.contactPhone),
+    contactTitle: text(body.contactTitle),
+    ownerEmail: text(body.ownerEmail) || undefined,
+    stage: text(body.stage) ? (text(body.stage) as Stage) : undefined,
+    eventStart: text(body.eventStart),
+    eventEnd: text(body.eventEnd) || undefined,
+    venue: text(body.venue),
+    guestCount: body.guestCount === "" || body.guestCount == null ? 0 : Number(body.guestCount),
+    value: body.value === "" || body.value == null ? 0 : Number(body.value),
+    repeatClient: Boolean(body.repeatClient),
+    lassoUrl: text(body.lassoUrl),
+    source: text(body.source) ? (text(body.source) as LeadSource) : undefined,
+    followUpDate: text(body.followUpDate) || undefined,
+    followUpNote: text(body.followUpNote),
+  };
+}

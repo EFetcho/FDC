@@ -1,0 +1,208 @@
+import { timingSafeEqual } from "crypto";
+import { appOrigin, demoMode } from "../config";
+import { formatDayLabel, formatLongDate } from "../time";
+import { daysSince, formatMoney } from "./format";
+import { followUpStatus, isStaleQuote } from "./status";
+import type { CrmDb, Deal } from "./types";
+
+export type SlackText = { type: "mrkdwn"; text: string } | { type: "plain_text"; text: string; emoji?: boolean };
+
+export type SlackBlock =
+  | { type: "header"; text: { type: "plain_text"; text: string; emoji?: boolean } }
+  | { type: "context"; elements: { type: "mrkdwn"; text: string }[] }
+  | { type: "section"; text: { type: "mrkdwn"; text: string } }
+  | { type: "divider" };
+
+export type SlackPayload = {
+  text: string;
+  blocks: SlackBlock[];
+};
+
+export type ReminderReport = {
+  overdue: Deal[];
+  dueToday: Deal[];
+  stale: Deal[];
+  empty: boolean;
+};
+
+export function bearerMatches(header: string | null, secret: string | undefined): boolean {
+  const expected = secret?.trim() ?? "";
+  const token = header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  const left = Buffer.from(token);
+  const right = Buffer.from(expected);
+  if (left.length === 0 || left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+export function slackConfigured(): { bot: boolean; channel: boolean; webhook: boolean; ready: boolean } {
+  const bot = Boolean(process.env.SLACK_BOT_TOKEN?.trim());
+  const channel = Boolean(process.env.SLACK_CHANNEL_ID?.trim());
+  const webhook = Boolean(process.env.SLACK_WEBHOOK_URL?.trim());
+  return { bot, channel, webhook, ready: (bot && channel) || webhook };
+}
+
+function slackEscape(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export function mentionFor(db: CrmDb, email: string | undefined): string {
+  if (!email) return "Unassigned";
+  const member = db.team.find((person) => person.email === email);
+  if (member?.slackUserId) return `<@${member.slackUserId}>`;
+  return slackEscape(member?.name || email);
+}
+
+export function assigneeEmail(deal: Deal): string {
+  return deal.followUpAssigneeEmail || deal.ownerEmail;
+}
+
+export function collectReminders(db: CrmDb, today: string): ReminderReport {
+  const overdue: Deal[] = [];
+  const dueToday: Deal[] = [];
+  const stale: Deal[] = [];
+  for (const deal of db.deals) {
+    const status = followUpStatus(deal, today);
+    if (status === "Overdue") overdue.push(deal);
+    else if (status === "Due Today") dueToday.push(deal);
+    if (isStaleQuote(deal, today)) stale.push(deal);
+  }
+  const byValue = (a: Deal, b: Deal) => b.value - a.value;
+  overdue.sort(byValue);
+  dueToday.sort(byValue);
+  stale.sort(byValue);
+  return { overdue, dueToday, stale, empty: overdue.length + dueToday.length + stale.length === 0 };
+}
+
+function dealLine(db: CrmDb, deal: Deal, today: string, origin: string, kind: "overdue" | "today" | "stale"): string {
+  const company = db.companies.find((item) => item.id === deal.companyId);
+  const who = mentionFor(db, assigneeEmail(deal));
+  const url = `${origin}/crm/deals/${deal.id}`;
+  const name = slackEscape(deal.eventName);
+  const place = slackEscape(deal.venue || company?.name || "Venue TBD");
+  const money = formatMoney(deal.value);
+  let detail = `${who} · ${money} · ${slackEscape(deal.stage)} · ${place}`;
+  if (kind === "stale") {
+    detail += ` · no activity for ${daysSince(deal.lastActivityAt, today)} days`;
+  } else if (deal.followUpDate) {
+    const when = formatDayLabel(deal.followUpDate, today);
+    detail += kind === "overdue" ? ` · follow-up was ${when}` : ` · follow-up ${when}`;
+  }
+  if (deal.followUpNote) detail += ` · ${slackEscape(deal.followUpNote)}`;
+  return `*${name}*\n${detail}\n<${url}|Open deal>`;
+}
+
+function section(title: string, deals: Deal[], db: CrmDb, today: string, origin: string, kind: "overdue" | "today" | "stale"): SlackBlock[] {
+  if (deals.length === 0) return [];
+  const shown = deals.slice(0, 15);
+  const blocks: SlackBlock[] = [
+    { type: "section", text: { type: "mrkdwn", text: `*${title}* · ${deals.length}` } },
+  ];
+  for (const deal of shown) {
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: dealLine(db, deal, today, origin, kind) } });
+  }
+  if (deals.length > shown.length) {
+    blocks.push({
+      type: "context",
+      elements: [{ type: "mrkdwn", text: `+${deals.length - shown.length} more in the CRM` }],
+    });
+  }
+  return blocks;
+}
+
+export function reminderPayload(
+  db: CrmDb,
+  today: string,
+  options?: { test?: boolean; origin?: string; now?: Date },
+): SlackPayload & { empty: boolean } {
+  const origin = (options?.origin ?? appOrigin()).replace(/\/$/, "");
+  const report = collectReminders(db, today);
+  const dateLabel = formatLongDate(options?.now ?? new Date(`${today}T16:00:00Z`));
+  const blocks: SlackBlock[] = [
+    { type: "header", text: { type: "plain_text", text: options?.test ? "FDC sales follow-ups (test)" : "FDC sales follow-ups", emoji: true } },
+    { type: "context", elements: [{ type: "mrkdwn", text: `${dateLabel} · Eastern Time · <${origin}/crm|Open the pipeline>` }] },
+  ];
+  if (options?.test) {
+    blocks.push({
+      type: "context",
+      elements: [{ type: "mrkdwn", text: "Sent from CRM settings to confirm the Slack connection." }],
+    });
+  }
+  blocks.push(...section("Overdue", report.overdue, db, today, origin, "overdue"));
+  blocks.push(...section("Due today", report.dueToday, db, today, origin, "today"));
+  blocks.push(...section("Stale quotes", report.stale, db, today, origin, "stale"));
+  if (report.empty) {
+    blocks.push({
+      type: "section",
+      text: { type: "mrkdwn", text: "Nothing is overdue, due today, or sitting stale on a quote." },
+    });
+  }
+  const counts = `${report.overdue.length} overdue, ${report.dueToday.length} due today, ${report.stale.length} stale quotes`;
+  return {
+    text: `FDC sales follow-ups: ${counts}`,
+    blocks,
+    empty: report.empty,
+  };
+}
+
+export function instantPayload(kind: "new" | "won", db: CrmDb, deal: Deal, origin: string): SlackPayload {
+  const who = mentionFor(db, deal.ownerEmail);
+  const url = `${origin.replace(/\/$/, "")}/crm/deals/${deal.id}`;
+  const name = slackEscape(deal.eventName);
+  const money = formatMoney(deal.value);
+  const headline = kind === "won" ? `Won · *${name}*` : `New lead · *${name}*`;
+  const text = kind === "won" ? `Won: ${deal.eventName} (${money})` : `New lead: ${deal.eventName} (${money})`;
+  return {
+    text,
+    blocks: [
+      { type: "section", text: { type: "mrkdwn", text: `${headline}\n${who} · ${money} · ${slackEscape(deal.venue || "Venue TBD")}\n<${url}|Open deal>` } },
+    ],
+  };
+}
+
+export async function postSlack(payload: SlackPayload): Promise<{ ok: true; via: "bot" | "webhook" } | { ok: false; error: string }> {
+  const token = process.env.SLACK_BOT_TOKEN?.trim();
+  const channel = process.env.SLACK_CHANNEL_ID?.trim();
+  if (token && channel) {
+    try {
+      const response = await fetch("https://slack.com/api/chat.postMessage", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ channel, text: payload.text, blocks: payload.blocks, unfurl_links: false }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const json = (await response.json()) as { ok?: boolean; error?: string };
+      if (!response.ok || json.ok === false) {
+        return { ok: false, error: json.error || "Slack did not accept the reminder." };
+      }
+      return { ok: true, via: "bot" };
+    } catch {
+      return { ok: false, error: "Could not reach Slack." };
+    }
+  }
+  const webhook = process.env.SLACK_WEBHOOK_URL?.trim();
+  if (webhook) {
+    try {
+      const response = await fetch(webhook, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: payload.text, blocks: payload.blocks }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) return { ok: false, error: "The Slack webhook did not accept the reminder." };
+      return { ok: true, via: "webhook" };
+    } catch {
+      return { ok: false, error: "Could not reach the Slack webhook." };
+    }
+  }
+  return { ok: false, error: "Slack is not configured. Add a bot token and channel, or a webhook URL." };
+}
+
+export async function notifyDeal(kind: "new" | "won", db: CrmDb, deal: Deal): Promise<void> {
+  if (demoMode() || !slackConfigured().ready) return;
+  try {
+    const result = await postSlack(instantPayload(kind, db, deal, appOrigin()));
+    if (!result.ok) console.error("Slack alert skipped", result.error);
+  } catch (error) {
+    console.error("Slack alert failed", error instanceof Error ? error.message : error);
+  }
+}

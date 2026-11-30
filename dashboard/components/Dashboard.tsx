@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
 import { eventTimeLabel } from "../lib/time";
@@ -96,6 +97,9 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
           </div>
           <div className="top-actions">
             <span className="who">{data.email}</span>
+            <Link className="ghost" href="/crm">
+              Sales CRM
+            </Link>
             <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>

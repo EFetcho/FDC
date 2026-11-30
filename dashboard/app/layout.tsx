@@ -1,20 +1,30 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Script from "next/script";
-import { Source_Sans_3, Space_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import { THEME_COOKIE, themeBootScript } from "../lib/theme";
 import "./globals.css";
 
-const display = Space_Grotesk({
-  subsets: ["latin"],
+// Self-hosted so the build does not depend on Google's CSS, which now includes
+// font URLs the Next.js font loader cannot parse.
+const display = localFont({
   variable: "--font-display",
-  weight: ["500", "600", "700"],
+  display: "swap",
+  src: [
+    { path: "../fonts/space-grotesk-500.woff2", weight: "500", style: "normal" },
+    { path: "../fonts/space-grotesk-600.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/space-grotesk-700.woff2", weight: "700", style: "normal" },
+  ],
 });
 
-const body = Source_Sans_3({
-  subsets: ["latin"],
+const body = localFont({
   variable: "--font-body",
-  weight: ["400", "600", "700"],
+  display: "swap",
+  src: [
+    { path: "../fonts/source-sans-3-400.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/source-sans-3-600.woff2", weight: "600", style: "normal" },
+    { path: "../fonts/source-sans-3-700.woff2", weight: "700", style: "normal" },
+  ],
 });
 
 export const metadata: Metadata = {
