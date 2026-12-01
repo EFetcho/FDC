@@ -43,6 +43,7 @@ export function buildSeed(today: string): CrmDb {
     { id: "co-city", name: "City of Fort Wayne", city: "Fort Wayne, IN" },
     { id: "co-tincaps", name: "Fort Wayne TinCaps", city: "Fort Wayne, IN", website: "https://www.tincaps.com" },
     { id: "co-promenade", name: "Downtown Fort Wayne", city: "Fort Wayne, IN" },
+    { id: "co-leanscaper", name: "Leanscaper", city: "Fort Wayne, IN" },
   ];
 
   const contacts: Contact[] = [
@@ -60,6 +61,7 @@ export function buildSeed(today: string): CrmDb {
     { id: "ct-pat", companyId: "co-city", name: "Pat Kim", email: "pat.kim@cityoffortwayne.example", phone: "2605550152", title: "Public Affairs" },
     { id: "ct-riley", companyId: "co-tincaps", name: "Riley Dunn", email: "riley.dunn@tincaps.example", phone: "2605550153", title: "Community" },
     { id: "ct-alex", companyId: "co-promenade", name: "Alex Ruiz", email: "alex.ruiz@downtownfw.example", phone: "2605550154", title: "Programming" },
+    { id: "ct-leanscaper", companyId: "co-leanscaper", name: "Morgan Ellis", email: "morgan.ellis@leanscaper.example", phone: "2605550155", title: "Program Director" },
   ];
 
   const team: TeamMember[] = [
@@ -388,6 +390,30 @@ export function buildSeed(today: string): CrmDb {
       activities: [
         act("a-prom-1", addDays(today, -8), "system", "Website request for a two-day outdoor concert.", ERIC),
         act("a-prom-2", addDays(today, -3), "call", "Alex confirmed the stage plot is still being drawn.", ERIC),
+      ],
+    }),
+    deal({
+      id: "deal-leanscaper-2027",
+      today,
+      eventName: "2027 Leanscaper Revenue Intensive",
+      companyId: "co-leanscaper",
+      contactId: "ct-leanscaper",
+      ownerEmail: ERIC,
+      stage: "Quote Sent",
+      eventStart: "2027-04-16",
+      eventEnd: "2027-04-17",
+      venue: "Grand Wayne Convention Center",
+      guestCount: 400,
+      value: 149496.18,
+      repeatClient: true,
+      lassoUrl: "",
+      source: "Repeat Client",
+      followUpDate: addDays(today, 7),
+      followUpNote: "Confirm the 2027 room block and the revised quote.",
+      followUpAssigneeEmail: ERIC,
+      activities: [
+        act("a-lean-1", addDays(today, -20), "system", "Lead created from last year's intensive.", ERIC),
+        act("a-lean-2", addDays(today, -2), "note", "Quote is sitting at $149,496.18.", ERIC),
       ],
     }),
     closedDeal(today, {

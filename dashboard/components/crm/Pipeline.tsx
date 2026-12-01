@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Badge from "./Badge";
+import EstimatedValueField from "./EstimatedValueField";
 import FollowUpForm, { type FollowUpValue } from "./FollowUpForm";
 import { crmSend } from "./api";
 import { formatEventWhen, formatMoney } from "../../lib/crm/format";
+import { estimatedValueIssueFromField } from "../../lib/crm/money";
 import { pipelineKpis } from "../../lib/crm/status";
 import { FOLLOW_UP_STATUSES, LEAD_SOURCES, LOST_REASONS, STAGES } from "../../lib/crm/types";
 import type { Company, Contact, FollowUpStatus, LeadSource, LostReason, Stage, TeamMember } from "../../lib/crm/types";
@@ -419,6 +421,7 @@ function NewLead({
 }) {
   const [companyId, setCompanyId] = useState(companies[0]?.id ?? "");
   const [freshCompany, setFreshCompany] = useState(companies.length === 0);
+  const [error, setError] = useState("");
   const companyContacts = contacts.filter((contact) => contact.companyId === companyId);
   return (
     <div className="modal-back">
@@ -427,6 +430,12 @@ function NewLead({
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
+          const issue = estimatedValueIssueFromField(form.get("value"));
+          if (issue) {
+            setError(issue);
+            return;
+          }
+          setError("");
           const body: Record<string, unknown> = Object.fromEntries(form.entries());
           body.repeatClient = form.get("repeatClient") === "on";
           if (freshCompany) body.companyId = "";
@@ -434,6 +443,7 @@ function NewLead({
         }}
       >
         <h2>New lead</h2>
+        {error ? <p className="error" role="alert">{error}</p> : null}
         <label className="field"><span>Event name</span><input name="eventName" required /></label>
         <label className="field">
           <span>Company</span>
@@ -459,7 +469,7 @@ function NewLead({
         )}
         <label className="field"><span>Venue</span><input name="venue" /></label>
         <label className="field"><span>Event date</span><input name="eventStart" type="date" required defaultValue={today} /></label>
-        <label className="field"><span>Estimated value</span><input name="value" type="number" min="0" step="1" defaultValue="0" /></label>
+        <EstimatedValueField defaultValue="0" onIssue={setError} />
         <label className="field"><span>Guest count</span><input name="guestCount" type="number" min="0" step="1" defaultValue="0" /></label>
         <label className="field">
           <span>Lead source</span>
