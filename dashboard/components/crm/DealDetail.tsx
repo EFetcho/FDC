@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import Badge from "./Badge";
+import EstimatedValueField from "./EstimatedValueField";
 import FollowUpForm, { type FollowUpValue } from "./FollowUpForm";
 import { crmSend } from "./api";
 import { formatEventWhen, formatMoney, phoneHref, phoneLabel } from "../../lib/crm/format";
+import { estimatedValueIssueFromField } from "../../lib/crm/money";
 import { followUpStatus } from "../../lib/crm/status";
 import { formatWhen } from "../../lib/time";
 import { LEAD_SOURCES, LOST_REASONS, STAGES } from "../../lib/crm/types";
@@ -86,6 +88,12 @@ export default function DealDetail({
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
+            const issue = estimatedValueIssueFromField(form.get("value"));
+            if (issue) {
+              setError(issue);
+              return;
+            }
+            setError("");
             const body: Record<string, unknown> = Object.fromEntries(form.entries());
             body.repeatClient = form.get("repeatClient") === "on";
             void run(async () => {
@@ -132,7 +140,7 @@ export default function DealDetail({
             <label className="field"><span>Event end</span><input name="eventEnd" type="date" defaultValue={deal.eventEnd ?? ""} /></label>
           </div>
           <div className="two">
-            <label className="field"><span>Estimated value</span><input name="value" type="number" min="0" step="1" defaultValue={deal.value} /></label>
+            <EstimatedValueField defaultValue={deal.value} onIssue={setError} />
             <label className="field"><span>Guest count</span><input name="guestCount" type="number" min="0" step="1" defaultValue={deal.guestCount} /></label>
           </div>
           <label className="field">

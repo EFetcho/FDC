@@ -3,6 +3,7 @@ import { UserFacingError } from "../errors";
 import { adminEmails } from "./access";
 import { auditDealDiff, recordAudit, snapshotDeal } from "./audit";
 import { formatMoney } from "./format";
+import { estimatedValueIssue, roundEstimatedValue } from "./money";
 import { rebookDate } from "./status";
 import type { Actor, ActivityKind, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember } from "./types";
 import { LEAD_SOURCES, LOST_REASONS, STAGES } from "./types";
@@ -70,6 +71,12 @@ function clean(value: string, max: number): string {
 function requireDate(value: string, label: string): string {
   if (!DATE.test(value)) throw new UserFacingError(`${label} needs a real date.`);
   return value;
+}
+
+function requireEstimatedValue(value: number): number {
+  const issue = estimatedValueIssue(value);
+  if (issue) throw new UserFacingError(issue);
+  return roundEstimatedValue(value);
 }
 
 function newId(prefix: string): string {
@@ -163,8 +170,7 @@ export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: A
     }
   }
   if (has(patch, "value") && patch.value !== undefined) {
-    if (!Number.isFinite(patch.value) || patch.value < 0) throw new UserFacingError("Estimated value needs to be a dollar amount.");
-    const value = Math.round(patch.value * 100) / 100;
+    const value = requireEstimatedValue(patch.value);
     if (value !== deal.value) {
       deal.value = value;
       notes.push("Updated the estimated value.");
@@ -295,8 +301,7 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
     db.contacts.push(contact);
   }
 
-  const value = Number(input.value ?? 0);
-  if (!Number.isFinite(value) || value < 0) throw new UserFacingError("Estimated value needs to be a dollar amount.");
+  const value = requireEstimatedValue(Number(input.value ?? 0));
   const guests = Number(input.guestCount ?? 0);
   if (!Number.isFinite(guests) || guests < 0) throw new UserFacingError("Guest count needs to be a number.");
   const lassoUrl = (input.lassoUrl ?? "").trim();
@@ -313,7 +318,7 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
     eventEnd,
     venue: clean(input.venue ?? company.name, 160),
     guestCount: Math.round(guests),
-    value: Math.round(value * 100) / 100,
+    value,
     repeatClient: Boolean(input.repeatClient),
     lassoUrl: lassoUrl.slice(0, 400),
     source,
@@ -454,7 +459,7 @@ export function patchFromJson(body: Record<string, unknown>): DealPatch {
   if ("eventEnd" in body) patch.eventEnd = body.eventEnd ? text(body.eventEnd) : null;
   if ("venue" in body) patch.venue = text(body.venue);
   if ("guestCount" in body) patch.guestCount = Number(body.guestCount);
-  if ("value" in body) patch.value = Number(body.value);
+  if ("value" in body) patch.value = requireEstimatedValue(Number(body.value));
   if ("repeatClient" in body) patch.repeatClient = Boolean(body.repeatClient);
   if ("lassoUrl" in body) patch.lassoUrl = text(body.lassoUrl);
   if ("source" in body) patch.source = text(body.source) as LeadSource;
@@ -489,7 +494,7 @@ export function dealFromJson(body: Record<string, unknown>): NewDealInput {
     eventEnd: text(body.eventEnd) || undefined,
     venue: text(body.venue),
     guestCount: body.guestCount === "" || body.guestCount == null ? 0 : Number(body.guestCount),
-    value: body.value === "" || body.value == null ? 0 : Number(body.value),
+    value: body.value === "" || body.value == null ? 0 : requireEstimatedValue(Number(body.value)),
     repeatClient: Boolean(body.repeatClient),
     lassoUrl: text(body.lassoUrl),
     source: text(body.source) ? (text(body.source) as LeadSource) : undefined,

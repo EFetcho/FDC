@@ -3,6 +3,7 @@ import { dateKey } from "../time";
 import { UserFacingError } from "../errors";
 import { store } from "../store";
 import { ensureCrmLists, markPresence, recordAudit } from "./audit";
+import { storedDealValueAllowed } from "./money";
 import { upsertTeamMember } from "./mutate";
 import { buildSeed } from "./seed";
 import type { CrmDb } from "./types";
@@ -25,9 +26,18 @@ function parseDb(raw: string): CrmDb {
   if (!Array.isArray(db.deals) || !Array.isArray(db.companies) || !Array.isArray(db.contacts) || !Array.isArray(db.team)) {
     throw new UserFacingError("The CRM data could not be read.", 500);
   }
+  for (const deal of db.deals) {
+    if (!deal || typeof deal !== "object" || !storedDealValueAllowed(deal.value)) {
+      throw new UserFacingError("The CRM data could not be read.", 500);
+    }
+  }
   db.version = 1;
   ensureCrmLists(db);
   return db;
+}
+
+export function readStoredCrm(raw: string): CrmDb {
+  return parseDb(raw);
 }
 
 export async function loadCrm(): Promise<CrmDb> {
