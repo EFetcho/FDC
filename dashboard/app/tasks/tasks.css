@@ -1,0 +1,114 @@
+.task-add-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.task-add-grid .span { grid-column: 1 / -1; }
+
+.task-add-grid label,
+.task-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.task-add header p { margin-bottom: 10px; }
+
+.task-setup { margin: 8px 0 12px; }
+.task-setup .steps { margin-top: 8px; }
+
+.task-count { margin: 0 0 10px; }
+
+.filter-select {
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 600;
+  max-width: 100%;
+}
+
+.task-groups {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 24px;
+}
+
+.task-group.column { min-height: 0; }
+
+.task-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.task-title {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-display), sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.task-title:focus {
+  border-color: var(--input-border);
+  background: var(--input-bg);
+  outline: none;
+}
+
+.task-card.is-done .task-title { text-decoration: line-through; }
+
+.task-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.task-notes {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.task-notes p { white-space: pre-wrap; margin: 0; }
+
+.task-card .card-actions a {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+@media (max-width: 700px) {
+  .task-add-grid,
+  .task-fields { grid-template-columns: minmax(0, 1fr); }
+  .task-title,
+  .task-add-grid input,
+  .task-add-grid select,
+  .task-add-grid textarea,
+  .task-fields input,
+  .task-fields select,
+  .task-notes textarea,
+  .filter-select,
+  .search {
+    font-size: 16px;
+  }
+  .task-refresh,
+  .task-card .pill,
+  .task-card .text-action,
+  .task-card .primary.solid {
+    min-height: 44px;
+  }
+}

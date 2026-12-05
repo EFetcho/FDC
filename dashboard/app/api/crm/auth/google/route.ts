@@ -14,5 +14,6 @@ export async function GET(request: Request) {
   const response = NextResponse.redirect(crmGoogleUrl(appOrigin(request), state, verifier));
   response.cookies.set("fdc_crm_state", state, crmCookieOptions(600));
   response.cookies.set("fdc_crm_verifier", verifier, crmCookieOptions(600));
+  response.cookies.set("fdc_crm_next", "", crmCookieOptions(0));
   return response;
 }
