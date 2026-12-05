@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addDays, dateKey, diffDays, zonedDateTime } from "./time.ts";
+import { addDays, chicagoWeekday, civilWeekday, dateKey, diffDays, isChicagoWeekend, zonedDateTime } from "./time.ts";
 
 test("Indianapolis date key respects Eastern offset and daylight time", () => {
   assert.equal(dateKey(new Date("2026-11-14T03:30:00Z")), "2026-11-13");
@@ -21,4 +21,26 @@ test("start of a civil day converts back to the same date key", () => {
 test("calendar day math does not drift across months", () => {
   assert.equal(addDays("2026-11-30", 2), "2026-12-02");
   assert.equal(diffDays("2026-11-16", "2026-11-14"), 2);
+});
+
+test("Chicago weekend follows Central time, including the UTC date change and daylight saving", () => {
+  assert.equal(chicagoWeekday(new Date("2026-12-05T13:00:00Z")), "Sat");
+  assert.equal(isChicagoWeekend(new Date("2026-12-05T13:00:00Z")), true);
+  assert.equal(chicagoWeekday(new Date("2026-12-06T13:00:00Z")), "Sun");
+  assert.equal(isChicagoWeekend(new Date("2026-12-06T13:00:00Z")), true);
+  assert.equal(chicagoWeekday(new Date("2026-12-07T13:00:00Z")), "Mon");
+  assert.equal(isChicagoWeekend(new Date("2026-12-07T13:00:00Z")), false);
+  assert.equal(isChicagoWeekend(new Date("2026-12-04T13:00:00Z")), false);
+  assert.equal(chicagoWeekday(new Date("2026-12-06T05:30:00Z")), "Sat");
+  assert.equal(isChicagoWeekend(new Date("2026-12-06T05:30:00Z")), true);
+  assert.equal(chicagoWeekday(new Date("2026-12-07T05:30:00Z")), "Sun");
+  assert.equal(isChicagoWeekend(new Date("2026-12-07T05:30:00Z")), true);
+  assert.equal(chicagoWeekday(new Date("2026-12-07T06:30:00Z")), "Mon");
+  assert.equal(isChicagoWeekend(new Date("2026-12-07T06:30:00Z")), false);
+  assert.equal(isChicagoWeekend(new Date("2026-07-04T13:00:00Z")), true);
+  assert.equal(isChicagoWeekend(new Date("2026-07-06T13:00:00Z")), false);
+  assert.equal(civilWeekday("2026-12-07"), 1);
+  assert.equal(civilWeekday("2026-12-05"), 6);
+  assert.equal(civilWeekday("2026-12-06"), 0);
+  assert.equal(civilWeekday("2024-01-01"), 1);
 });

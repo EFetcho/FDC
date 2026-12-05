@@ -106,7 +106,7 @@ export default function SettingsPanel({
       <section className="card">
         <header>
           <h2>Slack reminders</h2>
-          <p>The daily job runs at 8:00 AM Eastern Standard Time and posts overdue follow-ups, anything due today, and stale quotes.</p>
+          <p>The job runs Monday through Friday at 7:00 AM Central Standard Time (1:00 PM UTC) and posts overdue follow-ups, anything due today, and stale quotes. Monday also includes Saturday and Sunday.</p>
         </header>
         <p>Bot token: {slack.bot ? "connected" : "missing"}</p>
         <p>Channel: {slack.channel ? "connected" : "missing"}</p>
