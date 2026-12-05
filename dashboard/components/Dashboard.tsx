@@ -19,7 +19,7 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
   return data;
 }
 
-export default function Dashboard({ initial }: { initial: DashboardData }) {
+export default function Dashboard({ initial, showFinance = false }: { initial: DashboardData; showFinance?: boolean }) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -100,6 +100,11 @@ export default function Dashboard({ initial }: { initial: DashboardData }) {
             <Link className="ghost" href="/crm">
               Sales CRM
             </Link>
+            {showFinance ? (
+              <Link className="ghost" href="/financials">
+                Financials
+              </Link>
+            ) : null}
             <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>

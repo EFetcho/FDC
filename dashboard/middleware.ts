@@ -5,11 +5,29 @@ function isCrmPath(pathname: string): boolean {
   return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
 }
 
+function skipsOperationsSession(pathname: string): boolean {
+  return (
+    isCrmPath(pathname) ||
+    pathname === "/api/cron/slack-reminders" ||
+    // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
+    pathname === "/api/finance/ingest"
+  );
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
+  // Owner check happens on the page. Send strangers to sign-in before any HTML.
+  if (pathname === "/financials") {
+    const ops = await readSession(request.cookies.get("fdc_session")?.value);
+    const hasCrm = Boolean(request.cookies.get("fdc_crm_session")?.value);
+    if ((!ops || ops.stage !== "full") && !hasCrm) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+    return NextResponse.next();
+  }
   // The sales CRM signs in on its own. The Slack cron checks CRON_SECRET in the route.
-  if (isCrmPath(pathname) || pathname === "/api/cron/slack-reminders") return NextResponse.next();
+  if (skipsOperationsSession(pathname)) return NextResponse.next();
 
   const session = await readSession(request.cookies.get("fdc_session")?.value);
 

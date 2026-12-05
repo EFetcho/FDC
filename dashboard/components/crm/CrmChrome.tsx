@@ -2,28 +2,28 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { crmNavLinks, type CrmNavLink } from "../../lib/finance/nav";
 import ThemeChoice from "./ThemeChoice";
 import type { Role } from "../../lib/crm/types";
-
-const LINKS = [
-  { id: "pipeline", href: "/crm", label: "Pipeline" },
-  { id: "reports", href: "/crm/reports", label: "Reports" },
-  { id: "companies", href: "/crm/companies", label: "Companies" },
-  { id: "activity", href: "/crm/admin/activity", label: "Activity" },
-  { id: "settings", href: "/crm/settings", label: "Settings" },
-] as const;
 
 export default function CrmChrome({
   session,
   current,
+  showFinance = false,
+  heading,
   children,
 }: {
   session: { name: string; role: Role; demo: boolean };
-  current: "pipeline" | "reports" | "companies" | "settings" | "deal" | "activity";
+  current: CrmNavLink["id"] | "deal";
+  showFinance?: boolean;
+  heading?: { eyebrow: string; title: string; sub: string };
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const links = LINKS.filter((link) => session.role === "ADMIN" || (link.id !== "settings" && link.id !== "activity"));
+  const links = crmNavLinks({ role: session.role, showFinance });
+  const eyebrow = heading?.eyebrow ?? "Event Technology · Sales";
+  const title = heading?.title ?? "Sales CRM";
+  const sub = heading?.sub ?? "AV pipeline, Lasso quotes, and follow-ups for the team.";
 
   return (
     <>
@@ -39,9 +39,9 @@ export default function CrmChrome({
             <img src="/brand/logo" alt="FDC Event Technology" />
           </a>
           <div>
-            <p className="eyebrow">Event Technology · Sales</p>
-            <h1>Sales CRM</h1>
-            <p className="sub">AV pipeline, Lasso quotes, and follow-ups for the team.</p>
+            <p className="eyebrow">{eyebrow}</p>
+            <h1>{title}</h1>
+            <p className="sub">{sub}</p>
           </div>
           <div className="top-actions desktop-actions">
             <span className="who">

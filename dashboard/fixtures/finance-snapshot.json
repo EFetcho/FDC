@@ -1,0 +1,496 @@
+{
+  "generatedAt": "2026-12-05T14:30:00.000Z",
+  "source": "sample",
+  "currency": "USD",
+  "periods": [
+    "2025-01",
+    "2025-02",
+    "2025-03",
+    "2025-04",
+    "2025-05",
+    "2025-06",
+    "2025-07",
+    "2025-08",
+    "2025-09",
+    "2025-10",
+    "2025-11",
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11"
+  ],
+  "company": {
+    "2025-01": {
+      "income": 175000,
+      "cogs": 74375,
+      "grossProfit": 100625,
+      "expenses": 106825,
+      "netIncome": -6200
+    },
+    "2025-02": {
+      "income": 195000,
+      "cogs": 85800,
+      "grossProfit": 109200,
+      "expenses": 63960,
+      "netIncome": 45240
+    },
+    "2025-03": {
+      "income": 240000,
+      "cogs": 109200,
+      "grossProfit": 130800,
+      "expenses": 78720,
+      "netIncome": 52080
+    },
+    "2025-04": {
+      "income": 265000,
+      "cogs": 108650,
+      "grossProfit": 156350,
+      "expenses": 86920,
+      "netIncome": 69430
+    },
+    "2025-05": {
+      "income": 285000,
+      "cogs": 121125,
+      "grossProfit": 163875,
+      "expenses": 93480,
+      "netIncome": 70395
+    },
+    "2025-06": {
+      "income": 300000,
+      "cogs": 132000,
+      "grossProfit": 168000,
+      "expenses": 98400,
+      "netIncome": 69600
+    },
+    "2025-07": {
+      "income": 270000,
+      "cogs": 122850,
+      "grossProfit": 147150,
+      "expenses": 88560,
+      "netIncome": 58590
+    },
+    "2025-08": {
+      "income": 250000,
+      "cogs": 102500,
+      "grossProfit": 147500,
+      "expenses": 82000,
+      "netIncome": 65500
+    },
+    "2025-09": {
+      "income": 290000,
+      "cogs": 123250,
+      "grossProfit": 166750,
+      "expenses": 95120,
+      "netIncome": 71630
+    },
+    "2025-10": {
+      "income": 305000,
+      "cogs": 134200,
+      "grossProfit": 170800,
+      "expenses": 100040,
+      "netIncome": 70760
+    },
+    "2025-11": {
+      "income": 260000,
+      "cogs": 118300,
+      "grossProfit": 141700,
+      "expenses": 85280,
+      "netIncome": 56420
+    },
+    "2025-12": {
+      "income": 215000,
+      "cogs": 88150,
+      "grossProfit": 126850,
+      "expenses": 70520,
+      "netIncome": 56330
+    },
+    "2026-01": {
+      "income": 190751,
+      "cogs": 81069,
+      "grossProfit": 109682,
+      "expenses": 60270,
+      "netIncome": 49412
+    },
+    "2026-02": {
+      "income": 212552,
+      "cogs": 93523,
+      "grossProfit": 119029,
+      "expenses": 67158,
+      "netIncome": 51871
+    },
+    "2026-03": {
+      "income": 261600,
+      "cogs": 119028,
+      "grossProfit": 142572,
+      "expenses": 82656,
+      "netIncome": 59916
+    },
+    "2026-04": {
+      "income": 288852,
+      "cogs": 118429,
+      "grossProfit": 170423,
+      "expenses": 91266,
+      "netIncome": 79157
+    },
+    "2026-05": {
+      "income": 310652,
+      "cogs": 132027,
+      "grossProfit": 178625,
+      "expenses": 98154,
+      "netIncome": 80471
+    },
+    "2026-06": {
+      "income": 327000,
+      "cogs": 143880,
+      "grossProfit": 183120,
+      "expenses": 103320,
+      "netIncome": 79800
+    },
+    "2026-07": {
+      "income": 294300,
+      "cogs": 133907,
+      "grossProfit": 160393,
+      "expenses": 92988,
+      "netIncome": 67405
+    },
+    "2026-08": {
+      "income": 272500,
+      "cogs": 111725,
+      "grossProfit": 160775,
+      "expenses": 86100,
+      "netIncome": 74675
+    },
+    "2026-09": {
+      "income": 316100,
+      "cogs": 134343,
+      "grossProfit": 181757,
+      "expenses": 99876,
+      "netIncome": 81881
+    },
+    "2026-10": {
+      "income": 332452,
+      "cogs": 146279,
+      "grossProfit": 186173,
+      "expenses": 105042,
+      "netIncome": 81131
+    },
+    "2026-11": {
+      "income": 283400,
+      "cogs": 128947,
+      "grossProfit": 154453,
+      "expenses": 89544,
+      "netIncome": 64909
+    }
+  },
+  "divisions": {
+    "FDC Emergency Services": {
+      "2025-01": {
+        "revenue": 82250
+      },
+      "2025-02": {
+        "revenue": 91650
+      },
+      "2025-03": {
+        "revenue": 112800
+      },
+      "2025-04": {
+        "revenue": 124550
+      },
+      "2025-05": {
+        "revenue": 133950
+      },
+      "2025-06": {
+        "revenue": 141000
+      },
+      "2025-07": {
+        "revenue": 126900
+      },
+      "2025-08": {
+        "revenue": 117500
+      },
+      "2025-09": {
+        "revenue": 136300
+      },
+      "2025-10": {
+        "revenue": 143350
+      },
+      "2025-11": {
+        "revenue": 122200
+      },
+      "2025-12": {
+        "revenue": 101050
+      },
+      "2026-01": {
+        "revenue": 89653
+      },
+      "2026-02": {
+        "revenue": 99899
+      },
+      "2026-03": {
+        "revenue": 122952
+      },
+      "2026-04": {
+        "revenue": 135760
+      },
+      "2026-05": {
+        "revenue": 146006
+      },
+      "2026-06": {
+        "revenue": 153690,
+        "cogs": 58402,
+        "expenses": 36886,
+        "netIncome": 58402
+      },
+      "2026-07": {
+        "revenue": 138321
+      },
+      "2026-08": {
+        "revenue": 128075
+      },
+      "2026-09": {
+        "revenue": 148567
+      },
+      "2026-10": {
+        "revenue": 156252
+      },
+      "2026-11": {
+        "revenue": 133198
+      }
+    },
+    "FDC Emergency Vinyl Co": {
+      "2025-01": {
+        "revenue": 29750
+      },
+      "2025-02": {
+        "revenue": 33150
+      },
+      "2025-03": {
+        "revenue": 40800
+      },
+      "2025-04": {
+        "revenue": 45050
+      },
+      "2025-05": {
+        "revenue": 48450
+      },
+      "2025-06": {
+        "revenue": 51000
+      },
+      "2025-07": {
+        "revenue": 45900
+      },
+      "2025-08": {
+        "revenue": 42500
+      },
+      "2025-09": {
+        "revenue": 49300
+      },
+      "2025-10": {
+        "revenue": 51850
+      },
+      "2025-11": {
+        "revenue": 44200
+      },
+      "2025-12": {
+        "revenue": 36550
+      },
+      "2026-01": {
+        "revenue": 32428
+      },
+      "2026-02": {
+        "revenue": 36134
+      },
+      "2026-03": {
+        "revenue": 44472
+      },
+      "2026-04": {
+        "revenue": 49105
+      },
+      "2026-05": {
+        "revenue": 52811
+      },
+      "2026-06": {
+        "revenue": 55590
+      },
+      "2026-07": {
+        "revenue": 50031
+      },
+      "2026-08": {
+        "revenue": 46325
+      },
+      "2026-09": {
+        "revenue": 53737
+      },
+      "2026-10": {
+        "revenue": 56517
+      },
+      "2026-11": {
+        "revenue": 48178
+      }
+    },
+    "FDC Event Technology": {
+      "2025-01": {
+        "revenue": 50750
+      },
+      "2025-02": {
+        "revenue": 56550
+      },
+      "2025-03": {
+        "revenue": 69600
+      },
+      "2025-04": {
+        "revenue": 76850
+      },
+      "2025-05": {
+        "revenue": 82650
+      },
+      "2025-06": {
+        "revenue": 87000
+      },
+      "2025-07": {
+        "revenue": 78300
+      },
+      "2025-08": {
+        "revenue": 72500
+      },
+      "2025-09": {
+        "revenue": 84100
+      },
+      "2025-10": {
+        "revenue": 88450
+      },
+      "2025-11": {
+        "revenue": 75400
+      },
+      "2025-12": {
+        "revenue": 62350
+      },
+      "2026-01": {
+        "revenue": 55317,
+        "cogs": 21020,
+        "expenses": 13276,
+        "netIncome": 21021
+      },
+      "2026-02": {
+        "revenue": 61640,
+        "cogs": 23423,
+        "expenses": 14794,
+        "netIncome": 23423
+      },
+      "2026-03": {
+        "revenue": 75864,
+        "cogs": 28828,
+        "expenses": 18207,
+        "netIncome": 28829
+      },
+      "2026-04": {
+        "revenue": 83767
+      },
+      "2026-05": {
+        "revenue": 90089
+      },
+      "2026-06": {
+        "revenue": 94830
+      },
+      "2026-07": {
+        "revenue": 85347
+      },
+      "2026-08": {
+        "revenue": 79025
+      },
+      "2026-09": {
+        "revenue": 91669
+      },
+      "2026-10": {
+        "revenue": 96411
+      },
+      "2026-11": {
+        "revenue": 82186
+      }
+    },
+    "Unassigned": {
+      "2025-01": {
+        "revenue": 12250
+      },
+      "2025-02": {
+        "revenue": 13650
+      },
+      "2025-03": {
+        "revenue": 16800
+      },
+      "2025-04": {
+        "revenue": 18550
+      },
+      "2025-05": {
+        "revenue": 19950
+      },
+      "2025-06": {
+        "revenue": 21000
+      },
+      "2025-07": {
+        "revenue": 18900
+      },
+      "2025-08": {
+        "revenue": 17500
+      },
+      "2025-09": {
+        "revenue": 20300
+      },
+      "2025-10": {
+        "revenue": 21350
+      },
+      "2025-11": {
+        "revenue": 18200
+      },
+      "2025-12": {
+        "revenue": 15050
+      },
+      "2026-01": {
+        "revenue": 13353
+      },
+      "2026-02": {
+        "revenue": 14879
+      },
+      "2026-03": {
+        "revenue": 18312
+      },
+      "2026-04": {
+        "revenue": 20220
+      },
+      "2026-05": {
+        "revenue": 21746
+      },
+      "2026-06": {
+        "revenue": 22890
+      },
+      "2026-07": {
+        "revenue": 20601
+      },
+      "2026-08": {
+        "revenue": 19075
+      },
+      "2026-09": {
+        "revenue": 22127
+      },
+      "2026-10": {
+        "revenue": 23272
+      },
+      "2026-11": {
+        "revenue": 19838
+      }
+    }
+  },
+  "notes": [
+    "Sample snapshot for local preview and DEMO_MODE. These are not the company books.",
+    "Division costs are filled in only where a QuickBooks class was tagged. Other division rows are revenue only.",
+    "Unassigned is income that was not tagged to a division."
+  ]
+}
