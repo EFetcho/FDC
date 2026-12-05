@@ -8,8 +8,10 @@ function isCrmPath(pathname: string): boolean {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
-  // The sales CRM signs in on its own. The Slack cron checks CRON_SECRET in the route.
-  if (isCrmPath(pathname) || pathname === "/api/cron/slack-reminders") return NextResponse.next();
+  // The sales CRM signs in on its own. Cron routes check CRON_SECRET themselves.
+  if (isCrmPath(pathname) || pathname === "/api/cron/slack-reminders" || pathname === "/api/cron/mark-won") {
+    return NextResponse.next();
+  }
 
   const session = await readSession(request.cookies.get("fdc_session")?.value);
 

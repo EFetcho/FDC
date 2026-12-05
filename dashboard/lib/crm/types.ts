@@ -33,6 +33,11 @@ export const LOST_REASONS = [
 
 export type LostReason = (typeof LOST_REASONS)[number];
 
+/** How a Won deal was approved. Only these two values tag the #av-sales Won post. */
+export const WON_VIA = ["lasso", "email"] as const;
+
+export type WonVia = (typeof WON_VIA)[number];
+
 export const FOLLOW_UP_STATUSES = [
   "Overdue",
   "Due Today",
@@ -148,6 +153,11 @@ export type Deal = {
   updatedAt: string;
   lastActivityAt: string;
   wonAt?: string;
+  /**
+   * Approval that tagged the Won Slack post. The post reads this field only.
+   * `lasso` and `email` (trim + lowercase) add the tag. Missing or anything else leaves the post untagged.
+   */
+  wonVia?: WonVia;
   activities: Activity[];
 };
 

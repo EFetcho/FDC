@@ -31,7 +31,7 @@ Roles:
 
 The header theme control is Light, Dark, or System. System is the default and follows the phone or computer. The choice is saved in this browser. On a phone, Menu opens the same pages, and the pipeline shows one stage at a time.
 
-**Activity** (admins) lists each person’s last sign-in, last active time, and a change log: stage moves, follow-up dates, values, notes, calls, emails, roles, and Slack IDs, with the old value and the new value.
+**Activity** (admins) lists each person’s last sign-in, last active time, and a change log: stage moves, follow-up dates, values, notes, calls, emails, roles, and Slack IDs, with the old value and the new value. A Won stage move that has `wonVia` set includes that approval source in the new value.
 
 ## Google OAuth
 
@@ -117,9 +117,64 @@ CRON_SECRET=
 
 `dashboard/vercel.json` calls `GET /api/cron/slack-reminders` at `0 13 * * *`. That is 8:00 AM Eastern Standard Time and 9:00 AM Eastern Daylight Time, because Vercel cron uses UTC. The route accepts `Authorization: Bearer <CRON_SECRET>` and does nothing else until that header matches.
 
-The message includes overdue follow-ups, anything due today, and stale quotes, each with a link back to the deal. It also adds birthdays when a contact has one today or in the next 7 days. If nothing is due and there is no birthday in that window, it does not post.
+The message includes overdue follow-ups, anything due today, and stale quotes, each with a link back to the deal. It also adds birthdays when a contact has one today or in the next 7 days. If nothing is due and there is no birthday in that window, it does not post. The morning cron does not announce new leads or Won deals.
 
-New leads and Won deals also post a short note when Slack is configured and `DEMO_MODE` is off. The Settings button **Send test Slack reminder** posts the current list with a test label.
+New leads and Won deals post their own short note as soon as they are saved, when Slack is configured and `DEMO_MODE` is off. That happens in the deal API, not in the cron:
+
+- `POST /api/crm/deals` posts a new-lead note. If the new deal is already Won, it also posts a Won note.
+- `PATCH /api/crm/deals/:id` posts a Won note when the stage changes to Won.
+
+A Won note is the event name, the owner, the value, the venue, and a link to the deal. The Settings button **Send test Slack reminder** posts the follow-up list with a test label. It does not post a Won note.
+
+### Won approval source
+
+The Won note reads one field on the deal object: `wonVia`. It does not read `source` (that is the lead source: Referral, Website, and the rest) and it does not read `wonSource` or any other property.
+
+`wonVia` lives on the deal inside the `crm:database` JSON (`deals[]`). A direct Redis write can set it. The values that tag the post are `lasso` and `email`. Matching ignores surrounding spaces and letter case, so `"  LASSO "` is still Lasso. Any other value, or a missing field, leaves the Won note exactly as it is today.
+
+When the deal goes Won and `wonVia` is `lasso`, the Slack note ends with `(via Lasso approval)`. When it is `email`, the note ends with `(via email approval)`. Both the notification text and the message body end with that phrase.
+
+Moving a deal off Won clears `wonVia`, the same way it clears `wonAt`. The next time it is marked Won, the tag comes only from `wonVia` on the deal at that moment.
+
+The stage change is in the activity log. A tagged win stores the new value `Won (via Lasso approval)` or `Won (via email approval)`, and a separate `wonVia` row stores `lasso` or `email`. A win with no source stays `Won`.
+
+Writing Redis does not post to Slack. The deal API posts only when a request goes through it. If a bot sets `stage` and `wonVia` by editing `crm:database` directly, call the endpoint below to save the same fields and send the note. The endpoint reads `wonVia` from the deal after it applies the body, so a source already stored on the deal still tags the post.
+
+### Mark a deal Won from outside the CRM
+
+`POST /api/cron/mark-won`
+
+Use the same `CRON_SECRET` as the morning reminder. There is no Google session. The route is not on the cron schedule. Each successful call posts one Won note, including when the deal was already Won, so call it once per win.
+
+```
+Authorization: Bearer <CRON_SECRET>
+Content-Type: application/json
+
+{ "dealId": "deal-sweetwater", "wonVia": "lasso" }
+```
+
+`dealId` is the deal's `id` in `crm:database`. `wonVia` is optional:
+
+- `"lasso"` or `"email"` sets `wonVia` on that deal, marks the stage Won, and posts the tagged note.
+- Omit `wonVia` (or send `null`) to mark the deal Won and post from the `wonVia` already stored on the deal. If that field is missing, the note is untagged.
+
+The audit actor for this route is `approvals@fdcav.com` (Won approval). A deal that was already Won in Redis still gets an audit row whose summary ends with `(via Lasso approval)` or `(via email approval)` when that source is set.
+
+Example, after the bot has already written the deal:
+
+```
+{ "dealId": "deal-sweetwater" }
+```
+
+If that deal's `wonVia` is `email`, the #av-sales note ends with `(via email approval)`.
+
+A successful response looks like:
+
+```
+{ "ok": true, "dealId": "deal-sweetwater", "stage": "Won", "wonVia": "lasso", "posted": true, "tag": "(via Lasso approval)" }
+```
+
+`posted` is false when Slack is not configured or `DEMO_MODE` is on. A Slack error comes back as HTTP 503 after the deal is saved. Sending the same call again posts another note.
 
 ## Deploy
 
