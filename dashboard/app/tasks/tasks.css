@@ -8,7 +8,8 @@
 .task-add-grid .span { grid-column: 1 / -1; }
 
 .task-add-grid label,
-.task-fields label {
+.task-due-field,
+.task-who-field {
   display: grid;
   gap: 4px;
   color: var(--muted);
@@ -18,12 +19,14 @@
   text-transform: uppercase;
 }
 
+.task-add-grid .task-add-notes-line { display: none; }
+
 .task-add header p { margin-bottom: 10px; }
 
 .task-setup { margin: 8px 0 12px; }
 .task-setup .steps { margin-top: 8px; }
 
-.task-count { margin: 0 0 10px; }
+.task-count { margin: 0; }
 
 .filter-select {
   border: 1px solid var(--input-border);
@@ -50,6 +53,8 @@
   margin-bottom: 6px;
 }
 
+.task-name { min-width: 0; }
+
 .task-title {
   width: 100%;
   border: 1px solid transparent;
@@ -71,13 +76,6 @@
 
 .task-card.is-done .task-title { text-decoration: line-through; }
 
-.task-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .task-notes {
   display: grid;
   gap: 8px;
@@ -86,29 +84,358 @@
 
 .task-notes p { white-space: pre-wrap; margin: 0; }
 
-.task-card .card-actions a {
+.task-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.task-card .card-actions a,
+.task-note-actions a {
   font-weight: 700;
   font-size: 13.5px;
 }
 
+.task-check,
+.task-pri,
+.task-sub,
+.task-expand,
+.task-extra { display: none; }
+
+@media (min-width: 701px) {
+  .crm-shell:has(.task-board) {
+    width: min(1560px, calc(100% - 28px));
+  }
+
+  .crm-shell:has(.task-board) .top {
+    padding: 10px 14px 12px;
+    gap: 12px;
+  }
+
+  .crm-shell:has(.task-board) .top h1 { font-size: 22px; }
+
+  .crm-shell:has(.task-board) .crm-nav { margin: 8px 0 2px; }
+
+  .crm-shell:has(.task-board) .crm-nav a {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+
+  .task-add.card {
+    padding: 8px 10px;
+    margin-bottom: 8px;
+  }
+
+  .task-add header { display: none; }
+
+  .task-add-grid {
+    grid-template-columns: minmax(180px, 1.4fr) 148px minmax(140px, 190px) minmax(140px, 0.8fr) auto;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+  }
+
+  .task-add-grid .span { grid-column: auto; }
+
+  .task-add-grid label {
+    position: relative;
+    gap: 0;
+  }
+
+  .task-add-grid label > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+
+  .task-add-grid .task-add-notes-box { display: none; }
+  .task-add-grid .task-add-notes-line { display: grid; }
+
+  .task-add-grid input,
+  .task-add-grid select,
+  .task-add .primary.solid {
+    height: 32px;
+    padding: 4px 8px;
+    font-size: 13.5px;
+  }
+
+  .task-add .primary.solid { white-space: nowrap; }
+
+  .task-toolbar { margin: 0 0 6px; }
+
+  .task-toolbar .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .task-toolbar .search {
+    flex: 1 1 160px;
+    min-width: 140px;
+    max-width: 280px;
+    padding: 4px 10px;
+    height: 32px;
+  }
+
+  .task-toolbar .filter-select {
+    height: 32px;
+    padding: 2px 8px;
+    font-size: 13px;
+  }
+
+  .task-toolbar .pill {
+    padding: 3px 8px;
+    font-size: 12.5px;
+    min-height: 0;
+  }
+
+  .task-toolbar .filter-group { gap: 4px; flex-wrap: nowrap; }
+
+  .task-count {
+    margin-left: auto;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .task-groups { gap: 6px; padding-bottom: 16px; }
+
+  .task-group.column {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    min-height: 0;
+    box-shadow: none;
+  }
+
+  .task-group header {
+    justify-content: flex-start;
+    gap: 8px;
+    margin: 8px 0 2px;
+    padding: 0 4px;
+  }
+
+  .task-group header h2 {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .task-group header em { font-size: 11px; }
+
+  .task-group-hint,
+  .task-empty,
+  .task-kicker,
+  .task-when,
+  .task-hint,
+  .task-actions { display: none; }
+
+  .task-check,
+  .task-pri,
+  .task-sub,
+  .task-expand,
+  .task-extra { display: inline-flex; }
+
+  .task-card.deal-card {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    border-bottom: 1px solid var(--row-line);
+  }
+
+  .task-card.deal-card:hover,
+  .task-card.is-open { background: color-mix(in srgb, var(--note-bg) 80%, transparent); }
+
+  .task-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) 132px minmax(132px, 200px) 28px;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 1px 4px;
+  }
+
+  .has-priority .task-line {
+    grid-template-columns: 22px 68px minmax(0, 1fr) 132px minmax(140px, 210px) 28px;
+  }
+
+  .task-check {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border-radius: 4px;
+    border: 1.5px solid var(--check-border);
+    background: var(--check-bg);
+    color: var(--btn-ink);
+    font-size: 11px;
+    line-height: 1;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .task-card.is-done .task-check {
+    background: var(--btn-bg);
+    border-color: var(--btn-bg);
+  }
+
+  .task-check-spacer { border: 0; background: transparent; }
+
+  .task-pri {
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .task-pri .badge {
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 16px;
+    max-width: 68px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .task-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .task-sub {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 16px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  .task-title {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 2px 4px;
+    height: 28px;
+  }
+
+  .task-due-field,
+  .task-who-field {
+    position: relative;
+    display: block;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+
+  .task-field-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+
+  .task-due-field input,
+  .task-who-field select {
+    width: 100%;
+    height: 28px;
+    padding: 2px 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .task-line:hover .task-due-field input,
+  .task-line:hover .task-who-field select,
+  .task-due-field input:focus,
+  .task-who-field select:focus {
+    border-color: var(--input-border);
+    background: var(--input-bg);
+  }
+
+  .task-expand {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .task-line:hover .task-expand,
+  .task-card.is-open .task-expand { background: var(--tag-bg); color: var(--ink); }
+
+  .task-note-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--gold-line);
+  }
+
+  .task-notes {
+    margin: 0 4px 6px 30px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--note-bg);
+  }
+
+  .has-priority .task-notes { margin-left: 98px; }
+
+  .task-notes textarea { min-height: 64px; }
+
+  .task-note-actions .primary.solid {
+    height: 30px;
+    padding: 4px 10px;
+  }
+}
+
 @media (max-width: 700px) {
   .task-add-grid,
-  .task-fields { grid-template-columns: minmax(0, 1fr); }
+  .task-line { display: block; }
   .task-title,
   .task-add-grid input,
   .task-add-grid select,
   .task-add-grid textarea,
-  .task-fields input,
-  .task-fields select,
+  .task-due-field input,
+  .task-who-field select,
   .task-notes textarea,
   .filter-select,
   .search {
     font-size: 16px;
   }
-  .task-refresh,
   .task-card .pill,
   .task-card .text-action,
-  .task-card .primary.solid {
+  .task-card .primary.solid,
+  .task-add .primary.solid {
     min-height: 44px;
   }
+  .task-due-field,
+  .task-who-field { margin-top: 8px; }
+  .task-count { margin: 0 0 10px; }
 }

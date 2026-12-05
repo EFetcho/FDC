@@ -124,7 +124,7 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
   }
 
   return (
-    <>
+    <div className={`task-board${board.schema.priority ? " has-priority" : ""}`}>
       {notice ? <p className="error">{notice}</p> : null}
       {board.error ? (
         <section className="card task-setup">
@@ -156,15 +156,15 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
         </header>
         <div className="task-add-grid">
           <label className="span">
-            Title
+            <span>Title</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={300} placeholder="What needs doing?" />
           </label>
           <label>
-            Due date
+            <span>Due date</span>
             <input type="date" value={due} onChange={(event) => setDue(event.target.value)} />
           </label>
           <label>
-            Assignee
+            <span>Assignee</span>
             <select value={who} onChange={(event) => setWho(event.target.value)} disabled={!board.canAssign}>
               <option value="">Unassigned</option>
               {activeMembers.map((member) => (
@@ -174,18 +174,22 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
               ))}
             </select>
           </label>
-          <label className="span">
-            Notes
+          <label className="task-add-notes-line">
+            <span>Notes</span>
+            <input value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={4000} placeholder="Notes, optional" disabled={!board.schema.notesColumnId && !board.demo} />
+          </label>
+          <label className="span task-add-notes-box">
+            <span>Notes</span>
             <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={4000} rows={3} placeholder="Optional" disabled={!board.schema.notesColumnId && !board.demo} />
           </label>
+          <button className="primary solid" type="submit" disabled={Boolean(board.error) || busy === "add"}>
+            {busy === "add" ? "Adding…" : "Add task"}
+          </button>
         </div>
         {!board.schema.notesColumnId && !board.error ? <p className="quiet">Add a rich text column named Notes on the Inbox list to save notes.</p> : null}
-        <button className="primary solid" type="submit" disabled={Boolean(board.error) || busy === "add"}>
-          {busy === "add" ? "Adding…" : "Add task"}
-        </button>
       </form>
 
-      <div className="crm-tools">
+      <div className="crm-tools task-toolbar">
         <div className="filters">
           <label className="sr" htmlFor="task-search">
             Search tasks
@@ -263,12 +267,12 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
           <button className="pill" type="button" onClick={() => void refresh()} disabled={busy === "refresh"}>
             {busy === "refresh" ? "Refreshing…" : "Refresh"}
           </button>
+          <p className="quiet task-count">
+            {visible.length} shown · {openCount} open · {overdueCount} overdue
+            {completion === "open" ? " · completed hidden" : ""}
+          </p>
         </div>
       </div>
-      <p className="quiet task-count">
-        {visible.length} shown · {openCount} open · {overdueCount} overdue
-        {completion === "open" ? " · completed hidden" : ""}
-      </p>
 
       <div className="stage-tabs" role="tablist" aria-label="Task groups">
         {TASK_GROUPS.map((group) => {
@@ -292,10 +296,11 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
               <header>
                 <h2 id={`group-${group.id}`}>{group.label}</h2>
                 <em>
-                  {rows.length} · {group.hint}
+                  <span className="task-group-count">{rows.length}</span>
+                  <span className="task-group-hint"> · {group.hint}</span>
                 </em>
               </header>
-              {rows.length === 0 ? <p className="empty">Nothing in {group.label.toLowerCase()}.</p> : null}
+              {rows.length === 0 ? <p className="empty task-empty">Nothing in {group.label.toLowerCase()}.</p> : null}
               {rows.map((task) => (
                 <TaskCard
                   key={task.id}
@@ -310,7 +315,7 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
           );
         })}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -334,59 +339,87 @@ function TaskCard({
   const priority = task.priorityIds.map((id) => optionLabel(board.schema.priority, id));
   const status = task.statusIds.map((id) => optionLabel(board.schema.status, id));
 
+  const dueDisabled = !board.canWrite || busy || (!board.schema.dueColumnId && !board.schema.dueFallbackColumnId);
+
   return (
-    <article className={`deal-card task-card${task.completed ? " is-done" : ""}`}>
-      <div className="task-kicker">
-        {task.parentId ? <span className="badge badge-idle">Subtask</span> : null}
-        {priority.map((label) => (
-          <span className="badge badge-due" key={label}>
-            {label}
+    <article className={`deal-card task-card${task.completed ? " is-done" : ""}${notesOpen ? " is-open" : ""}`}>
+      <div className="task-line">
+        {board.schema.completedColumnId || board.demo ? (
+          <button
+            className="task-check"
+            type="button"
+            aria-pressed={task.completed}
+            aria-label={task.completed ? "Mark not done" : "Mark done"}
+            disabled={!board.canWrite || busy}
+            onClick={() => void onSave({ completed: !task.completed })}
+          >
+            {task.completed ? "✓" : ""}
+          </button>
+        ) : (
+          <span className="task-check task-check-spacer" aria-hidden="true" />
+        )}
+        {board.schema.priority ? (
+          <span className="task-pri">
+            {priority.map((label) => (
+              <span className={`badge ${priorityClass(label)}`} key={label}>
+                {label}
+              </span>
+            ))}
           </span>
-        ))}
-        {status.map((label) => (
-          <span className="badge badge-snooze" key={label}>
-            {label}
-          </span>
-        ))}
-        {task.completed ? <span className="badge badge-track">Done</span> : null}
-      </div>
-      <input
-        className="task-title"
-        aria-label="Task title"
-        value={title}
-        maxLength={300}
-        disabled={!board.canWrite || busy}
-        onChange={(event) => setTitle(event.target.value)}
-        onBlur={() => {
-          const next = title.trim().replace(/\s+/g, " ");
-          if (!next || next === task.title) {
-            setTitle(task.title);
-            return;
-          }
-          void onSave({ title: next }).then((saved) => {
-            if (!saved) setTitle(task.title);
-          });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-          if (event.key === "Escape") {
-            setTitle(task.title);
-            event.currentTarget.blur();
-          }
-        }}
-      />
-      <div className="task-fields">
-        <label>
-          Due
+        ) : null}
+        <div className="task-name">
+          <div className="task-kicker">
+            {task.parentId ? <span className="badge badge-idle">Subtask</span> : null}
+            {priority.map((label) => (
+              <span className={`badge ${priorityClass(label)}`} key={label}>
+                {label}
+              </span>
+            ))}
+            {status.map((label) => (
+              <span className="badge badge-snooze" key={label}>
+                {label}
+              </span>
+            ))}
+            {task.completed ? <span className="badge badge-track">Done</span> : null}
+          </div>
+          {task.parentId ? <span className="badge badge-idle task-sub">Sub</span> : null}
+          <input
+            className="task-title"
+            aria-label="Task title"
+            value={title}
+            maxLength={300}
+            disabled={!board.canWrite || busy}
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={() => {
+              const next = title.trim().replace(/\s+/g, " ");
+              if (!next || next === task.title) {
+                setTitle(task.title);
+                return;
+              }
+              void onSave({ title: next }).then((saved) => {
+                if (!saved) setTitle(task.title);
+              });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape") {
+                setTitle(task.title);
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
+        <label className="task-due-field">
+          <span className="task-field-name">Due</span>
           <input
             type="date"
             value={task.dueDate ?? ""}
-            disabled={!board.canWrite || busy || (!board.schema.dueColumnId && !board.schema.dueFallbackColumnId)}
+            disabled={dueDisabled}
             onChange={(event) => void onSave({ dueDate: event.target.value || null })}
           />
         </label>
-        <label>
-          Assignee
+        <label className="task-who-field">
+          <span className="task-field-name">Assignee</span>
           <select
             value={task.assigneeId ?? ""}
             disabled={!board.canAssign || busy}
@@ -400,11 +433,16 @@ function TaskCard({
             ))}
           </select>
         </label>
+        <button className="task-expand" type="button" aria-expanded={notesOpen} onClick={() => setNotesOpen((open) => !open)}>
+          <span className="sr">{notesOpen ? "Hide details" : "Show notes and details"}</span>
+          <span aria-hidden="true">{notesOpen ? "▾" : "▸"}</span>
+          {task.notes ? <span className="task-note-dot" aria-hidden="true" /> : null}
+        </button>
       </div>
-      {task.dueDate ? <p className="quiet">{formatDayLabel(task.dueDate, today)}</p> : null}
-      {task.dueSource === "fallback" ? <p className="quiet">Showing the other Due date column. Saving a date writes the to-do due date.</p> : null}
-      {task.assigneeSource === "fallback" ? <p className="quiet">Showing the other assignee column. Saving a person writes the to-do assignee.</p> : null}
-      <div className="card-actions">
+      {task.dueDate ? <p className="quiet task-when">{formatDayLabel(task.dueDate, today)}</p> : null}
+      {task.dueSource === "fallback" ? <p className="quiet task-hint">Showing the other Due date column. Saving a date writes the to-do due date.</p> : null}
+      {task.assigneeSource === "fallback" ? <p className="quiet task-hint">Showing the other assignee column. Saving a person writes the to-do assignee.</p> : null}
+      <div className="card-actions task-actions">
         {board.schema.completedColumnId || board.demo ? (
           <button className="pill" type="button" disabled={!board.canWrite || busy} onClick={() => void onSave({ completed: !task.completed })}>
             {task.completed ? "Undo" : "Mark done"}
@@ -427,25 +465,41 @@ function TaskCard({
       {notesOpen ? (
         <div className="task-notes">
           {task.notes ? <p>{task.notes}</p> : <p className="quiet">No notes yet.</p>}
+          {status.length > 0 ? <p className="task-extra quiet">{status.join(" · ")}</p> : null}
+          {task.dueDate ? <p className="task-extra quiet">{formatDayLabel(task.dueDate, today)}</p> : null}
+          {task.dueSource === "fallback" ? <p className="task-extra quiet">Showing the other Due date column. Saving a date writes the to-do due date.</p> : null}
+          {task.assigneeSource === "fallback" ? <p className="task-extra quiet">Showing the other assignee column. Saving a person writes the to-do assignee.</p> : null}
           {board.schema.notesColumnId || board.demo ? (
             <>
               <label className="sr" htmlFor={`notes-${task.id}`}>
                 Notes for {task.title}
               </label>
-              <textarea id={`notes-${task.id}`} value={draft} maxLength={4000} rows={4} onChange={(event) => setDraft(event.target.value)} />
-              <button
-                className="primary solid"
-                type="button"
-                disabled={!board.canWrite || busy}
-                onClick={() => {
-                  const next = draft.trim();
-                  void onSave({ notes: next }).then((saved) => {
-                    if (saved) setDraft(next);
-                  });
-                }}
-              >
-                Save notes
-              </button>
+              <textarea id={`notes-${task.id}`} value={draft} maxLength={4000} rows={3} onChange={(event) => setDraft(event.target.value)} />
+              <div className="task-note-actions">
+                <button
+                  className="primary solid"
+                  type="button"
+                  disabled={!board.canWrite || busy}
+                  onClick={() => {
+                    const next = draft.trim();
+                    void onSave({ notes: next }).then((saved) => {
+                      if (saved) setDraft(next);
+                    });
+                  }}
+                >
+                  Save notes
+                </button>
+                {task.dueDate ? (
+                  <button className="text-action task-extra" type="button" disabled={!board.canWrite || busy} onClick={() => void onSave({ dueDate: null })}>
+                    Clear date
+                  </button>
+                ) : null}
+                {board.demo ? null : (
+                  <a className="task-extra" href={task.slackUrl} target="_blank" rel="noreferrer">
+                    Open in Slack
+                  </a>
+                )}
+              </div>
             </>
           ) : (
             <p className="quiet">Add a rich text column named Notes on the Inbox list to edit notes here.</p>
@@ -454,4 +508,10 @@ function TaskCard({
       ) : null}
     </article>
   );
+}
+
+function priorityClass(label: string): string {
+  if (/high|urgent|p0|p1/i.test(label)) return "badge-overdue";
+  if (/low|p3/i.test(label)) return "badge-idle";
+  return "badge-due";
 }
