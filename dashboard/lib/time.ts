@@ -1,4 +1,5 @@
 export const TIME_ZONE = "America/Indianapolis";
+export const CENTRAL_TIME_ZONE = "America/Chicago";
 
 type Parts = {
   year: string;
@@ -41,6 +42,23 @@ export function zonedParts(date: Date, timeZone = TIME_ZONE): Parts {
 export function dateKey(date: Date, timeZone = TIME_ZONE): string {
   const parts = zonedParts(date, timeZone);
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/** Weekday in America/Chicago, such as "Mon" or "Sat". */
+export function chicagoWeekday(date: Date): string {
+  return zonedParts(date, CENTRAL_TIME_ZONE).weekday;
+}
+
+/** Saturday or Sunday on the clock in Chicago, independent of UTC. */
+export function isChicagoWeekend(date: Date): boolean {
+  const weekday = chicagoWeekday(date);
+  return weekday === "Sat" || weekday === "Sun";
+}
+
+/** 0 is Sunday and 1 is Monday, for a civil YYYY-MM-DD key. */
+export function civilWeekday(key: string): number {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
 export function addDays(key: string, days: number): string {

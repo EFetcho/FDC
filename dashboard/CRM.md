@@ -90,7 +90,7 @@ You can set it on a new lead, with **Add a contact** on the company page or the 
 
 The pipeline shows **Upcoming birthdays (next 7 days)**. Today is highlighted.
 
-The morning Slack reminder adds **Birthdays today** when someone has a birthday today, and **Birthdays this week** for the other days in that same 7-day window. Each line is the contact name and company. Those lines do not mention a rep. If nobody has a birthday in the window, the sections are left out. Follow-up mentions stay the same.
+The morning Slack reminder adds **Birthdays today** when someone has a birthday today, and **Birthdays this week** for the other days in that same 7-day window. On Monday it also adds **Birthdays this weekend** for Saturday and Sunday, so a birthday that fell while the job was off still shows up, labeled this weekend. Each line is the contact name and company. Those lines do not mention a rep. If nobody has a birthday in the window, the sections are left out. Follow-up mentions stay the same.
 
 ## Slack
 
@@ -115,9 +115,13 @@ Create a secret of at least 16 random characters:
 CRON_SECRET=
 ```
 
-`dashboard/vercel.json` calls `GET /api/cron/slack-reminders` at `0 13 * * *`. That is 8:00 AM Eastern Standard Time and 9:00 AM Eastern Daylight Time, because Vercel cron uses UTC. The route accepts `Authorization: Bearer <CRON_SECRET>` and does nothing else until that header matches.
+`dashboard/vercel.json` calls `GET /api/cron/slack-reminders` at `0 13 * * 1-5`. That is Monday through Friday only. The hour stays 13:00 UTC, the same hour as before. Vercel cron uses UTC and does not follow Central or Eastern time, so 13:00 UTC is 7:00 AM Central Standard Time and 8:00 AM Central Daylight Time (8:00 AM Eastern Standard Time and 9:00 AM Eastern Daylight Time). The route accepts `Authorization: Bearer <CRON_SECRET>` and does nothing else until that header matches.
+
+If the current day in America/Chicago is Saturday or Sunday, the route returns 200 and posts nothing, even when something calls it directly. The body is `{ "ok": true, "posted": false, "skipped": true }` with a skipped reason. A manual test can override that with `?force=1`. The bearer token is still required.
 
 The message includes overdue follow-ups, anything due today, and stale quotes, each with a link back to the deal. It also adds birthdays when a contact has one today or in the next 7 days. If nothing is due and there is no birthday in that window, it does not post.
+
+Monday still covers the weekend. A follow-up dated Saturday or Sunday is not dropped: it is past due by Monday and is listed under **Due this weekend**, labeled this weekend, instead of being mixed into the older overdue list. Follow-ups that were already overdue before Saturday stay under **Overdue**. Birthdays on Saturday or Sunday are listed under **Birthdays this weekend**. Tuesday does not repeat that weekend catch-up. Stale quotes use a running count of quiet days, so a quote that went quiet over the weekend is still included on Monday.
 
 New leads and Won deals also post a short note when Slack is configured and `DEMO_MODE` is off. The Settings button **Send test Slack reminder** posts the current list with a test label.
 
