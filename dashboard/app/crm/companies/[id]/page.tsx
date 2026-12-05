@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import CrmFrame from "../../../../components/crm/CrmFrame";
 import Badge from "../../../../components/crm/Badge";
+import ContactForm from "../../../../components/crm/ContactForm";
+import CrmFrame from "../../../../components/crm/CrmFrame";
+import { formatBirthday } from "../../../../lib/crm/birthday";
 import { formatEventWhen, phoneHref, phoneLabel } from "../../../../lib/crm/format";
 import { requireCrmPage } from "../../../../lib/crm/guard";
 import { companySummary } from "../../../../lib/crm/view";
@@ -30,14 +32,27 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
         <ul className="activity">
           {row.contacts.map((contact) => {
             const href = phoneHref(contact.phone);
+            const details = [
+              contact.title ? <span key="title">{contact.title}</span> : null,
+              contact.email ? <span key="email">{contact.email}</span> : null,
+              href ? <a key="phone" href={href}>{phoneLabel(contact.phone)}</a> : null,
+              contact.birthday ? <span key="birthday">Birthday {formatBirthday(contact.birthday, "long")}</span> : null,
+            ].filter((part) => part != null);
             return (
               <li key={contact.id}>
-                <strong>{contact.name}</strong>
-                <p className="quiet">{contact.title}{contact.email ? ` · ${contact.email}` : ""}{href ? " · " : ""}{href ? <a href={href}>{phoneLabel(contact.phone)}</a> : null}</p>
+                <Link href={`/crm/contacts/${contact.id}`}><strong>{contact.name}</strong></Link>
+                {details.length > 0 ? (
+                  <p className="quiet">
+                    {details.map((part, index) => (
+                      <span key={index}>{index > 0 ? " · " : null}{part}</span>
+                    ))}
+                  </p>
+                ) : null}
               </li>
             );
           })}
         </ul>
+        <ContactForm companies={[{ id: company.id, name: company.name }]} companyId={company.id} />
         <h3>Open deals</h3>
         <DealList deals={open} empty="No open deals." />
         <h3>Past events</h3>

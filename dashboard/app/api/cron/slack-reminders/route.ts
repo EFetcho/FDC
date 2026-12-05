@@ -1,7 +1,7 @@
 import { json } from "../../../../lib/guard";
 import { dateKey } from "../../../../lib/time";
 import { loadCrm } from "../../../../lib/crm/db";
-import { bearerMatches, collectReminders, postSlack, reminderPayload } from "../../../../lib/crm/slack";
+import { bearerMatches, postSlack, reminderPayload } from "../../../../lib/crm/slack";
 
 export const dynamic = "force-dynamic";
 
@@ -11,16 +11,18 @@ export async function GET(request: Request) {
   }
   const today = dateKey(new Date());
   const db = await loadCrm();
-  const report = collectReminders(db, today);
-  if (report.empty) return json({ ok: true, posted: false, reason: "Nothing due." });
-  const result = await postSlack(reminderPayload(db, today, { now: new Date() }));
+  const payload = reminderPayload(db, today, { now: new Date() });
+  if (payload.empty) return json({ ok: true, posted: false, reason: "Nothing due." });
+  const result = await postSlack(payload);
   if (!result.ok) return json({ ok: false, error: result.error }, 503);
   return json({
     ok: true,
     posted: true,
     via: result.via,
-    overdue: report.overdue.length,
-    dueToday: report.dueToday.length,
-    stale: report.stale.length,
+    overdue: payload.overdue,
+    dueToday: payload.dueToday,
+    stale: payload.stale,
+    birthdaysToday: payload.birthdaysToday,
+    birthdaysThisWeek: payload.birthdaysThisWeek,
   });
 }

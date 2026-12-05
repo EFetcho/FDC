@@ -3,6 +3,7 @@ import { dateKey } from "../time";
 import { UserFacingError } from "../errors";
 import { store } from "../store";
 import { ensureCrmLists, markPresence, recordAudit } from "./audit";
+import { storedBirthdayAllowed } from "./birthday";
 import { storedDealValueAllowed } from "./money";
 import { upsertTeamMember } from "./mutate";
 import { buildSeed } from "./seed";
@@ -30,6 +31,14 @@ function parseDb(raw: string): CrmDb {
     if (!deal || typeof deal !== "object" || !storedDealValueAllowed(deal.value)) {
       throw new UserFacingError("The CRM data could not be read.", 500);
     }
+  }
+  for (const contact of db.contacts) {
+    if (!contact || typeof contact !== "object") continue;
+    const row = contact as { birthday?: unknown };
+    if (!storedBirthdayAllowed(row.birthday)) {
+      throw new UserFacingError("The CRM data could not be read.", 500);
+    }
+    if (row.birthday == null) delete row.birthday;
   }
   db.version = 1;
   ensureCrmLists(db);

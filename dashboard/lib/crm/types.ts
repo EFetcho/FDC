@@ -63,6 +63,13 @@ export type Company = {
   notes?: string;
 };
 
+/** Month and day are required together. Year is omitted when it is unknown. */
+export type Birthday = {
+  month: number;
+  day: number;
+  year?: number;
+};
+
 export type Contact = {
   id: string;
   companyId: string;
@@ -70,6 +77,7 @@ export type Contact = {
   email: string;
   phone?: string;
   title?: string;
+  birthday?: Birthday;
 };
 
 export type TeamMember = {

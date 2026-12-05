@@ -3,9 +3,10 @@ import { UserFacingError } from "../errors";
 import { adminEmails } from "./access";
 import { auditDealDiff, recordAudit, snapshotDeal } from "./audit";
 import { formatMoney } from "./format";
+import { birthdayIssue, isBirthday, parseBirthdayParts } from "./birthday";
 import { estimatedValueIssue, roundEstimatedValue } from "./money";
 import { rebookDate } from "./status";
-import type { Actor, ActivityKind, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember } from "./types";
+import type { Actor, ActivityKind, Birthday, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember } from "./types";
 import { LEAD_SOURCES, LOST_REASONS, STAGES } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,6 +42,7 @@ export type NewDealInput = {
   contactEmail?: string;
   contactPhone?: string;
   contactTitle?: string;
+  contactBirthday?: Birthday | null;
   ownerEmail?: string;
   stage?: Stage;
   eventStart: string;
@@ -66,6 +68,32 @@ function has(patch: object, key: string): boolean {
 
 function clean(value: string, max: number): string {
   return value.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function cleanedPhone(value: string | undefined): string {
+  return (value ?? "").replace(/[^\d+]/g, "").slice(0, 20);
+}
+
+function copyBirthday(value: unknown): Birthday {
+  if (!isBirthday(value)) {
+    throw new UserFacingError(birthdayIssue(value) || "A birthday needs a month and a day. The year is optional.");
+  }
+  const birthday: Birthday = { month: value.month, day: value.day };
+  if (value.year != null) birthday.year = value.year;
+  return birthday;
+}
+
+function readContactBirthday(body: Record<string, unknown>): Birthday | null | undefined {
+  if ("birthday" in body) {
+    if (body.birthday == null || body.birthday === "") return null;
+    return copyBirthday(body.birthday);
+  }
+  if ("birthdayMonth" in body || "birthdayDay" in body || "birthdayYear" in body) {
+    const parsed = parseBirthdayParts(body.birthdayMonth, body.birthdayDay, body.birthdayYear);
+    if (parsed.issue) throw new UserFacingError(parsed.issue);
+    return parsed.birthday ? copyBirthday(parsed.birthday) : null;
+  }
+  return undefined;
 }
 
 function requireDate(value: string, label: string): string {
@@ -295,9 +323,10 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
       companyId: company.id,
       name,
       email,
-      phone: (input.contactPhone ?? "").replace(/[^\d+]/g, "").slice(0, 20),
+      phone: cleanedPhone(input.contactPhone),
       title: clean(input.contactTitle ?? "", 80),
     };
+    if (input.contactBirthday) contact.birthday = copyBirthday(input.contactBirthday);
     db.contacts.push(contact);
   }
 
@@ -444,6 +473,79 @@ export function upsertTeamMember(db: CrmDb, input: { email: string; name: string
   return member;
 }
 
+export type ContactWrite = {
+  companyId?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  title?: string;
+  birthday?: Birthday | null;
+};
+
+export function createContact(db: CrmDb, input: ContactWrite): Contact {
+  const company = db.companies.find((item) => item.id === input.companyId);
+  if (!company) throw new UserFacingError("Add a company.");
+  const name = clean(input.name ?? "", 120);
+  if (!name) throw new UserFacingError("Add a contact name.");
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (email && !email.includes("@")) throw new UserFacingError("The contact email looks incomplete.");
+  const phone = cleanedPhone(input.phone);
+  const title = clean(input.title ?? "", 80);
+  const contact: Contact = { id: newId("ct"), companyId: company.id, name, email };
+  if (phone) contact.phone = phone;
+  if (title) contact.title = title;
+  if (input.birthday) contact.birthday = copyBirthday(input.birthday);
+  db.contacts.push(contact);
+  return contact;
+}
+
+export function updateContact(db: CrmDb, id: string, patch: ContactWrite): Contact {
+  const contact = db.contacts.find((item) => item.id === id);
+  if (!contact) throw new UserFacingError("That contact was not found.", 404);
+  if (has(patch, "companyId")) {
+    const company = db.companies.find((item) => item.id === patch.companyId);
+    if (!company) throw new UserFacingError("That company was not found.");
+    contact.companyId = company.id;
+  }
+  if (has(patch, "name")) {
+    const name = clean(patch.name ?? "", 120);
+    if (!name) throw new UserFacingError("Add a contact name.");
+    contact.name = name;
+  }
+  if (has(patch, "email")) {
+    const email = (patch.email ?? "").trim().toLowerCase();
+    if (email && !email.includes("@")) throw new UserFacingError("The contact email looks incomplete.");
+    contact.email = email;
+  }
+  if (has(patch, "phone")) {
+    const phone = cleanedPhone(patch.phone);
+    if (phone) contact.phone = phone;
+    else delete contact.phone;
+  }
+  if (has(patch, "title")) {
+    const title = clean(patch.title ?? "", 80);
+    if (title) contact.title = title;
+    else delete contact.title;
+  }
+  if (has(patch, "birthday")) {
+    if (patch.birthday) contact.birthday = copyBirthday(patch.birthday);
+    else delete contact.birthday;
+  }
+  return contact;
+}
+
+export function contactPatchFromJson(body: Record<string, unknown>): ContactWrite {
+  const patch: ContactWrite = {};
+  if ("companyId" in body) patch.companyId = text(body.companyId);
+  if ("name" in body) patch.name = text(body.name);
+  if ("email" in body) patch.email = text(body.email);
+  if ("phone" in body) patch.phone = text(body.phone);
+  if ("title" in body) patch.title = text(body.title);
+  const birthday = readContactBirthday(body);
+  if (birthday !== undefined) patch.birthday = birthday;
+  return patch;
+}
+
 function text(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
 }
@@ -488,6 +590,7 @@ export function dealFromJson(body: Record<string, unknown>): NewDealInput {
     contactEmail: text(body.contactEmail),
     contactPhone: text(body.contactPhone),
     contactTitle: text(body.contactTitle),
+    contactBirthday: readContactBirthday(body),
     ownerEmail: text(body.ownerEmail) || undefined,
     stage: text(body.stage) ? (text(body.stage) as Stage) : undefined,
     eventStart: text(body.eventStart),

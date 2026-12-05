@@ -335,6 +335,82 @@
 .directory { display: grid; gap: 12px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
+.birthday-fields {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  min-width: 0;
+}
+.birthday-legend {
+  margin: 0 0 2px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.birthday-fields .quiet { margin: 0 0 8px; }
+.birthday-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.9fr);
+  gap: 8px;
+}
+.birthday-row .field { min-width: 0; }
+.birthday-row select,
+.birthday-row input {
+  min-height: 42px;
+  box-sizing: border-box;
+}
+.birthday-year input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.birthday-widget { margin: 0 0 14px; }
+.birthday-widget header h2 { font-size: 18px; margin-bottom: 10px; }
+.birthday-widget ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+  display: grid;
+  gap: 8px;
+}
+.birthday-widget li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--note-bg);
+  color: var(--ink);
+}
+.birthday-widget li.is-today {
+  border-color: var(--gold-line);
+  background: var(--note-bg);
+  background: color-mix(in srgb, var(--gold) 18%, var(--card));
+}
+.birthday-when { font-weight: 700; min-width: 8.5rem; }
+.birthday-widget li.is-today .birthday-when { color: var(--gold); }
+.birthday-name { font-weight: 700; }
+
+.contact-create { margin: 0 0 12px; }
+.contact-create summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+}
+.contact-create summary:focus-visible {
+  outline: 2px solid var(--gold-line);
+  outline-offset: 2px;
+}
+.contact-form { margin-top: 8px; }
+.contact-form h3 {
+  margin: 4px 0 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+
 .primary.solid {
   background: var(--btn-bg);
   color: var(--btn-ink);
@@ -591,6 +667,10 @@
     text-transform: uppercase;
     font-weight: 700;
   }
+  .birthday-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .birthday-year { grid-column: 1 / -1; }
+  .birthday-widget li { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .birthday-when { min-width: 0; }
   .top h1 { font-size: 24px; }
   .sub { display: none; }
 }
