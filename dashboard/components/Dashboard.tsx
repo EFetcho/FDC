@@ -100,6 +100,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             <Link className="ghost" href="/crm">
               Sales CRM
             </Link>
+            <Link className="ghost" href="/tasks">
+              Tasks
+            </Link>
             {showFinance ? (
               <Link className="ghost" href="/financials">
                 Financials

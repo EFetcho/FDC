@@ -36,6 +36,9 @@ export default function FinanceChrome({
             <Link className="ghost" href="/crm">
               Sales CRM
             </Link>
+            <Link className="ghost" href="/tasks">
+              Tasks
+            </Link>
             <ThemeToggle />
             <form action="/api/auth/logout" method="post">
               <button className="ghost" type="submit">
