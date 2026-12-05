@@ -278,6 +278,8 @@ Moving the Google Cloud project to **Internal** (step 1c, Workspace) removes thi
 
 Environment variable names, for reference when you are looking at the Vercel list:
 
-`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`.
+`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`.
 
 The sales CRM lives at `/crm` on this same site. It has its own Google sign-in (no authenticator, no Gmail access) for the AV sales team. Setup for domains, Slack reminders, and the morning cron is in [CRM.md](CRM.md).
+
+Company financials live at `/financials`. They read a snapshot from the same Upstash Redis. The outside job that posts the snapshot needs `FINANCE_INGEST_TOKEN`. See [FINANCE.md](FINANCE.md).
