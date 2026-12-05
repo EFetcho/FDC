@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import ContactForm from "./ContactForm";
 import { MobileSort, SortableTh, type SortColumn } from "./SortHeader";
 import { compareBlankLast, compareNumber, compareText, type SortState } from "../../lib/crm/sort";
 
@@ -29,6 +30,8 @@ export type ContactListRow = {
   phoneHref: string;
   companyId: string;
   companyName: string;
+  birthdayLabel: string;
+  birthdaySort: string;
   openCount: number;
   totalValue: number;
   totalLabel: string;
@@ -49,6 +52,7 @@ const CONTACT_COLUMNS = [
   { key: "name", label: "Name" },
   { key: "company", label: "Company" },
   { key: "phone", label: "Phone" },
+  { key: "birthday", label: "Birthday" },
   { key: "open", label: "Open deals", firstDir: "desc" },
   { key: "totalValue", label: "Total value", firstDir: "desc" },
 ] as const satisfies readonly SortColumn<string>[];
@@ -174,6 +178,10 @@ export default function CompaniesDirectory({
           <h2>Contacts</h2>
           <p>People on those accounts, and the work attached to them.</p>
         </header>
+        <details className="contact-create">
+          <summary>Add a contact</summary>
+          <ContactForm heading="" companies={companies.map((row) => ({ id: row.id, name: row.name }))} />
+        </details>
         <MobileSort label="Sort contacts" columns={CONTACT_COLUMNS} sort={contactSort} onSort={setContactSort} />
         <div className="table-wrap">
           <table className="crm-table">
@@ -195,12 +203,13 @@ export default function CompaniesDirectory({
               {contactRows.map((row) => (
                 <tr key={row.id}>
                   <td data-label="Name">
-                    <strong>{row.name}</strong>
+                    <Link href={`/crm/contacts/${row.id}`}>{row.name}</Link>
                     {row.title ? <p className="quiet">{row.title}</p> : null}
                     {row.email ? <p className="quiet"><a href={`mailto:${row.email}`}>{row.email}</a></p> : null}
                   </td>
                   <td data-label="Company"><Link href={`/crm/companies/${row.companyId}`}>{row.companyName}</Link></td>
                   <td data-label="Phone">{row.phoneHref ? <a href={row.phoneHref}>{row.phoneLabel}</a> : "—"}</td>
+                  <td data-label="Birthday">{row.birthdayLabel || "—"}</td>
                   <td data-label="Open deals">{row.openCount}</td>
                   <td data-label="Total value">{row.totalLabel}</td>
                 </tr>
@@ -247,6 +256,8 @@ function compareContact(a: ContactListRow, b: ContactListRow, sort: SortState<Co
       return compareText(a.companyName, b.companyName, sort.dir) || compareText(a.name, b.name, "asc");
     case "phone":
       return compareBlankLast(a.phoneLabel, b.phoneLabel, sort.dir);
+    case "birthday":
+      return compareBlankLast(a.birthdaySort, b.birthdaySort, sort.dir) || compareText(a.name, b.name, "asc");
     case "open":
       return compareNumber(a.openCount, b.openCount, sort.dir);
     case "totalValue":

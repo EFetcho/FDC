@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Badge from "./Badge";
+import BirthdayFields from "./BirthdayFields";
+import BirthdayWidget from "./BirthdayWidget";
 import EstimatedValueField from "./EstimatedValueField";
 import FollowUpForm, { type FollowUpValue } from "./FollowUpForm";
 import { crmSend } from "./api";
+import { parseBirthdayParts } from "../../lib/crm/birthday";
 import { formatEventWhen, formatMoney } from "../../lib/crm/format";
 import { estimatedValueIssueFromField } from "../../lib/crm/money";
 import { pipelineKpis } from "../../lib/crm/status";
@@ -153,6 +156,8 @@ export default function Pipeline({ initial }: { initial: Snapshot }) {
           <small>{kpis.year}</small>
         </div>
       </nav>
+
+      <BirthdayWidget contacts={contacts} companies={companies} today={today} />
 
       {error ? <p className="error" role="alert">{error}</p> : null}
 
@@ -435,6 +440,11 @@ function NewLead({
             setError(issue);
             return;
           }
+          const birthday = parseBirthdayParts(form.get("birthdayMonth"), form.get("birthdayDay"), form.get("birthdayYear"));
+          if (birthday.issue) {
+            setError(birthday.issue);
+            return;
+          }
           setError("");
           const body: Record<string, unknown> = Object.fromEntries(form.entries());
           body.repeatClient = form.get("repeatClient") === "on";
@@ -458,6 +468,7 @@ function NewLead({
             <label className="field"><span>Contact name</span><input name="contactName" required /></label>
             <label className="field"><span>Contact email</span><input name="contactEmail" type="email" /></label>
             <label className="field"><span>Contact phone</span><input name="contactPhone" /></label>
+            <BirthdayFields />
           </>
         ) : (
           <label className="field">

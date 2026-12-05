@@ -1,5 +1,6 @@
 import CompaniesDirectory from "../../../components/crm/CompaniesDirectory";
 import CrmFrame from "../../../components/crm/CrmFrame";
+import { birthdaySortKey, formatBirthday } from "../../../lib/crm/birthday";
 import { formatMoney, phoneHref, phoneLabel } from "../../../lib/crm/format";
 import { requireCrmPage } from "../../../lib/crm/guard";
 import { companySummary, contactSummary } from "../../../lib/crm/view";
@@ -36,6 +37,8 @@ export default async function CompaniesPage() {
       phoneHref: phoneHref(contact.phone) ?? "",
       companyId: contact.companyId,
       companyName: row.companyName,
+      birthdayLabel: contact.birthday ? formatBirthday(contact.birthday) : "",
+      birthdaySort: birthdaySortKey(contact.birthday),
       openCount: row.openCount,
       totalValue: row.total,
       totalLabel: row.totalLabel,

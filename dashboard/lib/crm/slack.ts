@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { appOrigin, demoMode } from "../config";
 import { formatDayLabel, formatLongDate } from "../time";
+import { formatBirthdayDate, upcomingBirthdays, type UpcomingBirthday } from "./birthday";
 import { daysSince, formatMoney } from "./format";
 import { followUpStatus, isStaleQuote } from "./status";
 import type { CrmDb, Deal } from "./types";
@@ -16,6 +17,15 @@ export type SlackBlock =
 export type SlackPayload = {
   text: string;
   blocks: SlackBlock[];
+};
+
+export type ReminderPayload = SlackPayload & {
+  empty: boolean;
+  overdue: number;
+  dueToday: number;
+  stale: number;
+  birthdaysToday: number;
+  birthdaysThisWeek: number;
 };
 
 export type ReminderReport = {
@@ -109,13 +119,41 @@ function section(title: string, deals: Deal[], db: CrmDb, today: string, origin:
   return blocks;
 }
 
+function birthdayBlocks(rows: UpcomingBirthday[], title: string, withDate: boolean): SlackBlock[] {
+  if (rows.length === 0) return [];
+  const shown = rows.slice(0, 15);
+  const lines = shown.map((row) => {
+    const name = slackEscape(row.name);
+    const company = slackEscape(row.companyName);
+    if (!withDate) return `${name} · ${company}`;
+    return `${name} · ${company} · ${slackEscape(formatBirthdayDate(row.date))}`;
+  });
+  const blocks: SlackBlock[] = [
+    { type: "section", text: { type: "mrkdwn", text: `*${title}*\n${lines.join("\n")}` } },
+  ];
+  if (rows.length > shown.length) {
+    blocks.push({
+      type: "context",
+      elements: [{ type: "mrkdwn", text: `+${rows.length - shown.length} more in the CRM` }],
+    });
+  }
+  return blocks;
+}
+
+function countLabel(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 export function reminderPayload(
   db: CrmDb,
   today: string,
   options?: { test?: boolean; origin?: string; now?: Date },
-): SlackPayload & { empty: boolean } {
+): ReminderPayload {
   const origin = (options?.origin ?? appOrigin()).replace(/\/$/, "");
   const report = collectReminders(db, today);
+  const upcoming = upcomingBirthdays(db.contacts, db.companies, today);
+  const todayBirthdays = upcoming.filter((row) => row.daysAway === 0);
+  const weekBirthdays = upcoming.filter((row) => row.daysAway > 0);
   const dateLabel = formatLongDate(options?.now ?? new Date(`${today}T16:00:00Z`));
   const blocks: SlackBlock[] = [
     { type: "header", text: { type: "plain_text", text: options?.test ? "FDC sales follow-ups (test)" : "FDC sales follow-ups", emoji: true } },
@@ -136,11 +174,22 @@ export function reminderPayload(
       text: { type: "mrkdwn", text: "Nothing is overdue, due today, or sitting stale on a quote." },
     });
   }
+  blocks.push(...birthdayBlocks(todayBirthdays, "Birthdays today", false));
+  blocks.push(...birthdayBlocks(weekBirthdays, "Birthdays this week", true));
   const counts = `${report.overdue.length} overdue, ${report.dueToday.length} due today, ${report.stale.length} stale quotes`;
+  const birthdayNote = [
+    todayBirthdays.length ? countLabel(todayBirthdays.length, "birthday") + " today" : "",
+    weekBirthdays.length ? countLabel(weekBirthdays.length, "birthday") + " this week" : "",
+  ].filter(Boolean);
   return {
-    text: `FDC sales follow-ups: ${counts}`,
+    text: `FDC sales follow-ups: ${counts}${birthdayNote.length ? `, ${birthdayNote.join(", ")}` : ""}`,
     blocks,
-    empty: report.empty,
+    empty: report.empty && todayBirthdays.length === 0 && weekBirthdays.length === 0,
+    overdue: report.overdue.length,
+    dueToday: report.dueToday.length,
+    stale: report.stale.length,
+    birthdaysToday: todayBirthdays.length,
+    birthdaysThisWeek: weekBirthdays.length,
   };
 }
 

@@ -80,6 +80,18 @@ Weighted forecast uses open deals only (not Won or Lost): New Lead 5%, Contacted
 
 Marking a deal Won shows **Rebook in 9 mo** and **Rebook in 10 mo**. That sets the reminder to pitch next year’s event.
 
+## Birthdays
+
+A contact can have a birthday. It is optional. When you set one, the month and day are required and the year is optional, because the year is often unknown. Contacts with no birthday stay valid, so existing records do not need a migration.
+
+February 29 is allowed when the year is blank. If you enter a year, that year has to be a leap year. The birthday shows on February 29.
+
+You can set it on a new lead, with **Add a contact** on the company page or the contacts list, and on the contact page. The company page and the contact page show it. The contacts table has a Birthday column that sorts by month and day. People without a birthday stay at the bottom of that sort.
+
+The pipeline shows **Upcoming birthdays (next 7 days)**. Today is highlighted.
+
+The morning Slack reminder adds **Birthdays today** when someone has a birthday today, and **Birthdays this week** for the other days in that same 7-day window. Each line is the contact name and company. Those lines do not mention a rep. If nobody has a birthday in the window, the sections are left out. Follow-up mentions stay the same.
+
 ## Slack
 
 Preferred:
@@ -105,7 +117,7 @@ CRON_SECRET=
 
 `dashboard/vercel.json` calls `GET /api/cron/slack-reminders` at `0 13 * * *`. That is 8:00 AM Eastern Standard Time and 9:00 AM Eastern Daylight Time, because Vercel cron uses UTC. The route accepts `Authorization: Bearer <CRON_SECRET>` and does nothing else until that header matches.
 
-The message includes overdue follow-ups, anything due today, and stale quotes, each with a link back to the deal. If nothing is due, it does not post.
+The message includes overdue follow-ups, anything due today, and stale quotes, each with a link back to the deal. It also adds birthdays when a contact has one today or in the next 7 days. If nothing is due and there is no birthday in that window, it does not post.
 
 New leads and Won deals also post a short note when Slack is configured and `DEMO_MODE` is off. The Settings button **Send test Slack reminder** posts the current list with a test label.
 

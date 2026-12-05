@@ -1,4 +1,5 @@
 import { zonedDateTime, addDays } from "../time";
+import { birthdayFromDate } from "./birthday";
 import { addMonths } from "./status";
 import type { Activity, AuditEntry, Company, Contact, CrmDb, Deal, Presence, TeamMember } from "./types";
 
@@ -627,6 +628,16 @@ export function buildSeed(today: string): CrmDb {
     { email: JORDAN, name: "Jordan Hale", lastSignInAt: at(addDays(today, -1), 11), lastActiveAt: at(addDays(today, -1), 16) },
     { email: PRIYA, name: "Priya Shah", lastSignInAt: at(addDays(today, -3), 10), lastActiveAt: at(addDays(today, -1), 14) },
   ];
+
+  const giveBirthday = (id: string, key: string, year?: number) => {
+    const contact = contacts.find((item) => item.id === id);
+    if (contact) contact.birthday = birthdayFromDate(key, year);
+  };
+  giveBirthday("ct-lena", today);
+  giveBirthday("ct-marcus", addDays(today, 3), 1978);
+  giveBirthday("ct-june", addDays(today, 6));
+  giveBirthday("ct-helen", addDays(today, 40), 1991);
+  giveBirthday("ct-sam", addDays(today, -1), 1986);
 
   return { version: 1, companies, contacts, deals, team, audit, presence };
 }
