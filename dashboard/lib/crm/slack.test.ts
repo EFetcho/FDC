@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatBirthdayDate } from "./birthday.ts";
-import { reminderPayload, type ReminderPayload, type SlackBlock } from "./slack.ts";
+import { instantPayload, reminderPayload, type ReminderPayload, type SlackBlock, type SlackPayload } from "./slack.ts";
 import type { CrmDb, Deal } from "./types.ts";
 
 const today = "2026-12-05";
@@ -53,6 +53,82 @@ function textOf(block: SlackBlock): string {
   if (block.type === "context") return block.elements.map((item) => item.text).join("\n");
   return "";
 }
+
+function sectionText(payload: SlackPayload): string {
+  const block = payload.blocks[0];
+  if (!block || block.type !== "section") return "";
+  return block.text.text;
+}
+
+test("a Won Slack post stays the same unless wonVia is lasso or email", () => {
+  const database = db([]);
+  const won = deal({ stage: "Won", value: 12000, venue: "Grand Wayne" });
+  const origin = "https://dash.firstduecom.com";
+  const plain = instantPayload("won", database, won, origin);
+  const plainBody =
+    "Won · *Embassy Gala*\n<@U01ERICFDC> · $12,000 · Grand Wayne\n<https://dash.firstduecom.com/crm/deals/deal-1|Open deal>";
+  assert.equal(plain.text, "Won: Embassy Gala ($12,000)");
+  assert.equal(sectionText(plain), plainBody);
+  assert.equal(plain.text.includes("approval"), false);
+  assert.equal(sectionText(plain).includes("approval"), false);
+
+  const lasso = instantPayload("won", database, { ...won, wonVia: "lasso" }, origin);
+  assert.equal(lasso.text, "Won: Embassy Gala ($12,000) (via Lasso approval)");
+  assert.equal(sectionText(lasso), `${plainBody}\n(via Lasso approval)`);
+  assert.ok(lasso.text.endsWith("(via Lasso approval)"));
+  assert.ok(sectionText(lasso).endsWith("(via Lasso approval)"));
+
+  const email = instantPayload("won", database, { ...won, wonVia: "email" }, origin);
+  assert.equal(email.text, "Won: Embassy Gala ($12,000) (via email approval)");
+  assert.ok(sectionText(email).endsWith("(via email approval)"));
+
+  const messy = instantPayload("won", database, { ...won, wonVia: "  LASSO " as Deal["wonVia"] }, origin);
+  assert.ok(messy.text.endsWith("(via Lasso approval)"));
+  assert.ok(sectionText(messy).endsWith("(via Lasso approval)"));
+
+  const ignored = instantPayload("won", database, { ...won, wonVia: "phone" as Deal["wonVia"] }, origin);
+  assert.equal(ignored.text, plain.text);
+  assert.equal(sectionText(ignored), plainBody);
+
+  const otherField = { ...won, wonSource: "lasso" } as Deal;
+  const untagged = instantPayload("won", database, otherField, origin);
+  assert.equal(untagged.text, plain.text);
+  assert.equal(sectionText(untagged), plainBody);
+
+  const lead = instantPayload("new", database, { ...won, stage: "New Lead", wonVia: "lasso" }, origin);
+  assert.equal(lead.text, "New lead: Embassy Gala ($12,000)");
+  assert.equal(lead.text.includes("approval"), false);
+});
+
+test("mark-won route requires the cron bearer and a deal id", async () => {
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = "cron-test-secret";
+  try {
+    const { POST } = await import("../../app/api/cron/mark-won/route.ts");
+    const denied = await POST(
+      new Request("http://localhost/api/cron/mark-won", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dealId: "deal-sweetwater", wonVia: "lasso" }),
+      }),
+    );
+    assert.equal(denied.status, 401);
+
+    const missing = await POST(
+      new Request("http://localhost/api/cron/mark-won", {
+        method: "POST",
+        headers: { authorization: "Bearer cron-test-secret", "content-type": "application/json" },
+        body: JSON.stringify({ wonVia: "lasso" }),
+      }),
+    );
+    assert.equal(missing.status, 400);
+    const body = (await missing.json()) as { error?: string };
+    assert.match(body.error ?? "", /dealId/);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+});
 
 test("birthday sections are omitted when nobody has a birthday, and follow-up mentions stay", () => {
   const payload = reminderPayload(
