@@ -97,6 +97,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           </div>
           <div className="top-actions">
             <span className="who">{data.email}</span>
+            <Link className="ghost" href="/warehouse">
+              Warehouse
+            </Link>
             <Link className="ghost" href="/crm">
               Sales CRM
             </Link>

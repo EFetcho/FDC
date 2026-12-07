@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildSeed } from "../crm/seed.ts";
+import { saveTeam } from "../crm/mutate.ts";
+import { canOpenWarehouse, isWarehouseOnly, landingPath } from "./access.ts";
+import { crmNavLinks } from "../finance/nav.ts";
+import { lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
+import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
+import { zonedDateTime } from "../time.ts";
+import {
+  assessAsset,
+  findStencilField,
+  isEpc,
+  planStencil,
+  resolveStencil,
+  undoPayload,
+  type AssetView,
+} from "./rfid.ts";
+import { sampleLookup } from "./sample.ts";
+
+function restore(name: string, value: string | undefined) {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
+
+test("warehouse crew stay on warehouse and owners still reach everything", () => {
+  const crew = { email: "alex.ruiz@fdcav.com", role: "WAREHOUSE" as const };
+  const eric = { email: "fetcho@fdcav.com", role: "WAREHOUSE" as const };
+  const sales = { email: "jordan.hale@fdcav.com", role: "SALES" as const };
+  assert.equal(isWarehouseOnly(crew), true);
+  assert.equal(canOpenWarehouse(crew), true);
+  assert.equal(landingPath(crew, "/crm"), "/warehouse");
+  assert.equal(isWarehouseOnly(eric), false);
+  assert.equal(canOpenWarehouse(eric), true);
+  assert.equal(landingPath(eric, "/warehouse"), "/warehouse");
+  assert.equal(landingPath(eric, null), "/crm");
+  assert.equal(canOpenWarehouse(sales), false);
+  assert.equal(landingPath(sales, "/warehouse"), "/crm");
+  const salesNav = crmNavLinks({ role: "SALES", showFinance: false });
+  const adminNav = crmNavLinks({ role: "ADMIN", showFinance: false });
+  assert.equal(salesNav.some((link) => link.id === "warehouse"), false);
+  assert.equal(adminNav.some((link) => link.href === "/warehouse"), true);
+});
+
+test("settings can save the warehouse role", () => {
+  const db = buildSeed("2026-12-07");
+  db.team.push({ email: "alex.ruiz@fdcav.com", name: "Alex Ruiz", role: "SALES", slackUserId: "" });
+  saveTeam(
+    db,
+    db.team.map((member) => (member.email === "alex.ruiz@fdcav.com" ? { ...member, role: "WAREHOUSE" } : member)),
+    { email: "fetcho@fdcav.com", name: "Eric Fetcho" },
+  );
+  assert.equal(db.team.find((member) => member.email === "alex.ruiz@fdcav.com")?.role, "WAREHOUSE");
+});
+
+test("stencil prepends the barcode and does not duplicate a prefix", () => {
+  assert.deepEqual(planStencil("FD-QSC-1001", ""), { stencil: "FD-QSC-1001", adjusted: "empty" });
+  assert.deepEqual(planStencil("FD-EPSON-2002", "Epson Mini PJs"), {
+    stencil: "FD-EPSON-2002 Epson Mini PJs",
+    adjusted: "prepended",
+  });
+  assert.deepEqual(planStencil("FD-TAG-F1", "FD-TAG-F1 AirTags F1"), {
+    stencil: "FD-TAG-F1 AirTags F1",
+    adjusted: "kept",
+  });
+  assert.equal(findStencilField({ product_name: "QSC" }), null);
+  assert.deepEqual(findStencilField({ custom: { stencil: "Epson Mini PJs" } }), { key: "stencil", value: "Epson Mini PJs" });
+  assert.equal(resolveStencil([{ product_name: "QSC" }], undefined).source, "unknown");
+  assert.equal(resolveStencil([{ product_name: "QSC" }], "AirTags F1").source, "seed");
+  assert.equal(resolveStencil([{ stencil: "" }], "AirTags F1").source, "api");
+  assert.equal(resolveStencil([{ stencil: "" }], "AirTags F1").value, "");
+});
+
+test("blocked assets and duplicate barcodes stop before a tag scan", () => {
+  const base: AssetView = { id: "1", productName: "QSC", serial: "FD-QSC-1001", status: "Available", onOrderId: null };
+  const known = { known: true, value: "", source: "api" as const };
+  assert.equal(assessAsset(base, known, base.serial).ok, true);
+  assert.equal(assessAsset({ ...base, status: "Out" }, known, base.serial).ok, false);
+  assert.equal(assessAsset({ ...base, status: "Filled" }, known, base.serial).ok, false);
+  assert.equal(assessAsset({ ...base, status: "Returning" }, known, base.serial).ok, false);
+  assert.match(String(assessAsset({ ...base, onOrderId: "99" }, known, base.serial).ok === false && "order"), /order/);
+  const converted = assessAsset({ ...base, serial: "E280116060000209A1B2C3D4" }, known, "E280116060000209A1B2C3D4");
+  assert.equal(converted.ok, false);
+  if (!converted.ok) assert.match(converted.message, /already converted/);
+  assert.equal(isEpc("E280116060000209A1B2C3D4"), true);
+  assert.equal(isEpc("FD-QSC-1001"), false);
+  const missing = sampleLookup("NOPE");
+  assert.equal(missing.ok, false);
+  const dup = sampleLookup("FD-DUP");
+  assert.equal(dup.ok, false);
+  if (!dup.ok) assert.equal(dup.tone, "duplicate");
+  const nick = sampleLookup("FD-TAG-F1");
+  assert.equal(nick.ok, true);
+  if (nick.ok) {
+    assert.equal(nick.plan.stencil, "FD-TAG-F1 AirTags F1");
+    assert.equal(nick.stencil.source, "seed");
+    assert.equal(nick.unchecked, false);
+  }
+  const bare = sampleLookup("FD-QSC-1001");
+  assert.equal(bare.ok, true);
+  if (bare.ok) assert.equal(bare.unchecked, true);
+});
+
+test("one patch sets stencil and serial, and writes stay off", async () => {
+  const previousWrites = process.env.LASSO_WRITES_ENABLED;
+  const previousKey = process.env.LASSO_API_KEY;
+  delete process.env.LASSO_WRITES_ENABLED;
+  process.env.LASSO_API_KEY = "test-key";
+  assert.equal(lassoWritesEnabled(), false);
+  const body = patchBody("FD-EPSON-2002 Epson Mini PJs", "E280116060000209A1B2C3D5");
+  assert.deepEqual(body, {
+    stencil: "FD-EPSON-2002 Epson Mini PJs",
+    asset_serial_code: "E280116060000209A1B2C3D5",
+  });
+  assert.throws(() => patchBody("x", ""), /serial/);
+  const undo = undoPayload("42", { assetSerialCode: "FD-QSC-1001", stencil: null });
+  assert.deepEqual(undo.body, { asset_serial_code: "FD-QSC-1001" });
+  assert.equal("stencil" in undo.body, false);
+  let called = false;
+  await assert.rejects(
+    () =>
+      lassoRequest(
+        "https://fdcav.api.lasso.io/api/nx/v1/serialized_items/42",
+        { method: "PATCH", body },
+        {
+          fetchImpl: async () => {
+            called = true;
+            throw new Error("network");
+          },
+        },
+      ),
+    /turned off/,
+  );
+  assert.equal(called, false);
+  assert.equal(safeLassoUrl("https://evil.example/api/nx/v1/orders"), null);
+  assert.match(safeLassoUrl("https://fdcav.api.lasso.io/api/nx/v1/orders?page=2") ?? "", /orders/);
+  restore("LASSO_WRITES_ENABLED", previousWrites);
+  restore("LASSO_API_KEY", previousKey);
+});
+
+test("orders keep confirmed work and drop completed and cancelled", () => {
+  const today = "2026-12-07";
+  const at = (key: string, hour: number) => zonedDateTime(key, hour, 0).toISOString();
+  const orders = [
+    normalizeOrder({
+      id: 11,
+      name: "Parkview Summit",
+      client: { name: "Parkview Health" },
+      status_id: ORDER_STATUS.confirmed,
+      prep_start: at(today, 8),
+      leaves: at(today, 11),
+      return: at("2026-12-08", 16),
+    }),
+    normalizeOrder({
+      id: "done",
+      name: "Finished",
+      client_name: "Done Co",
+      status_id: ORDER_STATUS.completed,
+      prep_start: at(today, 9),
+      return: at(today, 18),
+    }),
+    normalizeOrder({
+      id: "nope",
+      name: "Cancelled",
+      status: "Cancelled",
+      client_name: "City",
+      prep_start: at("2026-12-09", 9),
+    }),
+    normalizeOrder({
+      id: "quote",
+      name: "Botanical",
+      status_id: ORDER_STATUS.quoting,
+      client_name: "Gardens",
+      prep_start: at(today, 14),
+    }),
+  ].filter((order) => order !== null);
+  assert.equal(includeStatus(ORDER_STATUS.cancelled, true), false);
+  const pulls = jobCards(orders, "pull", false, today);
+  assert.deepEqual(pulls.map((job) => job.name), ["Parkview Summit"]);
+  assert.equal(pulls[0]?.bucket, "today");
+  assert.match(pulls[0]?.whenLabel ?? "", /Prep/);
+  const withQuotes = jobCards(orders, "pull", true, today);
+  assert.equal(withQuotes.some((job) => job.name === "Botanical"), true);
+  const returns = groupJobs(jobCards(orders, "return", false, today));
+  assert.equal(returns[0]?.id, "tomorrow");
+  assert.equal(returns[0]?.jobs[0]?.name, "Parkview Summit");
+});
+
+test("a 429 backs off and then reads the list", async () => {
+  const previousKey = process.env.LASSO_API_KEY;
+  process.env.LASSO_API_KEY = "test-key";
+  let calls = 0;
+  const page = await lassoRequest(
+    "https://fdcav.api.lasso.io/api/nx/v1/orders?page_size=100",
+    { method: "GET" },
+    {
+      sleep: async () => {},
+      fetchImpl: async (_url, init) => {
+        calls += 1;
+        assert.equal(init?.method, "GET");
+        assert.match(String(init?.headers && (init.headers as Record<string, string>).Authorization), /^Bearer /);
+        if (calls === 1) return new Response("{}", { status: 429, headers: { "retry-after": "1" } });
+        return new Response(JSON.stringify({ results: [{ id: 1 }] }), { status: 200 });
+      },
+    },
+  );
+  assert.equal(calls, 2);
+  assert.equal(page.status, 200);
+  restore("LASSO_API_KEY", previousKey);
+});

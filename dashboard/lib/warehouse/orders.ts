@@ -1,0 +1,256 @@
+import { civilWeekday, dateKey, diffDays, formatClock, formatDayLabel, zonedDateTime } from "../time";
+
+export const ORDER_STATUS = {
+  quoting: 2406,
+  confirmed: 2407,
+  completed: 3136,
+  cancelled: 2408,
+} as const;
+
+export type JobKind = "pull" | "return";
+export type JobBucket = "today" | "tomorrow" | "week" | "later";
+
+export type WarehouseOrder = {
+  id: string;
+  name: string;
+  client: string;
+  statusId: number;
+  prepStart: string;
+  leavesAt: string;
+  returnAt: string;
+};
+
+export type JobCard = {
+  orderId: string;
+  name: string;
+  client: string;
+  statusId: number;
+  statusLabel: string;
+  kind: JobKind;
+  bucket: JobBucket;
+  whenIso: string;
+  whenLabel: string;
+  dateKey: string;
+};
+
+export type JobGroup = {
+  id: JobBucket;
+  label: string;
+  jobs: JobCard[];
+};
+
+const STATUS_NAMES: Record<number, string> = {
+  2406: "Quoting",
+  2407: "Confirmed",
+  3136: "Completed",
+  2408: "Cancelled",
+};
+
+export function statusLabel(id: number): string {
+  return STATUS_NAMES[id] ?? `Status ${id}`;
+}
+
+export function includeStatus(id: number, includeQuoting: boolean): boolean {
+  if (id === ORDER_STATUS.confirmed) return true;
+  if (id === ORDER_STATUS.quoting) return includeQuoting;
+  return false;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function pickString(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return "";
+}
+
+function nestedName(value: unknown): string {
+  const record = asRecord(value);
+  if (!record) return "";
+  return pickString(record, ["name", "display_name", "company_name", "title"]);
+}
+
+export function readStatusId(record: Record<string, unknown>): number | null {
+  const direct = record.status_id ?? record.order_status_id ?? record.statusId;
+  if (typeof direct === "number" && Number.isFinite(direct)) return direct;
+  if (typeof direct === "string" && /^\d+$/.test(direct.trim())) return Number(direct.trim());
+  const status = record.status;
+  if (typeof status === "number" && Number.isFinite(status)) return status;
+  if (typeof status === "string") {
+    if (/^\d+$/.test(status.trim())) return Number(status.trim());
+    const named: Record<string, number> = {
+      quoting: ORDER_STATUS.quoting,
+      confirmed: ORDER_STATUS.confirmed,
+      completed: ORDER_STATUS.completed,
+      cancelled: ORDER_STATUS.cancelled,
+      canceled: ORDER_STATUS.cancelled,
+    };
+    return named[status.trim().toLowerCase()] ?? null;
+  }
+  const nested = asRecord(status);
+  if (nested) {
+    const id = nested.id ?? nested.status_id;
+    if (typeof id === "number") return id;
+    if (typeof id === "string" && /^\d+$/.test(id)) return Number(id);
+  }
+  return null;
+}
+
+export function normalizeOrder(value: unknown): WarehouseOrder | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const id = pickString(record, ["id", "pk", "order_id"]);
+  const statusId = readStatusId(record);
+  if (!id || statusId === null) return null;
+  let client = pickString(record, ["client_name", "customer_name", "account_name", "company_name"]);
+  if (!client) {
+    for (const key of ["client", "customer", "account", "company"]) {
+      client = nestedName(record[key]);
+      if (client) break;
+    }
+  }
+  return {
+    id,
+    name: pickString(record, ["name", "order_name", "event_name", "title"]) || `Order ${id}`,
+    client: client || "Client not set",
+    statusId,
+    prepStart: pickString(record, ["prep_start", "prep_start_at", "prep_starts_at", "preparation_start", "prep_date"]),
+    leavesAt: pickString(record, ["leaves", "leave", "leave_date", "leaves_at", "ship_date", "departure"]),
+    returnAt: pickString(record, ["return", "return_date", "returns", "returns_at", "return_at"]),
+  };
+}
+
+export function hasClock(value: string): boolean {
+  return /T\d{2}:\d{2}/.test(value) || /\d{1,2}:\d{2}/.test(value);
+}
+
+export function instantFrom(value: string): Date | null {
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return zonedDateTime(value, 12, 0);
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed;
+}
+
+export function whenLabel(value: string, todayKey: string): string {
+  const instant = instantFrom(value);
+  if (!instant) return "Date not set";
+  const key = dateKey(instant);
+  const day = formatDayLabel(key, todayKey);
+  if (!hasClock(value)) return `${day} · time not set`;
+  return `${day} · ${formatClock(instant)}`;
+}
+
+function pullInstant(order: WarehouseOrder): string {
+  return order.prepStart || order.leavesAt;
+}
+
+export function bucketFor(key: string, todayKey: string): JobBucket | "skip" {
+  const delta = diffDays(key, todayKey);
+  if (delta < 0 || delta > 21) return "skip";
+  if (delta === 0) return "today";
+  if (delta === 1) return "tomorrow";
+  const untilSunday = (7 - civilWeekday(todayKey)) % 7;
+  if (delta <= untilSunday) return "week";
+  return "later";
+}
+
+const BUCKETS: { id: JobBucket; label: string }[] = [
+  { id: "today", label: "Today" },
+  { id: "tomorrow", label: "Tomorrow" },
+  { id: "week", label: "This week" },
+  { id: "later", label: "Later" },
+];
+
+export function jobCards(orders: WarehouseOrder[], kind: JobKind, includeQuoting: boolean, todayKey: string): JobCard[] {
+  const cards: JobCard[] = [];
+  for (const order of orders) {
+    if (!includeStatus(order.statusId, includeQuoting)) continue;
+    const raw = kind === "return" ? order.returnAt : pullInstant(order);
+    const instant = instantFrom(raw);
+    if (!instant) continue;
+    const key = dateKey(instant);
+    const bucket = bucketFor(key, todayKey);
+    if (bucket === "skip") continue;
+    const labelBase = whenLabel(raw, todayKey);
+    const prefix = kind === "return" ? "Return" : order.prepStart ? "Prep" : "Leaves";
+    cards.push({
+      orderId: order.id,
+      name: order.name,
+      client: order.client,
+      statusId: order.statusId,
+      statusLabel: statusLabel(order.statusId),
+      kind,
+      bucket,
+      whenIso: instant.toISOString(),
+      whenLabel: `${prefix} · ${labelBase}`,
+      dateKey: key,
+    });
+  }
+  cards.sort((a, b) => a.whenIso.localeCompare(b.whenIso) || a.name.localeCompare(b.name));
+  return cards;
+}
+
+export function groupJobs(cards: JobCard[]): JobGroup[] {
+  return BUCKETS.map((bucket) => ({
+    id: bucket.id,
+    label: bucket.label,
+    jobs: cards.filter((card) => card.bucket === bucket.id),
+  })).filter((group) => group.jobs.length > 0);
+}
+
+export type LineItem = { product: string; quantity: string };
+export type LineGroup = { id: string; name: string; lines: LineItem[] };
+
+export function groupLineItems(items: unknown[], groups: unknown[], products: unknown[]): LineGroup[] {
+  const productNames = new Map<string, string>();
+  for (const value of products) {
+    const record = asRecord(value);
+    if (!record) continue;
+    const id = pickString(record, ["id", "pk"]);
+    const name = pickString(record, ["name", "title", "display_name"]);
+    if (id && name) productNames.set(id, name);
+  }
+  const groupNames = new Map<string, string>();
+  for (const value of groups) {
+    const record = asRecord(value);
+    if (!record) continue;
+    const id = pickString(record, ["id", "pk"]);
+    const name = pickString(record, ["name", "title"]);
+    if (id && name) groupNames.set(id, name);
+  }
+  const grouped = new Map<string, LineItem[]>();
+  for (const value of items) {
+    const record = asRecord(value);
+    if (!record) continue;
+    const groupId = pickString(record, ["order_group", "order_group_id", "group", "group_id"]) || "ungrouped";
+    const nestedGroup = asRecord(record.order_group);
+    const resolvedGroup = nestedGroup ? pickString(nestedGroup, ["id", "pk"]) || groupId : groupId;
+    if (nestedGroup) {
+      const name = pickString(nestedGroup, ["name", "title"]);
+      if (name && !groupNames.has(resolvedGroup)) groupNames.set(resolvedGroup, name);
+    }
+    let product = pickString(record, ["product_name", "name", "description"]);
+    const productValue = record.product;
+    if (!product && asRecord(productValue)) product = pickString(asRecord(productValue)!, ["name", "title"]);
+    if (!product && (typeof productValue === "number" || typeof productValue === "string")) {
+      product = productNames.get(String(productValue)) || `Product ${productValue}`;
+    }
+    const quantity = pickString(record, ["quantity", "qty", "count"]) || "1";
+    const list = grouped.get(resolvedGroup) ?? [];
+    list.push({ product: product || "Item", quantity });
+    grouped.set(resolvedGroup, list);
+  }
+  const result: LineGroup[] = [];
+  for (const [id, lines] of grouped) {
+    result.push({ id, name: groupNames.get(id) || (id === "ungrouped" ? "Ungrouped" : `Group ${id}`), lines });
+  }
+  result.sort((a, b) => a.name.localeCompare(b.name));
+  return result;
+}

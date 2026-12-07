@@ -1,0 +1,232 @@
+import { lassoBase, patchDescription, serialField } from "./lasso";
+
+/** Keys a GET serialized_items payload might use. The public API is not known to return Stencil. */
+export const STENCIL_KEY_PATTERN = /stencil|nickname/i;
+
+export type StencilSource = "api" | "seed" | "unknown";
+
+export type StencilRead = {
+  known: boolean;
+  value: string;
+  source: StencilSource;
+  /** Set when a GET body actually contained a stencil-like field. */
+  apiKey?: string;
+};
+
+export function findStencilField(record: unknown, depth = 0): { key: string; value: string } | null {
+  if (!record || typeof record !== "object" || depth > 2) return null;
+  const entries = Object.entries(record as Record<string, unknown>);
+  for (const [key, value] of entries) {
+    if (!STENCIL_KEY_PATTERN.test(key)) continue;
+    if (typeof value === "string" || value == null) return { key, value: (value ?? "").trim() };
+  }
+  if (depth >= 1) return null;
+  for (const [, value] of entries) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const nested = findStencilField(value, depth + 1);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+export function resolveStencil(
+  records: unknown[],
+  seedValue: string | undefined,
+): StencilRead {
+  for (const record of records) {
+    const found = findStencilField(record);
+    if (found) return { known: true, value: found.value, source: "api", apiKey: found.key };
+  }
+  if (seedValue !== undefined) return { known: true, value: seedValue.trim(), source: "seed" };
+  return { known: false, value: "", source: "unknown" };
+}
+
+export type StencilPlan = {
+  stencil: string;
+  adjusted: "empty" | "kept" | "prepended";
+};
+
+/**
+ * New Stencil is the barcode when nothing is there.
+ * Otherwise the barcode and a space are prepended, unless the text already starts with that barcode.
+ */
+export function planStencil(barcode: string, existing: string): StencilPlan {
+  const code = barcode.trim();
+  const current = existing.trim();
+  if (!current) return { stencil: code, adjusted: "empty" };
+  if (current.startsWith(code)) return { stencil: current, adjusted: "kept" };
+  return { stencil: `${code} ${current}`, adjusted: "prepended" };
+}
+
+export function isEpc(value: string): boolean {
+  return /^[0-9a-fA-F]{24}$/.test(value.trim());
+}
+
+export function normalizeEpc(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+const BLOCKED_STATUSES = ["filled", "out", "returning"];
+
+export function blockedStatus(status: string): string | null {
+  const normalized = status.trim().toLowerCase();
+  const hit = BLOCKED_STATUSES.find((word) => normalized === word || normalized.startsWith(`${word} `) || normalized.startsWith(`${word}-`));
+  if (!hit) return null;
+  if (hit === "filled") return "Filled";
+  if (hit === "out") return "Out";
+  return "Returning";
+}
+
+const ORDER_KEYS = ["order", "order_id", "current_order", "current_order_id", "active_order", "active_order_id"];
+
+export function linkedOrderId(record: Record<string, unknown>): string | null {
+  if (record.on_order === true || record.is_on_order === true || record.on_active_order === true) return "active";
+  for (const key of ORDER_KEYS) {
+    const value = record[key];
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) return String(value);
+    if (typeof value === "string" && value.trim() && value.trim() !== "0") return value.trim();
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const id = (value as Record<string, unknown>).id;
+      if (typeof id === "number" && id > 0) return String(id);
+      if (typeof id === "string" && id.trim()) return id.trim();
+    }
+  }
+  return null;
+}
+
+export function pickString(record: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return "";
+}
+
+export function productNameFrom(record: Record<string, unknown>): string {
+  const direct = pickString(record, ["product_name", "asset_name", "product_title"]);
+  if (direct) return direct;
+  const product = record.product;
+  if (product && typeof product === "object" && !Array.isArray(product)) {
+    const name = pickString(product as Record<string, unknown>, ["name", "title", "display_name"]);
+    if (name) return name;
+  }
+  if (typeof product === "number" || (typeof product === "string" && product.trim())) return `Product ${product}`;
+  return "Unnamed product";
+}
+
+export function serialFrom(record: Record<string, unknown>): string {
+  return pickString(record, ["asset_serial_code", "serial_code", "serial", "barcode", "asset_serial"]);
+}
+
+export function statusFrom(record: Record<string, unknown>): string {
+  const direct = pickString(record, ["status_name", "asset_status", "availability", "state"]);
+  if (direct) return direct;
+  const status = record.status;
+  if (typeof status === "string" && status.trim()) return status.trim();
+  if (status && typeof status === "object" && !Array.isArray(status)) {
+    const name = pickString(status as Record<string, unknown>, ["name", "label", "status"]);
+    if (name) return name;
+  }
+  return "Status not set";
+}
+
+export function assetIdFrom(record: Record<string, unknown>): string {
+  return pickString(record, ["id", "pk"]);
+}
+
+export type AssetView = {
+  id: string;
+  productName: string;
+  serial: string;
+  status: string;
+  onOrderId: string | null;
+};
+
+export function assetView(record: Record<string, unknown>): AssetView | null {
+  const id = assetIdFrom(record);
+  if (!id) return null;
+  return {
+    id,
+    productName: productNameFrom(record),
+    serial: serialFrom(record),
+    status: statusFrom(record),
+    onOrderId: linkedOrderId(record),
+  };
+}
+
+export type LookupStop = {
+  ok: false;
+  tone: "error" | "duplicate";
+  message: string;
+};
+
+export type LookupReady = {
+  ok: true;
+  asset: AssetView;
+  stencil: StencilRead;
+  plan: StencilPlan;
+  unchecked: boolean;
+};
+
+export function assessAsset(asset: AssetView, stencil: StencilRead, scanned: string): LookupStop | LookupReady {
+  if (isEpc(asset.serial) || isEpc(scanned)) {
+    return {
+      ok: false,
+      tone: "error",
+      message: "This asset is already converted. The serial is already a 24-character RFID code.",
+    };
+  }
+  const blocked = blockedStatus(asset.status);
+  if (blocked) {
+    return {
+      ok: false,
+      tone: "error",
+      message: `This asset is ${blocked}. Lasso blocks edits while it is ${blocked}.`,
+    };
+  }
+  if (asset.onOrderId) {
+    return {
+      ok: false,
+      tone: "error",
+      message: "This asset is on an active order. Lasso blocks edits until it is off that order.",
+    };
+  }
+  const barcode = asset.serial || scanned.trim();
+  const plan = planStencil(barcode, stencil.known ? stencil.value : "");
+  return { ok: true, asset: { ...asset, serial: barcode }, stencil, plan, unchecked: !stencil.known };
+}
+
+export function conversionPayload(id: string, stencil: string, epc: string) {
+  return patchDescription(id, stencil, normalizeEpc(epc));
+}
+
+/** Known stencil is restored in the same PATCH as the old serial. Unknown stencil is left untouched. */
+export function undoPayload(id: string, before: { assetSerialCode: string; stencil: string | null }) {
+  if (!before.assetSerialCode.trim()) {
+    throw new Error("Refusing to clear the asset serial.");
+  }
+  if (before.stencil === null) {
+    return {
+      method: "PATCH" as const,
+      url: `${lassoBase()}/serialized_items/${encodeURIComponent(id)}`,
+      body: { [serialField()]: before.assetSerialCode },
+    };
+  }
+  return patchDescription(id, before.stencil, before.assetSerialCode);
+}
+
+export function matchRecords(body: unknown): Record<string, unknown>[] {
+  if (Array.isArray(body)) {
+    return body.filter((row) => row && typeof row === "object") as Record<string, unknown>[];
+  }
+  if (!body || typeof body !== "object") return [];
+  const record = body as Record<string, unknown>;
+  for (const key of ["results", "data", "items"]) {
+    if (Array.isArray(record[key])) {
+      return (record[key] as unknown[]).filter((row) => row && typeof row === "object") as Record<string, unknown>[];
+    }
+  }
+  if ("id" in record || "asset_serial_code" in record) return [record];
+  return [];
+}
