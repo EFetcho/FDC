@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { appOrigin, demoMode } from "../../../../../lib/config";
 import { exchangeCode, fetchGoogleProfile } from "../../../../../lib/google";
-import { crmEmailAllowed } from "../../../../../lib/crm/access";
+import { crmEmailAllowed, resolveRole } from "../../../../../lib/crm/access";
+import { landingPath } from "../../../../../lib/warehouse/access";
 import { ensureMember, loadCrm, recordSignIn } from "../../../../../lib/crm/db";
 import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
 
@@ -31,10 +32,14 @@ export async function GET(request: Request) {
     await ensureMember(db, { email: profile.email, name: profile.name });
     await recordSignIn({ email: profile.email, name: profile.name });
     const { token, exp } = await createCrmToken({ email: profile.email, name: profile.name, demo: demoMode() });
-    const response = NextResponse.redirect(new URL("/crm", appOrigin(request)));
+    const requested = jar.get("fdc_crm_next")?.value;
+    const role = resolveRole(profile.email, db.team);
+    const dest = landingPath({ email: profile.email, role }, requested);
+    const response = NextResponse.redirect(new URL(dest, appOrigin(request)));
     response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));
     response.cookies.set("fdc_crm_state", "", crmCookieOptions(0));
     response.cookies.set("fdc_crm_verifier", "", crmCookieOptions(0));
+    response.cookies.set("fdc_crm_next", "", crmCookieOptions(0));
     return response;
   } catch (error) {
     console.error("CRM sign-in failed", error instanceof Error ? error.message : error);
@@ -46,5 +51,6 @@ function fail(request: Request, code: string) {
   const response = NextResponse.redirect(new URL(`/crm/login?error=${code}`, appOrigin(request)));
   response.cookies.set("fdc_crm_state", "", crmCookieOptions(0));
   response.cookies.set("fdc_crm_verifier", "", crmCookieOptions(0));
+  response.cookies.set("fdc_crm_next", "", crmCookieOptions(0));
   return response;
 }

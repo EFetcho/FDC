@@ -1,0 +1,4 @@
+{
+  "note": "Existing Stencil nicknames keyed by Lasso serialized item id. GET serialized_items does not return Stencil, as far as we can tell. About 13 assets have nicknames such as Epson Mini PJs and AirTags F1-G2. Put those here, or POST them to /api/warehouse/rfid/stencils so they land in Redis. An empty string removes a Redis override.",
+  "byAssetId": {}
+}

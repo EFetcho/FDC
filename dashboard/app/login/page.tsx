@@ -1,5 +1,8 @@
+import { redirect } from "next/navigation";
 import AuthShell from "../../components/AuthShell";
 import { demoMode, setupGaps } from "../../lib/config";
+import { readCrmSession } from "../../lib/crm/session";
+import { isWarehouseOnly } from "../../lib/warehouse/access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +21,15 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  let warehouseOnly = false;
+  try {
+    const crm = await readCrmSession();
+    warehouseOnly = Boolean(crm && isWarehouseOnly(crm));
+  } catch {
+    warehouseOnly = false;
+  }
+  if (warehouseOnly) redirect("/warehouse");
+
   const params = await searchParams;
   const error = params.error ? ERRORS[params.error] : undefined;
   const gaps = setupGaps();

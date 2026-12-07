@@ -1,0 +1,255 @@
+import { randomUUID } from "crypto";
+import { UserFacingError } from "../errors";
+import { appendChange, loadChanges, markUndone, type RfidChange } from "./changelog";
+import { lassoBase, lassoConfigured, lassoList, lassoRequest, lassoWritesEnabled, serialField } from "./lasso";
+import {
+  assessAsset,
+  assetView,
+  conversionPayload,
+  isEpc,
+  matchRecords,
+  normalizeEpc,
+  resolveStencil,
+  serialFrom,
+  undoPayload,
+  type LookupReady,
+  type LookupStop,
+} from "./rfid";
+import { SAMPLE_STENCIL_SEED, sampleLookup, sampleTagTaken } from "./sample";
+import { loadStencilSeed } from "./stencils";
+
+export type Actor = { email: string; name: string };
+
+function serialMatches(record: Record<string, unknown>, code: string): boolean {
+  const serial = serialFrom(record).toLowerCase();
+  if (!serial) return false;
+  return serial === code.trim().toLowerCase();
+}
+
+async function liveMatches(code: string): Promise<Record<string, unknown>[]> {
+  const rows = await lassoList("/serialized_items", { asset_serial_code: code.trim() });
+  const records = rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row));
+  const matched = records.filter((row) => serialMatches(row, code));
+  if (matched.length > 0) return matched;
+  const unlabeled = records.filter((row) => !serialFrom(row));
+  if (unlabeled.length > 0 && unlabeled.length === records.length) return unlabeled;
+  return [];
+}
+
+export async function lookupBarcode(code: string): Promise<LookupStop | LookupReady> {
+  const trimmed = code.trim();
+  if (!trimmed || trimmed.length > 80 || /[\r\n]/.test(trimmed)) {
+    return { ok: false, tone: "error", message: "Enter a barcode, or scan one." };
+  }
+  const seed = await loadStencilSeed();
+  if (!lassoConfigured()) {
+    return sampleLookup(trimmed, { ...seed, ...SAMPLE_STENCIL_SEED });
+  }
+  const matches = await liveMatches(trimmed);
+  if (matches.length === 0) return { ok: false, tone: "error", message: "No asset uses that barcode." };
+  if (matches.length > 1) {
+    return { ok: false, tone: "duplicate", message: "More than one asset uses that barcode. Stop and check it in Lasso." };
+  }
+  const record = matches[0];
+  const view = assetView(record);
+  if (!view) return { ok: false, tone: "error", message: "That asset record is missing an id." };
+  let detail: unknown = null;
+  try {
+    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(view.id)}`, { method: "GET" });
+    if (page.status >= 200 && page.status < 300) {
+      const rows = matchRecords(page.body);
+      detail = rows[0] ?? page.body;
+    }
+  } catch {
+    detail = null;
+  }
+  const stencil = resolveStencil([detail, record], seed[view.id]);
+  return assessAsset(view, stencil, trimmed);
+}
+
+export async function checkTag(epc: string, assetId: string): Promise<LookupStop | { ok: true; epc: string }> {
+  const compact = epc.trim();
+  if (!isEpc(compact)) {
+    return { ok: false, tone: "error", message: "That tag should be 24 hex characters, 0-9 and A-F." };
+  }
+  const normalized = normalizeEpc(compact);
+  if (!lassoConfigured()) {
+    if (sampleTagTaken(normalized, assetId) || sampleTagTaken(compact, assetId)) {
+      return { ok: false, tone: "duplicate", message: "Another asset already uses that RFID code." };
+    }
+    return { ok: true, epc: normalized };
+  }
+  const matches = await liveMatches(normalized);
+  const others = matches.filter((row) => String(row.id ?? "") !== assetId);
+  if (others.length > 0) {
+    return { ok: false, tone: "duplicate", message: "Another asset already uses that RFID code." };
+  }
+  return { ok: true, epc: normalized };
+}
+
+function changeFrom(
+  actor: Actor,
+  ready: LookupReady,
+  epc: string,
+  payload: { method: "PATCH"; url: string; body: Record<string, string> },
+  flags: { dryRun: boolean; lassoWrite: boolean; serialConfirmed: boolean | null },
+): RfidChange {
+  return {
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    actorEmail: actor.email,
+    actorName: actor.name,
+    assetId: ready.asset.id,
+    productName: ready.asset.productName,
+    action: "convert",
+    dryRun: flags.dryRun,
+    lassoWrite: flags.lassoWrite,
+    serialConfirmed: flags.serialConfirmed,
+    stencilKnown: ready.stencil.known,
+    stencilSource: ready.stencil.source,
+    before: {
+      assetSerialCode: ready.asset.serial,
+      stencil: ready.stencil.known ? ready.stencil.value : null,
+    },
+    after: { assetSerialCode: epc, stencil: ready.plan.stencil },
+    payload,
+  };
+}
+
+async function readSerial(id: string): Promise<string> {
+  const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(id)}`, { method: "GET" });
+  if (page.status < 200 || page.status >= 300) {
+    throw new UserFacingError("The tag was sent, but Lasso didn't return the asset to check the serial.", 502);
+  }
+  const record = matchRecords(page.body)[0];
+  if (!record) throw new UserFacingError("The tag was sent, but the asset check came back empty.", 502);
+  const serial = String(record[serialField()] ?? record.asset_serial_code ?? record.serial ?? "").trim();
+  return serial;
+}
+
+export async function applyConversion(input: { assetId: string; barcode: string; epc: string; actor: Actor }): Promise<
+  | {
+      ok: true;
+      dryRun: boolean;
+      serialConfirmed: boolean | null;
+      payload: RfidChange["payload"];
+      planStencil: string;
+      unchecked: boolean;
+      changeId: string;
+      message: string;
+    }
+  | LookupStop
+> {
+  const ready = await lookupBarcode(input.barcode);
+  if (!ready.ok) return ready;
+  if (ready.asset.id !== input.assetId) {
+    return { ok: false, tone: "error", message: "That barcode does not match the asset on this screen. Scan it again." };
+  }
+  const tag = await checkTag(input.epc, ready.asset.id);
+  if (!tag.ok) return tag;
+  const payload = conversionPayload(ready.asset.id, ready.plan.stencil, tag.epc);
+  const allowWrite = lassoConfigured() && lassoWritesEnabled();
+  let serialConfirmed: boolean | null = null;
+  if (allowWrite) {
+    const wrote = await lassoRequest(payload.url, { method: "PATCH", body: payload.body });
+    if (wrote.status < 200 || wrote.status >= 300) {
+      return { ok: false, tone: "error", message: "Lasso did not accept the update. Nothing else was sent." };
+    }
+    const serial = await readSerial(ready.asset.id);
+    serialConfirmed = serial.toUpperCase() === tag.epc;
+    const change = changeFrom(input.actor, ready, tag.epc, payload, {
+      dryRun: false,
+      lassoWrite: true,
+      serialConfirmed,
+    });
+    await appendChange(change);
+    if (!serialConfirmed) {
+      return {
+        ok: false,
+        tone: "error",
+        message: "Lasso accepted the update, but the serial that came back does not match the new tag. Check this asset in Lasso before you peel the barcode.",
+      };
+    }
+    return {
+      ok: true,
+      dryRun: false,
+      serialConfirmed,
+      payload,
+      planStencil: ready.plan.stencil,
+      unchecked: ready.unchecked,
+      changeId: change.id,
+      message: "Converted.",
+    };
+  }
+  const change = changeFrom(input.actor, ready, tag.epc, payload, { dryRun: true, lassoWrite: false, serialConfirmed: null });
+  await appendChange(change);
+  return {
+    ok: true,
+    dryRun: true,
+    serialConfirmed: null,
+    payload,
+    planStencil: ready.plan.stencil,
+    unchecked: ready.unchecked,
+    changeId: change.id,
+    message: lassoConfigured()
+      ? "Dry run. Nothing was sent to Lasso."
+      : "Sample data. Lasso was not contacted.",
+  };
+}
+
+export async function undoChange(id: string, actor: Actor): Promise<
+  | { ok: true; dryRun: boolean; message: string; payload: RfidChange["payload"] }
+  | (LookupStop & { payload?: RfidChange["payload"] })
+> {
+  const list = await loadChanges();
+  const change = list.find((item) => item.id === id);
+  if (!change || change.action !== "convert") return { ok: false, tone: "error", message: "That change is not in the log." };
+  if (change.undone) return { ok: false, tone: "error", message: "That change was already undone." };
+  const payload = undoPayload(change.assetId, change.before);
+  const canWrite = change.lassoWrite && lassoConfigured() && lassoWritesEnabled();
+  if (change.lassoWrite && !canWrite) {
+    return {
+      ok: false,
+      tone: "error",
+      message: "Writes are off, so the old serial was not restored in Lasso.",
+      payload,
+    };
+  }
+  let serialConfirmed: boolean | null = null;
+  if (canWrite) {
+    const wrote = await lassoRequest(payload.url, { method: "PATCH", body: payload.body });
+    if (wrote.status < 200 || wrote.status >= 300) {
+      return { ok: false, tone: "error", message: "Lasso did not restore the old serial." };
+    }
+    const serial = await readSerial(change.assetId);
+    serialConfirmed = serial.toLowerCase() === change.before.assetSerialCode.toLowerCase();
+    if (!serialConfirmed) {
+      return { ok: false, tone: "error", message: "Lasso answered, but the serial does not match the old barcode." };
+    }
+  }
+  await markUndone(change.id);
+  await appendChange({
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    actorEmail: actor.email,
+    actorName: actor.name,
+    assetId: change.assetId,
+    productName: change.productName,
+    action: "undo",
+    dryRun: !canWrite,
+    lassoWrite: canWrite,
+    serialConfirmed,
+    stencilKnown: change.stencilKnown,
+    stencilSource: change.stencilSource,
+    before: change.after,
+    after: change.before,
+    payload,
+    undoOf: change.id,
+  });
+  return {
+    ok: true,
+    dryRun: !canWrite,
+    payload,
+    message: canWrite ? "Old serial restored." : "Undone in the log. Lasso was not changed.",
+  };
+}
