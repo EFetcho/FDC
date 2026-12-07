@@ -31,16 +31,13 @@ export function serialField(): string {
 }
 
 /**
- * Lasso's published APIs expect Authorization: Bearer.
- * This environment cannot confirm that against fdcav.api.lasso.io (the load balancer returns 403
- * before the app, and LASSO_API_KEY is not set here). If a key already starts with Bearer or Token,
- * it is sent as-is so the scheme can be corrected without a code change.
+ * nx/v1 accepts the raw key in LASSO-APIKEY. Authorization: Bearer is rejected with 401.
+ * A leading "Bearer " or "Token " on the env value is stripped so a copied header still works.
  */
 export function lassoAuthorization(): string {
-  const key = process.env.LASSO_API_KEY?.trim() ?? "";
+  const key = (process.env.LASSO_API_KEY?.trim() ?? "").replace(/^(bearer|token)\s+/i, "").trim();
   if (!key) throw new UserFacingError("LASSO_API_KEY is not set. Add it in Vercel, then redeploy.", 500);
-  if (/^(bearer|token)\s+/i.test(key)) return key;
-  return `Bearer ${key}`;
+  return key;
 }
 
 export function rowsFromBody(body: unknown): unknown[] {
@@ -95,7 +92,7 @@ export async function lassoRequest(
   const sleep = deps?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const headers: Record<string, string> = {
     Accept: "application/json",
-    Authorization: lassoAuthorization(),
+    "LASSO-APIKEY": lassoAuthorization(),
   };
   if (init.body) headers["Content-Type"] = "application/json";
 
