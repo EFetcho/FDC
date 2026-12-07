@@ -4,7 +4,7 @@ import { buildSeed } from "../crm/seed.ts";
 import { saveTeam } from "../crm/mutate.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath } from "./access.ts";
 import { crmNavLinks } from "../finance/nav.ts";
-import { lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
+import { lassoAuthorization, lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
 import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
 import { zonedDateTime } from "../time.ts";
 import {
@@ -198,7 +198,9 @@ test("a 429 backs off and then reads the list", async () => {
       fetchImpl: async (_url, init) => {
         calls += 1;
         assert.equal(init?.method, "GET");
-        assert.match(String(init?.headers && (init.headers as Record<string, string>).Authorization), /^Bearer /);
+        const headers = init?.headers as Record<string, string>;
+        assert.equal(headers["LASSO-APIKEY"], "test-key");
+        assert.equal(headers.Authorization, undefined);
         if (calls === 1) return new Response("{}", { status: 429, headers: { "retry-after": "1" } });
         return new Response(JSON.stringify({ results: [{ id: 1 }] }), { status: 200 });
       },
@@ -206,5 +208,16 @@ test("a 429 backs off and then reads the list", async () => {
   );
   assert.equal(calls, 2);
   assert.equal(page.status, 200);
+  restore("LASSO_API_KEY", previousKey);
+});
+
+test("the Lasso key is sent as LASSO-APIKEY with any bearer prefix removed", () => {
+  const previousKey = process.env.LASSO_API_KEY;
+  process.env.LASSO_API_KEY = "plain-key";
+  assert.equal(lassoAuthorization(), "plain-key");
+  process.env.LASSO_API_KEY = "Bearer secret-key";
+  assert.equal(lassoAuthorization(), "secret-key");
+  process.env.LASSO_API_KEY = "token other-key";
+  assert.equal(lassoAuthorization(), "other-key");
   restore("LASSO_API_KEY", previousKey);
 });

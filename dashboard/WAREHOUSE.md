@@ -22,7 +22,7 @@ The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders
 
 Base: `https://fdcav.api.lasso.io/api/nx/v1`
 
-Header: `Authorization: Bearer <LASSO_API_KEY>`. If the value already starts with `Bearer` or `Token`, it is sent unchanged.
+Header: `LASSO-APIKEY: <LASSO_API_KEY>`. `Authorization: Bearer` is rejected with 401. A leading `Bearer ` or `Token ` on the env value is stripped before the header is sent.
 
 This environment got HTTP 403 from the AWS load balancer for unauthenticated GETs of `/orders`, `/serialized_items`, `/products`, `/order_groups`, `/order_line_items`, `/schema`, and `/openapi.json`. No key is configured here, so a live response body was not available. The client still reads a stencil-like field when a GET body contains one (`stencil`, or any key whose name includes stencil or nickname, including one level nested, and on `GET serialized_items/{id}` as well as the filtered list).
 
