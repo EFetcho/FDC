@@ -1,6 +1,8 @@
 import Link from "next/link";
+import RfPower from "../../../components/warehouse/RfPower";
 import RfidFlow from "../../../components/warehouse/RfidFlow";
 import WarehouseChrome from "../../../components/warehouse/WarehouseChrome";
+import { RF_POWER } from "../../../lib/warehouse/rf-power";
 import { canViewFinancials } from "../../../lib/finance/access";
 import { isWarehouseOnly } from "../../../lib/warehouse/access";
 import { loadChanges } from "../../../lib/warehouse/changelog";
@@ -24,6 +26,7 @@ export default async function RfidPage() {
       title="RFID transition"
     >
       <p className="wh-lead"><Link href="/warehouse">Jobs</Link></p>
+      <RfPower compact profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       {!lassoWritesEnabled() ? (
         <p className="wh-banner warn">Writes to Lasso are off. Confirm shows the exact payload and does not send it.</p>
       ) : null}

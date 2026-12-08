@@ -43,7 +43,7 @@ export default async function WarehouseJobPage({
       sample={!lassoConfigured()}
       showOps={!warehouseOnly}
       showFinance={!warehouseOnly && canViewFinancials({ email: viewer.email, role: viewer.role, demo: viewer.demo })}
-      title={job.order.name}
+      title={job.order.eventName || job.order.name}
     >
       <p className="wh-lead">
         <Link href="/warehouse">Jobs</Link>
@@ -52,7 +52,8 @@ export default async function WarehouseJobPage({
       </p>
       <section className="wh-asset">
         <span className="wh-status">{statusLabel(job.order.statusId)}</span>
-        <h2>{job.order.name}</h2>
+        <h2>{job.order.eventName || job.order.name}</h2>
+        {job.order.eventName && job.order.eventName !== job.order.name ? <p>{job.order.name}</p> : null}
         <p>{job.order.client}</p>
         <p>Prep {job.order.prepStart ? whenLabel(job.order.prepStart, today) : "not set"}</p>
         <p>Leaves {job.order.leavesAt ? whenLabel(job.order.leavesAt, today) : "not set"}</p>

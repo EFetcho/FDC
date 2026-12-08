@@ -12,9 +12,13 @@ Warehouse crew can open `/warehouse` only. `/crm`, the operations dashboard (tas
 
 ## Jobs
 
-`/warehouse` lists Confirmed orders in Today, Tomorrow, This week, and Later (through 21 days). Pulls use the prep start, or the leave time when prep is blank. Returns use the return time. **Confirmed only** adds Quoting (`2406`). Completed (`3136`) and Cancelled (`2408`) stay hidden. The status filter on Lasso's orders endpoint is ignored, so the server pages the list and filters it.
+`/warehouse` lists Confirmed orders in Today, Tomorrow, This week, and Later (through 21 days). Pulls use prep start, then prep end. If both are empty, the leave time is used, then load-in. Returns use return, then pick-up, then load-out. Those fields are read from `schedule_dates` first. **Confirmed only** adds Quoting (`2406`). Completed (`3136`) and Cancelled (`2408`) stay hidden. The status filter on Lasso's orders endpoint is ignored, so the server pages the list and filters it.
 
-The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders`). Refresh, or a pull down at the top of the list, drops that cache. A `429` waits and retries. If Lasso is still limiting, the last saved list is shown.
+The card title is the event name from `GET https://fdcav.lasso.io/api/v1/events/{id}` (same `LASSO-APIKEY` header). The order name is a subtitle when it differs. The event's `client` id is resolved with `GET /api/v1/clients/{id}` when that call returns a name. A failed lookup leaves the order name and "Client not set". Event and client responses are cached in Redis for 10 minutes.
+
+The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders:v2`). The older `warehouse:lasso:orders` and `warehouse:lasso:orders:stale` keys are deleted on load so a cache from before schedule dates is not reused. Refresh, or a pull down at the top of the list, drops the current cache. A `429` waits and retries. If Lasso is still limiting, the last saved list is shown.
+
+RF power (Low, Medium, High) sits above the job list. **RFID transition** is an outline button under the list.
 
 `/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** store the first tap in Redis (`warehouse:job-starts`): who and when. The scan screen on that page is a placeholder.
 
@@ -78,6 +82,36 @@ A signed-in warehouse or admin session can read it without the token. The body i
 ```
 LASSO_LUCY_LOG_TOKEN=
 ```
+
+## RFID power on the TC22R
+
+Low, Medium, and High set the antenna power only inside Zebra Enterprise Browser. In Chrome the buttons stay disabled and the page says to open it in Enterprise Browser. The choice is saved in this browser.
+
+The page broadcasts a DataWedge intent:
+
+- Action `com.symbol.datawedge.api.ACTION`
+- Extra `com.symbol.datawedge.api.SET_CONFIG`
+- `CONFIG_MODE` `UPDATE`, `RESET_CONFIG` `false` (only the power value changes)
+- Plugin `RFID`, parameter `rfid_antenna_transmit_power`
+
+The profile name defaults to `FDC Warehouse`. Set `DATAWEDGE_PROFILE` to use another name. The levels default to 10, 18, and 24 dBm in `dashboard/lib/warehouse/rf-power.ts` and are meant to be tuned on the device.
+
+DataWedge documents that parameter as an integer in dBm. The sample value is `"30"` (the old 5–30 range). DataWedge 15.0.68 lists −10 to 25 dBm. Zebra's separate RFID SDK uses tenths of a dBm, so if 24 behaves like 2.4 dBm on the TC22R, multiply the three numbers by 10. `SEND_RESULT` is `LAST_RESULT`. Enterprise Browser's `Intent.send` callback is for `startActivity`, not a broadcast, so the toast uses `Intent.startListening` when DataWedge sends `com.symbol.datawedge.api.RESULT_ACTION` back.
+
+Enterprise Browser `Config.xml`:
+
+- Turn on DataWedge intents (`usedwforscanning` value `1`).
+- `IntentReceiver` / `EnableReceiver` value `1`.
+- `IntentAction` value `com.symbol.datawedge.api.RESULT_ACTION` so the power toast can show success or failure.
+- `IntentCategory` value `android.intent.category.DEFAULT`.
+- Start page `https://dash.firstduecom.com/warehouse`.
+
+DataWedge profile `FDC Warehouse`, associated with Enterprise Browser:
+
+- RFID input on.
+- Filter duplicate tags on.
+- Memory bank None.
+- Keystroke output on, with ENTER after the tag.
 
 ## Sample barcodes
 

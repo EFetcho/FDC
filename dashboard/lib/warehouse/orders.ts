@@ -13,6 +13,9 @@ export type JobBucket = "today" | "tomorrow" | "week" | "later";
 export type WarehouseOrder = {
   id: string;
   name: string;
+  /** Event title from the v1 events API. Empty until that lookup succeeds. */
+  eventName: string;
+  eventId: string;
   client: string;
   statusId: number;
   prepStart: string;
@@ -23,6 +26,8 @@ export type WarehouseOrder = {
 export type JobCard = {
   orderId: string;
   name: string;
+  /** Order name, shown when it is different from the event title. */
+  subtitle: string;
   client: string;
   statusId: number;
   statusLabel: string;
@@ -102,6 +107,29 @@ export function readStatusId(record: Record<string, unknown>): number | null {
   return null;
 }
 
+/** Dates live on schedule_dates. A non-empty value there wins; otherwise the same keys at the top level. */
+function scheduleOrTop(record: Record<string, unknown>, keys: string[]): string {
+  const schedule = asRecord(record.schedule_dates);
+  if (schedule) {
+    const fromSchedule = pickString(schedule, keys);
+    if (fromSchedule) return fromSchedule;
+  }
+  return pickString(record, keys);
+}
+
+export function readEventId(record: Record<string, unknown>): string {
+  const event = record.event ?? record.event_id;
+  if (typeof event === "number" && Number.isFinite(event) && event > 0) return String(Math.trunc(event));
+  if (typeof event === "string" && /^\d+$/.test(event.trim())) return event.trim();
+  const nested = asRecord(event);
+  if (nested) {
+    const id = nested.id;
+    if (typeof id === "number" && Number.isFinite(id) && id > 0) return String(Math.trunc(id));
+    if (typeof id === "string" && /^\d+$/.test(id.trim())) return id.trim();
+  }
+  return "";
+}
+
 export function normalizeOrder(value: unknown): WarehouseOrder | null {
   const record = asRecord(value);
   if (!record) return null;
@@ -118,11 +146,13 @@ export function normalizeOrder(value: unknown): WarehouseOrder | null {
   return {
     id,
     name: pickString(record, ["name", "order_name", "event_name", "title"]) || `Order ${id}`,
+    eventName: "",
+    eventId: readEventId(record),
     client: client || "Client not set",
     statusId,
-    prepStart: pickString(record, ["prep_start", "prep_start_at", "prep_starts_at", "preparation_start", "prep_date"]),
-    leavesAt: pickString(record, ["leaves", "leave", "leave_date", "leaves_at", "ship_date", "departure"]),
-    returnAt: pickString(record, ["return", "return_date", "returns", "returns_at", "return_at"]),
+    prepStart: scheduleOrTop(record, ["prep_start", "prep_end", "prep_start_at", "prep_starts_at", "preparation_start", "prep_date"]),
+    leavesAt: scheduleOrTop(record, ["leaves", "load_in", "leave", "leave_date", "leaves_at", "ship_date", "departure"]),
+    returnAt: scheduleOrTop(record, ["return", "pick_up", "load_out", "return_date", "returns", "returns_at", "return_at"]),
   };
 }
 
@@ -180,9 +210,11 @@ export function jobCards(orders: WarehouseOrder[], kind: JobKind, includeQuoting
     if (bucket === "skip") continue;
     const labelBase = whenLabel(raw, todayKey);
     const prefix = kind === "return" ? "Return" : order.prepStart ? "Prep" : "Leaves";
+    const title = order.eventName || order.name;
     cards.push({
       orderId: order.id,
-      name: order.name,
+      name: title,
+      subtitle: order.eventName && order.eventName !== order.name ? order.name : "",
       client: order.client,
       statusId: order.statusId,
       statusLabel: statusLabel(order.statusId),

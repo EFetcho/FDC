@@ -15,6 +15,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-parkview",
       name: "Parkview Summit",
+      eventName: "",
+      eventId: "",
       client: "Parkview Health",
       statusId: 2407,
       prepStart: at(0, 8, 0),
@@ -24,6 +26,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-komets",
       name: "Komets Watch Party",
+      eventName: "",
+      eventId: "",
       client: "Komets Hockey",
       statusId: 2407,
       prepStart: at(1, 7, 30),
@@ -33,6 +37,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-foellinger",
       name: "Foellinger Kickoff",
+      eventName: "",
+      eventId: "",
       client: "Foellinger Foundation",
       statusId: 2407,
       prepStart: at(2, 9, 0),
@@ -42,6 +48,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-embassy",
       name: "Embassy Spring Gala",
+      eventName: "",
+      eventId: "",
       client: "Embassy Theatre",
       statusId: 2407,
       prepStart: at(-2, 9, 0),
@@ -51,6 +59,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-botanical",
       name: "Botanical Fundraiser",
+      eventName: "",
+      eventId: "",
       client: "Foellinger-Freimann Botanical",
       statusId: 2406,
       prepStart: at(0, 14, 0),
@@ -60,6 +70,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-sweetwater",
       name: "Sweetwater Holiday Party",
+      eventName: "",
+      eventId: "",
       client: "Sweetwater",
       statusId: 3136,
       prepStart: at(0, 6, 0),
@@ -69,6 +81,8 @@ export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
     {
       id: "sample-cancelled",
       name: "Cancelled Council Reception",
+      eventName: "",
+      eventId: "",
       client: "City of Fort Wayne",
       statusId: 2408,
       prepStart: at(1, 9, 0),

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import WarehouseChrome from "../../components/warehouse/WarehouseChrome";
 import PullToRefresh, { RefreshButton } from "../../components/warehouse/PullToRefresh";
+import RfPower from "../../components/warehouse/RfPower";
+import { RF_POWER } from "../../lib/warehouse/rf-power";
 import { canViewFinancials } from "../../lib/finance/access";
 import { formatWhen } from "../../lib/time";
 import { isWarehouseOnly } from "../../lib/warehouse/access";
@@ -47,8 +49,7 @@ export default async function WarehousePage({
       showFinance={!warehouseOnly && canViewFinancials({ email: viewer.email, role: viewer.role, demo: viewer.demo })}
       title="Warehouse"
     >
-      <Link className="wh-launch" href="/warehouse/rfid">RFID transition</Link>
-      <p className="wh-lead">Scan a barcode onto a new RFID tag, or open a job to start the pull or return.</p>
+      <RfPower profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       <div className="wh-tabs" role="tablist" aria-label="Pulls or returns">
         <Link href={tabHref("pulls")} aria-current={kind === "pull" ? "page" : undefined}>Pulls</Link>
         <Link href={tabHref("returns")} aria-current={kind === "return" ? "page" : undefined}>Returns</Link>
@@ -72,6 +73,7 @@ export default async function WarehousePage({
               <Link className="wh-card" key={`${job.orderId}-${job.kind}`} href={`/warehouse/${job.orderId}?kind=${job.kind}`}>
                 <span className="wh-status">{job.statusLabel}</span>
                 <strong>{job.name}</strong>
+                {job.subtitle ? <span className="subtitle">{job.subtitle}</span> : null}
                 <span className="client">{job.client}</span>
                 <time dateTime={job.whenIso}>{job.whenLabel}</time>
               </Link>
@@ -79,6 +81,8 @@ export default async function WarehousePage({
           </section>
         ))}
       </PullToRefresh>
+      <Link className="wh-quiet" href="/warehouse/rfid">RFID transition</Link>
+      <p className="wh-lead">Barcode to RFID conversion, one asset at a time. Used once in a while.</p>
     </WarehouseChrome>
   );
 }

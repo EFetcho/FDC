@@ -1,13 +1,16 @@
 import { UserFacingError, friendlyError } from "../errors";
 import { store } from "../store";
 import { dateKey } from "../time";
+import { attachEvents } from "./events";
 import { lassoConfigured, lassoList } from "./lasso";
 import { groupJobs, groupLineItems, jobCards, normalizeOrder, type JobGroup, type JobKind, type LineGroup, type WarehouseOrder } from "./orders";
 import { sampleGroups, sampleLines, sampleOrders } from "./sample";
 import { readStarts, type JobStart } from "./starts";
 
-const ORDERS_KEY = "warehouse:lasso:orders";
-const ORDERS_STALE = "warehouse:lasso:orders:stale";
+const ORDERS_KEY = "warehouse:lasso:orders:v2";
+const ORDERS_STALE = "warehouse:lasso:orders:stale:v2";
+const LEGACY_ORDERS_KEY = "warehouse:lasso:orders";
+const LEGACY_STALE_KEY = "warehouse:lasso:orders:stale";
 const PRODUCTS_KEY = "warehouse:lasso:products";
 const ORDER_TTL = 180;
 const STALE_TTL = 60 * 60 * 24;
@@ -26,14 +29,22 @@ function parseOrders(raw: string | null): CachedOrders | null {
   }
 }
 
+async function dropLegacyOrderCache(): Promise<void> {
+  await store.del(LEGACY_ORDERS_KEY);
+  await store.del(LEGACY_STALE_KEY);
+}
+
 export async function clearOrderCache(): Promise<void> {
+  await dropLegacyOrderCache();
   await store.del(ORDERS_KEY);
+  await store.del(ORDERS_STALE);
 }
 
 export async function loadOrders(refresh = false): Promise<{ orders: WarehouseOrder[]; sample: boolean; fetchedAt: string; warning?: string }> {
   if (!lassoConfigured()) {
     return { orders: sampleOrders(), sample: true, fetchedAt: new Date().toISOString() };
   }
+  await dropLegacyOrderCache().catch(() => undefined);
   if (refresh) await store.del(ORDERS_KEY);
   if (!refresh) {
     const cached = parseOrders(await store.get(ORDERS_KEY));
@@ -41,7 +52,13 @@ export async function loadOrders(refresh = false): Promise<{ orders: WarehouseOr
   }
   try {
     const rows = await lassoList("/orders");
-    const orders = rows.map((row) => normalizeOrder(row)).filter((order): order is WarehouseOrder => Boolean(order));
+    const normalized = rows.map((row) => normalizeOrder(row)).filter((order): order is WarehouseOrder => Boolean(order));
+    let orders = normalized;
+    try {
+      orders = await attachEvents(normalized);
+    } catch (error) {
+      console.error("Event names could not be loaded", error instanceof Error ? error.message : error);
+    }
     const payload = { orders, fetchedAt: new Date().toISOString() };
     await store.set(ORDERS_KEY, JSON.stringify(payload), ORDER_TTL);
     await store.set(ORDERS_STALE, JSON.stringify(payload), STALE_TTL);
