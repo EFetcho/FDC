@@ -21,6 +21,7 @@ import {
   type LookupStop,
 } from "./rfid";
 import { SAMPLE_STENCIL_SEED, sampleLookup, sampleTagTaken } from "./sample";
+import { scheduleRfidSheetLog, sheetLogFromChange } from "./sheet-log";
 import { loadStencilSeed } from "./stencils";
 
 export type Actor = { email: string; name: string };
@@ -227,6 +228,7 @@ export async function applyConversion(input: { assetId: string; barcode: string;
       serialConfirmed,
     });
     await appendChange(change);
+    scheduleRfidSheetLog(sheetLogFromChange(change, serialConfirmed ? "" : "Serial check did not match the new tag."));
     if (!serialConfirmed) {
       return {
         ok: false,
@@ -247,6 +249,9 @@ export async function applyConversion(input: { assetId: string; barcode: string;
   }
   const change = changeFrom(input.actor, ready, tag.epc, payload, { dryRun: true, lassoWrite: false, serialConfirmed: null });
   await appendChange(change);
+  scheduleRfidSheetLog(
+    sheetLogFromChange(change, lassoConfigured() ? "Dry run. Nothing was sent to Lasso." : "Sample data. Lasso was not contacted."),
+  );
   return {
     ok: true,
     dryRun: true,
@@ -292,7 +297,7 @@ export async function undoChange(id: string, actor: Actor): Promise<
     }
   }
   await markUndone(change.id);
-  await appendChange({
+  const undoRecord: RfidChange = {
     id: randomUUID(),
     at: new Date().toISOString(),
     actorEmail: actor.email,
@@ -309,7 +314,9 @@ export async function undoChange(id: string, actor: Actor): Promise<
     after: change.before,
     payload,
     undoOf: change.id,
-  });
+  };
+  await appendChange(undoRecord);
+  scheduleRfidSheetLog(sheetLogFromChange(undoRecord, `Undo of ${change.id}.`));
   return {
     ok: true,
     dryRun: !canWrite,

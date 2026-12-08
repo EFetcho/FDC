@@ -83,6 +83,8 @@ A signed-in warehouse or admin session can read it without the token. The body i
 LASSO_LUCY_LOG_TOKEN=
 ```
 
+Each convert, undo, and dry run also posts a row for a Google Sheet. The server sends JSON to `RFID_LOG_WEBHOOK_URL` with `RFID_LOG_SECRET` in the body. Both stay on the server. The post runs after the scan response, times out quickly, and a failure is only logged. If either value is missing, the scan continues and nothing is posted.
+
 ## RFID power on the TC22R
 
 Low, Medium, and High set the antenna power only inside Zebra Enterprise Browser. In Chrome the buttons stay disabled and the page says to open it in Enterprise Browser. The choice is saved in this browser.
