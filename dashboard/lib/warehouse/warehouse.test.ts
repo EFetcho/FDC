@@ -5,7 +5,9 @@ import { saveTeam } from "../crm/mutate.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath } from "./access.ts";
 import { crmNavLinks } from "../finance/nav.ts";
 import { lassoAuthorization, lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
+import { attachEvents, readClientName, readEventInfo } from "./events.ts";
 import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
+import { parseDwResult, powerIntent } from "./rf-power.ts";
 import { zonedDateTime } from "../time.ts";
 import {
   assessAsset,
@@ -209,6 +211,88 @@ test("a 429 backs off and then reads the list", async () => {
   assert.equal(calls, 2);
   assert.equal(page.status, 200);
   restore("LASSO_API_KEY", previousKey);
+});
+
+test("schedule_dates place LVIP on returns this week and Braun on pulls this week", () => {
+  const today = "2026-12-07";
+  const lvip = normalizeOrder({
+    id: 159330,
+    name: "Main",
+    status: 2407,
+    event: 501,
+    schedule_dates: {
+      prep_start: "2026-12-07T01:00:00.000Z",
+      prep_end: null,
+      leaves: "2026-12-07T05:00:00.000Z",
+      return: "2026-12-11T04:59:00.000Z",
+      load_in: null,
+      load_out: null,
+      pick_up: null,
+    },
+  });
+  const braun = normalizeOrder({
+    id: 186945,
+    name: "Braun 16x9 Will Call",
+    status: 2407,
+    event: 502,
+    schedule_dates: {
+      prep_start: "2026-12-09T11:00:00.000Z",
+      prep_end: "2026-12-09T13:00:00.000Z",
+      leaves: "2026-12-09T23:00:00.000Z",
+      return: "2026-12-15T04:59:00.000Z",
+    },
+  });
+  assert.ok(lvip && braun);
+  assert.equal(lvip.eventId, "501");
+  assert.equal(lvip.prepStart, "2026-12-07T01:00:00.000Z");
+  const orders = [lvip, braun];
+  const pulls = jobCards(orders, "pull", false, today);
+  const returns = jobCards(orders, "return", false, today);
+  const braunPull = pulls.find((job) => job.name === "Braun 16x9 Will Call");
+  const lvipReturn = returns.find((job) => job.name === "Main");
+  assert.equal(pulls.some((job) => job.name === "Main"), false);
+  assert.equal(braunPull?.bucket, "week");
+  assert.match(braunPull?.whenLabel.replace(/\s+/g, " ") ?? "", /Wednesday/);
+  assert.match(braunPull?.whenLabel.replace(/\s+/g, " ") ?? "", /6:00 AM/);
+  assert.equal(lvipReturn?.bucket, "week");
+  assert.match(lvipReturn?.whenLabel.replace(/\s+/g, " ") ?? "", /Thursday/);
+  assert.match(lvipReturn?.whenLabel.replace(/\s+/g, " ") ?? "", /11:59 PM/);
+  assert.equal(returns.find((job) => job.name === "Braun 16x9 Will Call")?.bucket, "later");
+});
+
+test("event title becomes the card name and the order name is the subtitle", async () => {
+  const order = normalizeOrder({ id: 159330, name: "Main", status: 2407, event: 501, schedule_dates: { return: "2026-12-11T04:59:00.000Z" } });
+  assert.ok(order);
+  const [filled] = await attachEvents([order], async (url) => {
+    if (url.endsWith("/events/501")) return { status: 200, body: { name: "Dec 2026 LFG LVIP", client: 88 } };
+    if (url.endsWith("/clients/88")) return { status: 200, body: { name: "LFG" } };
+    return { status: 404, body: null };
+  });
+  assert.equal(filled?.eventName, "Dec 2026 LFG LVIP");
+  assert.equal(filled?.client, "LFG");
+  const card = jobCards([filled!], "return", false, "2026-12-07")[0];
+  assert.equal(card?.name, "Dec 2026 LFG LVIP");
+  assert.equal(card?.subtitle, "Main");
+  assert.equal(readEventInfo({ name: "Dec 2026 LFG LVIP", client: { id: 88, name: "LFG" } })?.clientName, "LFG");
+  assert.equal(readClientName({ name: "LFG" }), "LFG");
+});
+
+test("RF power intent updates only the RFID transmit power", () => {
+  const intent = powerIntent("high", "FDC Warehouse");
+  assert.equal(intent.action, "com.symbol.datawedge.api.ACTION");
+  assert.equal(intent.data["com.symbol.datawedge.api.SET_CONFIG"].CONFIG_MODE, "UPDATE");
+  assert.equal(intent.data["com.symbol.datawedge.api.SET_CONFIG"].PROFILE_NAME, "FDC Warehouse");
+  const plugin = intent.data["com.symbol.datawedge.api.SET_CONFIG"].PLUGIN_CONFIG[0];
+  assert.equal(plugin.PLUGIN_NAME, "RFID");
+  assert.equal(plugin.RESET_CONFIG, "false");
+  assert.equal(plugin.PARAM_LIST.rfid_antenna_transmit_power, "24");
+  assert.equal(intent.data.SEND_RESULT, "LAST_RESULT");
+  assert.deepEqual(parseDwResult({ data: { RESULT: "SUCCESS", COMMAND_IDENTIFIER: "fdc-rf-power-high" } }), {
+    ok: true,
+    command: "fdc-rf-power-high",
+  });
+  assert.equal(parseDwResult({ data: { RESULT: "FAILURE", COMMAND_IDENTIFIER: "fdc-rf-power-low" } })?.ok, false);
+  assert.equal(parseDwResult({ RESULT: "SUCCESS", COMMAND_IDENTIFIER: "other" }), null);
 });
 
 test("the Lasso key is sent as LASSO-APIKEY with any bearer prefix removed", () => {
