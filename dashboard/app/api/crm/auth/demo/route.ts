@@ -34,8 +34,9 @@ export async function POST(request: Request) {
     }
     await recordSignIn(person);
     const role = resolveRole(person.email, db.team);
-    const requested = form.get("next") === "/warehouse" ? "/warehouse" : null;
-    const dest = landingPath({ email: person.email, role }, requested);
+    const requested = form.get("next");
+    const next = requested === "/warehouse" || requested === "/tasks" ? requested : null;
+    const dest = landingPath({ email: person.email, role }, next);
     const { token, exp } = await createCrmToken({ ...person, demo: true });
     const response = NextResponse.redirect(new URL(dest, appOrigin(request)), 303);
     response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));

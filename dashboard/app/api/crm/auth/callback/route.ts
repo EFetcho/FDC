@@ -6,18 +6,20 @@ import { crmEmailAllowed, resolveRole } from "../../../../../lib/crm/access";
 import { landingPath } from "../../../../../lib/warehouse/access";
 import { ensureMember, loadCrm, recordSignIn } from "../../../../../lib/crm/db";
 import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
+import { signedOutPath } from "../../../../../lib/tasks/schema";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  if (url.searchParams.get("error")) return fail(request, "oauth");
+  const jar = await cookies();
+  const next = jar.get("fdc_crm_next")?.value;
+  if (url.searchParams.get("error")) return fail(request, "oauth", next);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const jar = await cookies();
   const expected = jar.get("fdc_crm_state")?.value;
   const verifier = jar.get("fdc_crm_verifier")?.value;
-  if (!code || !state || !expected || !verifier || state !== expected) return fail(request, "expired");
+  if (!code || !state || !expected || !verifier || state !== expected) return fail(request, "expired", next);
 
   try {
     const tokens = await exchangeCode({
@@ -26,15 +28,14 @@ export async function GET(request: Request) {
       codeVerifier: verifier,
     });
     const profile = await fetchGoogleProfile(tokens.accessToken);
-    if (!profile.emailVerified) return fail(request, "unverified");
-    if (!crmEmailAllowed(profile.email)) return fail(request, "denied");
+    if (!profile.emailVerified) return fail(request, "unverified", next);
+    if (!crmEmailAllowed(profile.email)) return fail(request, "denied", next);
     const db = await loadCrm();
     await ensureMember(db, { email: profile.email, name: profile.name });
     await recordSignIn({ email: profile.email, name: profile.name });
     const { token, exp } = await createCrmToken({ email: profile.email, name: profile.name, demo: demoMode() });
-    const requested = jar.get("fdc_crm_next")?.value;
     const role = resolveRole(profile.email, db.team);
-    const dest = landingPath({ email: profile.email, role }, requested);
+    const dest = landingPath({ email: profile.email, role }, next);
     const response = NextResponse.redirect(new URL(dest, appOrigin(request)));
     response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));
     response.cookies.set("fdc_crm_state", "", crmCookieOptions(0));
@@ -43,12 +44,12 @@ export async function GET(request: Request) {
     return response;
   } catch (error) {
     console.error("CRM sign-in failed", error instanceof Error ? error.message : error);
-    return fail(request, "oauth");
+    return fail(request, "oauth", next);
   }
 }
 
-function fail(request: Request, code: string) {
-  const response = NextResponse.redirect(new URL(`/crm/login?error=${code}`, appOrigin(request)));
+function fail(request: Request, code: string, next?: string | null) {
+  const response = NextResponse.redirect(new URL(`${signedOutPath(next)}?error=${code}`, appOrigin(request)));
   response.cookies.set("fdc_crm_state", "", crmCookieOptions(0));
   response.cookies.set("fdc_crm_verifier", "", crmCookieOptions(0));
   response.cookies.set("fdc_crm_next", "", crmCookieOptions(0));

@@ -1,7 +1,7 @@
 import type { Role } from "../crm/types";
 
 export type CrmNavLink = {
-  id: "pipeline" | "reports" | "companies" | "financials" | "activity" | "settings" | "warehouse";
+  id: "pipeline" | "reports" | "companies" | "tasks" | "financials" | "activity" | "settings" | "warehouse";
   href: string;
   label: string;
 };
@@ -12,6 +12,7 @@ export function crmNavLinks(input: { role: Role; showFinance: boolean }): CrmNav
     { id: "pipeline", href: "/crm", label: "Pipeline" },
     { id: "reports", href: "/crm/reports", label: "Reports" },
     { id: "companies", href: "/crm/companies", label: "Companies" },
+    { id: "tasks", href: "/tasks", label: "Tasks" },
   ];
   if (input.showFinance) links.push({ id: "financials", href: "/financials", label: "Financials" });
   if (input.role === "ADMIN") {

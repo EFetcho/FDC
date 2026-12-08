@@ -37,7 +37,9 @@ test("warehouse crew stay on warehouse and owners still reach everything", () =>
   assert.equal(isWarehouseOnly(eric), false);
   assert.equal(canOpenWarehouse(eric), true);
   assert.equal(landingPath(eric, "/warehouse"), "/warehouse");
+  assert.equal(landingPath(eric, "/tasks"), "/tasks");
   assert.equal(landingPath(eric, null), "/crm");
+  assert.equal(landingPath(crew, "/tasks"), "/warehouse");
   assert.equal(canOpenWarehouse(sales), false);
   assert.equal(landingPath(sales, "/warehouse"), "/crm");
   const salesNav = crmNavLinks({ role: "SALES", showFinance: false });

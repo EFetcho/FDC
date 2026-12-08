@@ -20,8 +20,9 @@ export function isWarehouseOnly(input: { email: string; role: Role }): boolean {
 }
 
 /** Where Google sign-in should land. Warehouse crew always go to the job list. */
-export function landingPath(input: { email: string; role: Role }, requested?: string | null): "/warehouse" | "/crm" {
+export function landingPath(input: { email: string; role: Role }, requested?: string | null): "/warehouse" | "/tasks" | "/crm" {
   if (isWarehouseOnly(input)) return "/warehouse";
   if (requested === "/warehouse" && canOpenWarehouse(input)) return "/warehouse";
+  if (requested === "/tasks") return "/tasks";
   return "/crm";
 }

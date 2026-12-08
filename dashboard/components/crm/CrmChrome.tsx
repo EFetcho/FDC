@@ -12,12 +12,16 @@ export default function CrmChrome({
   current,
   showFinance = false,
   heading,
+  demoNote,
+  signOutNext,
   children,
 }: {
   session: { name: string; role: Role; demo: boolean };
   current: CrmNavLink["id"] | "deal";
   showFinance?: boolean;
   heading?: { eyebrow: string; title: string; sub: string };
+  demoNote?: string;
+  signOutNext?: "/tasks";
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +34,7 @@ export default function CrmChrome({
     <>
       {session.demo ? (
         <div className="demo-banner">
-          Sample CRM preview. Google sign-in is skipped while DEMO_MODE is on. Turn it off before the real site uses this.
+          {demoNote ?? "Sample CRM preview. Google sign-in is skipped while DEMO_MODE is on. Turn it off before the real site uses this."}
         </div>
       ) : null}
       <div className="shell crm-shell">
@@ -53,6 +57,7 @@ export default function CrmChrome({
             </Link>
             <ThemeChoice />
             <form action="/api/crm/auth/logout" method="post">
+              {signOutNext ? <input type="hidden" name="next" value={signOutNext} /> : null}
               <button className="ghost" type="submit">
                 Sign out
               </button>
@@ -84,6 +89,7 @@ export default function CrmChrome({
             </nav>
             <ThemeChoice />
             <form action="/api/crm/auth/logout" method="post">
+              {signOutNext ? <input type="hidden" name="next" value={signOutNext} /> : null}
               <button className="primary solid" type="submit">
                 Sign out
               </button>

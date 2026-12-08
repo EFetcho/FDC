@@ -25,6 +25,10 @@ function isCrmPath(pathname: string): boolean {
   return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
 }
 
+function isTasksPath(pathname: string): boolean {
+  return pathname === "/tasks" || pathname.startsWith("/tasks/") || pathname === "/api/tasks" || pathname.startsWith("/api/tasks/");
+}
+
 function isWarehousePath(pathname: string): boolean {
   return pathname === "/warehouse" || pathname.startsWith("/warehouse/") || pathname === "/api/warehouse" || pathname.startsWith("/api/warehouse/");
 }
@@ -32,6 +36,7 @@ function isWarehousePath(pathname: string): boolean {
 function skipsOperationsSession(pathname: string): boolean {
   return (
     isCrmPath(pathname) ||
+    isTasksPath(pathname) ||
     isWarehousePath(pathname) ||
     pathname === "/api/cron/slack-reminders" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.

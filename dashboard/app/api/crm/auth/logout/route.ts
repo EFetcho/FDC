@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { appOrigin } from "../../../../../lib/config";
 import { assertSameOrigin, errorResponse } from "../../../../../lib/guard";
 import { CRM_COOKIE, crmCookieOptions } from "../../../../../lib/crm/session";
+import { signedOutPath } from "../../../../../lib/tasks/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +12,14 @@ export async function POST(request: Request) {
   } catch (error) {
     return errorResponse(error);
   }
-  let next = "/crm/login";
+  let next: string | null = null;
   try {
-    const form = await request.formData();
-    if (form.get("next") === "/warehouse/login") next = "/warehouse/login";
+    const value = (await request.formData()).get("next");
+    next = typeof value === "string" ? value : null;
   } catch {
-    // A sign-out without a form still returns to the CRM login.
+    next = null;
   }
-  const response = NextResponse.redirect(new URL(next, appOrigin(request)), 303);
+  const response = NextResponse.redirect(new URL(signedOutPath(next), appOrigin(request)), 303);
   response.cookies.set(CRM_COOKIE, "", crmCookieOptions(0));
   return response;
 }
