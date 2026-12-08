@@ -42,7 +42,7 @@ Do not put the key in the browser. If it is missing, the pages use sample jobs a
 
 `/warehouse/rfid` converts one asset at a time.
 
-1. Scan or type the barcode. `GET serialized_items?asset_serial_code=` must return one asset. The screen shows the product, serial, and status.
+1. Scan or type the barcode. `GET serialized_items?asset_serial_code=` must return one asset. The item name is shown large, with the barcode, before the new tag is scanned. If that payload only has a product id, the name comes from `GET products/{id}` (cached in Redis). Category and model are shown when the product has them. A known stencil nickname is shown under the name. If the name cannot be resolved, the screen says Unknown item and the product id, and the conversion still continues. The same name is on the confirm screen and in recent changes.
 2. Filled, Out, Returning, or an asset on an active order stops here. A serial that is already 24 hex characters is treated as already converted.
 3. The new Stencil is the barcode when the current text is empty. Otherwise it is `<barcode> <existing text>`, unless the existing text already starts with that barcode. The confirm screen shows the result.
 4. The new tag must be 24 hex characters and must not already belong to another asset.
