@@ -1,11 +1,9 @@
 import Link from "next/link";
 import WarehouseChrome from "../../components/warehouse/WarehouseChrome";
 import PullToRefresh, { RefreshButton } from "../../components/warehouse/PullToRefresh";
-import RfPower from "../../components/warehouse/RfPower";
-import { RF_POWER } from "../../lib/warehouse/rf-power";
+import { isWarehouseOnly } from "../../lib/warehouse/access";
 import { canViewFinancials } from "../../lib/finance/access";
 import { formatWhen } from "../../lib/time";
-import { isWarehouseOnly } from "../../lib/warehouse/access";
 import { requireWarehousePage } from "../../lib/warehouse/guard";
 import { loadJobList } from "../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../lib/warehouse/lasso";
@@ -49,7 +47,6 @@ export default async function WarehousePage({
       showFinance={!warehouseOnly && canViewFinancials({ email: viewer.email, role: viewer.role, demo: viewer.demo })}
       title="Warehouse"
     >
-      <RfPower profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       <div className="wh-tabs" role="tablist" aria-label="Pulls or returns">
         <Link href={tabHref("pulls")} aria-current={kind === "pull" ? "page" : undefined}>Pulls</Link>
         <Link href={tabHref("returns")} aria-current={kind === "return" ? "page" : undefined}>Returns</Link>
@@ -64,7 +61,7 @@ export default async function WarehousePage({
       {list.warning ? <p className="wh-banner warn" role="status">{list.warning}</p> : null}
       <PullToRefresh>
         {list.groups.length === 0 ? (
-          <p className="empty">No {kind === "pull" ? "pulls" : "returns"} today, tomorrow, or this week.</p>
+          <p className="empty">No upcoming {kind === "pull" ? "pulls" : "returns"}.</p>
         ) : null}
         {list.groups.map((group) => (
           <section className="wh-group" key={group.id}>
@@ -72,6 +69,7 @@ export default async function WarehousePage({
             {group.jobs.map((job) => (
               <Link className="wh-card" key={`${job.orderId}-${job.kind}`} href={`/warehouse/${job.orderId}?kind=${job.kind}`}>
                 <span className="wh-status">{job.statusLabel}</span>
+                {job.started ? <span className="wh-started">{job.kind === "pull" ? "Pull started" : "Return started"}</span> : null}
                 <strong>{job.name}</strong>
                 {job.subtitle ? <span className="subtitle">{job.subtitle}</span> : null}
                 <span className="client">{job.client}</span>

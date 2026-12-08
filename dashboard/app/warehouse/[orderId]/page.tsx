@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import RfPower from "../../../components/warehouse/RfPower";
 import StartJob from "../../../components/warehouse/StartJob";
 import WarehouseChrome from "../../../components/warehouse/WarehouseChrome";
+import { RF_POWER } from "../../../lib/warehouse/rf-power";
+import type { JobStart } from "../../../lib/warehouse/starts";
 import { canViewFinancials } from "../../../lib/finance/access";
-import { formatWhen } from "../../../lib/time";
+import { dateKey, formatWhen } from "../../../lib/time";
 import { isWarehouseOnly } from "../../../lib/warehouse/access";
 import { requireWarehousePage } from "../../../lib/warehouse/guard";
 import { loadJob } from "../../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../../lib/warehouse/lasso";
 import { statusLabel, whenLabel } from "../../../lib/warehouse/orders";
-import { dateKey } from "../../../lib/time";
-import type { JobStart } from "../../../lib/warehouse/starts";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export default async function WarehouseJobPage({
         {" · "}
         {from}
       </p>
+      <RfPower compact profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       <section className="wh-asset">
         <span className="wh-status">{statusLabel(job.order.statusId)}</span>
         <h2>{job.order.eventName || job.order.name}</h2>

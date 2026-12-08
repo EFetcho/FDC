@@ -12,15 +12,15 @@ Warehouse crew can open `/warehouse` only. `/crm`, the operations dashboard (tas
 
 ## Jobs
 
-`/warehouse` lists Confirmed orders in Today, Tomorrow, This week, and Later (through 21 days). Pulls use prep start, then prep end. If both are empty, the leave time is used, then load-in. Returns use return, then pick-up, then load-out. Those fields are read from `schedule_dates` first. **Confirmed only** adds Quoting (`2406`). Completed (`3136`) and Cancelled (`2408`) stay hidden. The status filter on Lasso's orders endpoint is ignored, so the server pages the list and filters it.
+`/warehouse` lists Confirmed orders in Today, Tomorrow, and This week. **Later** is the next 5 after this week, with no day cap. Fewer than 5 show when that is all there is. Pulls and returns use the same rule. Pulls use prep start, then prep end. If both are empty, the leave time is used, then load-in. Returns use return, then pick-up, then load-out. Those fields are read from `schedule_dates` first. **Confirmed only** adds Quoting (`2406`). Completed (`3136`) and Cancelled (`2408`) stay hidden. The status filter on Lasso's orders endpoint is ignored, so the server pages the list and filters it.
 
 The card title is the event name from `GET https://fdcav.lasso.io/api/v1/events/{id}` (same `LASSO-APIKEY` header). The order name is a subtitle when it differs. The event's `client` id is resolved with `GET /api/v1/clients/{id}` when that call returns a name. A failed lookup leaves the order name and "Client not set". Event and client responses are cached in Redis for 10 minutes.
 
 The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders:v2`). The older `warehouse:lasso:orders` and `warehouse:lasso:orders:stale` keys are deleted on load so a cache from before schedule dates is not reused. Refresh, or a pull down at the top of the list, drops the current cache. A `429` waits and retries. If Lasso is still limiting, the last saved list is shown.
 
-RF power (Low, Medium, High) sits above the job list. **RFID transition** is an outline button under the list.
+**RFID transition** is an outline button under the list. RF power (Low, Medium, High) is on the job page and on `/warehouse/rfid`, not on the job list.
 
-`/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** store the first tap in Redis (`warehouse:job-starts`): who and when. The scan screen on that page is a placeholder.
+`/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** are toggles for warehouse crew and admins. Tap to start, tap again to clear it. Redis (`warehouse:job-starts`) stores who turned it on and when. The job list shows a **Pull started** or **Return started** badge. The scan screen on the job page is a placeholder.
 
 ## Lasso reads
 
