@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import ThemeToggle from "../ThemeToggle";
+import { roleLabel } from "../../lib/crm/access";
+import type { Role } from "../../lib/crm/types";
+
+export default function WarehouseChrome({
+  name,
+  role,
+  demo,
+  sample,
+  showOps,
+  showFinance,
+  title,
+  children,
+}: {
+  name: string;
+  role: Role;
+  demo: boolean;
+  sample?: boolean;
+  showOps: boolean;
+  showFinance: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {demo ? (
+        <div className="demo-banner">Sample sign-in. Google is skipped while DEMO_MODE is on.</div>
+      ) : null}
+      {sample ? (
+        <div className="demo-banner">Sample warehouse data. LASSO_API_KEY is not set, so Lasso is not being called.</div>
+      ) : null}
+      <div className="wh-shell">
+        <header className="wh-top">
+          <a href="https://fdcav.com" aria-label="FDC Event Technology website">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo" alt="" />
+          </a>
+          <div>
+            <p className="eyebrow">Event Technology</p>
+            <h1>{title}</h1>
+          </div>
+          <button className="wh-menu" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            {open ? "Close" : "Menu"}
+          </button>
+        </header>
+        {open ? (
+          <div className="wh-drawer" id="warehouse-menu">
+            <p className="quiet">{name} · {roleLabel(role)}</p>
+            <Link href="/warehouse" onClick={() => setOpen(false)}>Jobs</Link>
+            <Link href="/warehouse/rfid" onClick={() => setOpen(false)}>RFID transition</Link>
+            {showOps ? <Link href="/">Operations</Link> : null}
+            {showOps ? <Link href="/crm">Sales CRM</Link> : null}
+            {showFinance ? <Link href="/financials">Financials</Link> : null}
+            <ThemeToggle />
+            <form action="/api/crm/auth/logout" method="post">
+              <input type="hidden" name="next" value="/warehouse/login" />
+              <button className="wh-go" type="submit">Sign out</button>
+            </form>
+          </div>
+        ) : null}
+        {children}
+      </div>
+    </>
+  );
+}

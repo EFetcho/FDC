@@ -34,6 +34,12 @@ export function crmEmailAllowed(email: string): boolean {
   return extraAllowedEmails().includes(normalized);
 }
 
+export function roleLabel(role: Role): string {
+  if (role === "ADMIN") return "Admin";
+  if (role === "WAREHOUSE") return "Warehouse";
+  return "Sales";
+}
+
 export function resolveRole(email: string, team: TeamMember[]): Role {
   const normalized = email.trim().toLowerCase();
   const member = team.find((person) => person.email === normalized);

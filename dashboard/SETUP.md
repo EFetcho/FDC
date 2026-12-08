@@ -193,7 +193,7 @@ This is the same place the other `firstduecom.com` records are edited. It is not
 1. Open [https://dash.firstduecom.com](https://dash.firstduecom.com).
 2. Click **Sign in with Google**.
 3. Choose `fetcho@fdcav.com` or `fetcho@firstduecom.com`. If both are yours, pick the one that can edit the Project Tracker sheet and that owns the calendar and Gmail you want to see. You can sign out and use the other later. Each account has its own authenticator setup.
-4. Google asks you to allow Calendar, Gmail, and Sheets. Click **Allow**. The dashboard asks every time you sign in so the connection stays valid.
+4. Google asks you to allow Calendar, Gmail, and Sheets. Click **Allow**. After that, the dashboard keeps the connection and only asks again if Google drops it.
 
 If the app is External and still in Testing, Google shows a warning that the app is not verified. That is expected for a private tool:
 
@@ -216,7 +216,7 @@ Checking an item:
 - **Projects:** sets the Status cell to `closed` on the sheet. Undo sets it back to `open`. **Add project** appends a row.
 - **Calendar:** view only. Nothing is changed in Google Calendar.
 
-Sign-in lasts about 18 hours, then Google and the authenticator are both required again.
+After the authenticator step, the dashboard keeps you signed in for 30 days. Opening the site extends that, so using it day to day does not ask for Google or the authenticator again. After 30 days away, both are required again. The sign-in cookie stays on this site and page scripts cannot read it.
 
 Follow-ups leave out newsletters and marketing mail. They also leave out QuickBooks estimates and invoices for fire departments, police departments, and sheriff’s offices (the emergency-services division). A QuickBooks invoice for an event client still shows up.
 

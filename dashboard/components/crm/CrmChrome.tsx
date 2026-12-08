@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { crmNavLinks, type CrmNavLink } from "../../lib/finance/nav";
 import ThemeChoice from "./ThemeChoice";
+import { roleLabel } from "../../lib/crm/access";
 import type { Role } from "../../lib/crm/types";
 
 export default function CrmChrome({
@@ -49,7 +50,7 @@ export default function CrmChrome({
           </div>
           <div className="top-actions desktop-actions">
             <span className="who">
-              {session.name} · {session.role === "ADMIN" ? "Admin" : "Sales"}
+              {session.name} · {roleLabel(session.role)}
             </span>
             <Link className="ghost" href="/">
               Operations
@@ -76,7 +77,7 @@ export default function CrmChrome({
         {open ? (
           <div className="crm-drawer" id="crm-drawer">
             <p className="quiet">
-              {session.name} · {session.role === "ADMIN" ? "Admin" : "Sales"}
+              {session.name} · {roleLabel(session.role)}
             </p>
             <nav aria-label="CRM">
               {links.map((link) => (

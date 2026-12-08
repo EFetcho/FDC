@@ -202,8 +202,10 @@ export function signedInPath(next: string | undefined | null): "/tasks" | "/crm"
   return next === "/tasks" ? "/tasks" : "/crm";
 }
 
-export function signedOutPath(next: string | undefined | null): "/tasks/login" | "/crm/login" {
-  return next === "/tasks" ? "/tasks/login" : "/crm/login";
+export function signedOutPath(next: string | undefined | null): "/tasks/login" | "/warehouse/login" | "/crm/login" {
+  if (next === "/tasks" || next === "/tasks/login") return "/tasks/login";
+  if (next === "/warehouse/login") return "/warehouse/login";
+  return "/crm/login";
 }
 
 function textOf(value: unknown): string {

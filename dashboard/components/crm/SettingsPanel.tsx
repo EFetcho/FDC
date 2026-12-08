@@ -91,6 +91,7 @@ export default function SettingsPanel({
                   <select value={person.role} onChange={(event) => update(person.email, { role: event.target.value as Role })}>
                     <option value="ADMIN">Admin</option>
                     <option value="SALES">Sales</option>
+                    <option value="WAREHOUSE">Warehouse</option>
                   </select>
                 </label>
                 <label className="field">

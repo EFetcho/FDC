@@ -97,6 +97,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           </div>
           <div className="top-actions">
             <span className="who">{data.email}</span>
+            <Link className="ghost" href="/warehouse">
+              Warehouse
+            </Link>
             <Link className="ghost" href="/crm">
               Sales CRM
             </Link>
@@ -137,11 +140,11 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           <section className="card" id="calendar">
             <header>
               <h2>Calendar</h2>
-              <p>Next 14 days from Google Calendar. View only — events stay on the calendar.</p>
+              <p>Today, tomorrow, and the day after, Eastern Time. Only events on your calendar that you organize or are still attending. View only.</p>
             </header>
             {data.calendar.error ? <p className="error">{data.calendar.error}</p> : null}
             {!data.calendar.error && data.calendar.days.length === 0 ? (
-              <p className="empty">Nothing on the calendar for the next 14 days.</p>
+              <p className="empty">Nothing of yours for the next 3 days.</p>
             ) : null}
             {data.calendar.days.map((day) => (
               <div className="day" key={day.date}>

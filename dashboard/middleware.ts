@@ -1,5 +1,25 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { readSession } from "./lib/session";
+import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, secureCookie } from "./lib/session";
+import type { Session } from "./lib/types";
+
+function cookieBase() {
+  return { httpOnly: true, sameSite: "lax" as const, path: "/", secure: secureCookie() };
+}
+
+async function finish(response: NextResponse, request: NextRequest, session: Session | null): Promise<NextResponse> {
+  if (!session || session.stage !== "full") return response;
+  const exp = extendedFullExpiry(session);
+  if (exp !== null) {
+    response.cookies.set("fdc_session", await createSession({ ...session, exp }), {
+      ...cookieBase(),
+      maxAge: Math.max(60, Math.floor((exp - Date.now()) / 1000)),
+    });
+  }
+  if (!session.demo && (exp !== null || !request.cookies.get(LOGIN_HINT_COOKIE)?.value)) {
+    response.cookies.set(LOGIN_HINT_COOKIE, session.email, { ...cookieBase(), maxAge: LOGIN_HINT_MAX_AGE });
+  }
+  return response;
+}
 
 function isCrmPath(pathname: string): boolean {
   return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
@@ -9,10 +29,15 @@ function isTasksPath(pathname: string): boolean {
   return pathname === "/tasks" || pathname.startsWith("/tasks/") || pathname === "/api/tasks" || pathname.startsWith("/api/tasks/");
 }
 
+function isWarehousePath(pathname: string): boolean {
+  return pathname === "/warehouse" || pathname.startsWith("/warehouse/") || pathname === "/api/warehouse" || pathname.startsWith("/api/warehouse/");
+}
+
 function skipsOperationsSession(pathname: string): boolean {
   return (
     isCrmPath(pathname) ||
     isTasksPath(pathname) ||
+    isWarehousePath(pathname) ||
     pathname === "/api/cron/slack-reminders" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
     pathname === "/api/finance/ingest"
@@ -29,7 +54,7 @@ export async function middleware(request: NextRequest) {
     if ((!ops || ops.stage !== "full") && !hasCrm) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
-    return NextResponse.next();
+    return finish(NextResponse.next(), request, ops && ops.stage === "full" ? ops : null);
   }
   // The sales CRM signs in on its own. The Slack cron checks CRON_SECRET in the route.
   if (skipsOperationsSession(pathname)) return NextResponse.next();
@@ -42,7 +67,7 @@ export async function middleware(request: NextRequest) {
     if (!session || session.stage !== "full") {
       return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     }
-    return NextResponse.next();
+    return finish(NextResponse.next(), request, session);
   }
 
   if (!session) {
@@ -52,9 +77,9 @@ export async function middleware(request: NextRequest) {
 
   if (session.stage === "full") {
     if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify") {
-      return NextResponse.redirect(new URL("/", request.url));
+      return finish(NextResponse.redirect(new URL("/", request.url)), request, session);
     }
-    return NextResponse.next();
+    return finish(NextResponse.next(), request, session);
   }
 
   if (session.stage === "pending" || session.stage === "codes") {
