@@ -32,6 +32,7 @@ export type JobCard = {
   statusId: number;
   statusLabel: string;
   kind: JobKind;
+  started: boolean;
   bucket: JobBucket;
   whenIso: string;
   whenLabel: string;
@@ -183,7 +184,7 @@ function pullInstant(order: WarehouseOrder): string {
 
 export function bucketFor(key: string, todayKey: string): JobBucket | "skip" {
   const delta = diffDays(key, todayKey);
-  if (delta < 0 || delta > 21) return "skip";
+  if (delta < 0) return "skip";
   if (delta === 0) return "today";
   if (delta === 1) return "tomorrow";
   const untilSunday = (7 - civilWeekday(todayKey)) % 7;
@@ -219,6 +220,7 @@ export function jobCards(orders: WarehouseOrder[], kind: JobKind, includeQuoting
       statusId: order.statusId,
       statusLabel: statusLabel(order.statusId),
       kind,
+      started: false,
       bucket,
       whenIso: instant.toISOString(),
       whenLabel: `${prefix} · ${labelBase}`,
@@ -226,7 +228,9 @@ export function jobCards(orders: WarehouseOrder[], kind: JobKind, includeQuoting
     });
   }
   cards.sort((a, b) => a.whenIso.localeCompare(b.whenIso) || a.name.localeCompare(b.name));
-  return cards;
+  const soon = cards.filter((card) => card.bucket !== "later");
+  const later = cards.filter((card) => card.bucket === "later").slice(0, 5);
+  return [...soon, ...later];
 }
 
 export function groupJobs(cards: JobCard[]): JobGroup[] {

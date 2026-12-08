@@ -5,7 +5,7 @@ import { attachEvents } from "./events";
 import { lassoConfigured, lassoList } from "./lasso";
 import { groupJobs, groupLineItems, jobCards, normalizeOrder, type JobGroup, type JobKind, type LineGroup, type WarehouseOrder } from "./orders";
 import { sampleGroups, sampleLines, sampleOrders } from "./sample";
-import { readStarts, type JobStart } from "./starts";
+import { readAllStarts, readStarts, type JobStart } from "./starts";
 
 const ORDERS_KEY = "warehouse:lasso:orders:v2";
 const ORDERS_STALE = "warehouse:lasso:orders:stale:v2";
@@ -84,11 +84,18 @@ export async function loadJobList(kind: JobKind, includeQuoting: boolean, refres
 }> {
   const loaded = await loadOrders(refresh);
   const today = dateKey(new Date());
+  const groups = groupJobs(jobCards(loaded.orders, kind, includeQuoting, today));
+  const starts = await readAllStarts();
+  for (const group of groups) {
+    for (const job of group.jobs) {
+      job.started = Boolean(starts[`${job.orderId}:${job.kind}`]);
+    }
+  }
   return {
     sample: loaded.sample,
     fetchedAt: loaded.fetchedAt,
     warning: loaded.warning,
-    groups: groupJobs(jobCards(loaded.orders, kind, includeQuoting, today)),
+    groups,
   };
 }
 

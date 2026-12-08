@@ -36,12 +36,21 @@ export async function readStarts(orderId: string): Promise<{ pull?: JobStart; re
   };
 }
 
-/** Keeps the first start. A second tap does not overwrite who started the job. */
-export async function recordStart(input: { orderId: string; kind: JobKind; email: string; name: string; at?: string }): Promise<JobStart> {
-  const map = await readMap();
+export async function readAllStarts(): Promise<MapShape> {
+  return readMap();
+}
+
+/** A second tap clears the start. The record keeps who last turned it on, and when. */
+export function applyStartToggle(
+  map: MapShape,
+  input: { orderId: string; kind: JobKind; email: string; name: string; at?: string },
+): { map: MapShape; start: JobStart | null } {
   const key = slot(input.orderId, input.kind);
-  const existing = map[key];
-  if (existing) return existing;
+  const next = { ...map };
+  if (next[key]) {
+    delete next[key];
+    return { map: next, start: null };
+  }
   const start: JobStart = {
     orderId: input.orderId,
     kind: input.kind,
@@ -49,7 +58,13 @@ export async function recordStart(input: { orderId: string; kind: JobKind; email
     name: input.name,
     at: input.at ?? new Date().toISOString(),
   };
-  map[key] = start;
-  await store.set(KEY, JSON.stringify(map));
-  return start;
+  next[key] = start;
+  return { map: next, start };
+}
+
+export async function toggleStart(input: { orderId: string; kind: JobKind; email: string; name: string; at?: string }): Promise<JobStart | null> {
+  const current = await readMap();
+  const result = applyStartToggle(current, input);
+  await store.set(KEY, JSON.stringify(result.map));
+  return result.start;
 }

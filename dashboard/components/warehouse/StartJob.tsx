@@ -18,7 +18,7 @@ export default function StartJob({
   const [busy, setBusy] = useState<Kind | null>(null);
   const [error, setError] = useState("");
 
-  async function start(kind: Kind) {
+  async function toggle(kind: Kind) {
     setBusy(kind);
     setError("");
     try {
@@ -27,10 +27,11 @@ export default function StartJob({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ kind }),
       });
-      const data = (await response.json()) as { error?: string; label?: string };
+      const data = (await response.json()) as { error?: string; label?: string | null; started?: boolean };
       if (!response.ok) throw new Error(data.error || "That did not save.");
-      if (kind === "pull") setPull(data.label || "Pull started.");
-      else setBack(data.label || "Return started.");
+      const label = data.started ? data.label || (kind === "pull" ? "Pull started." : "Return started.") : null;
+      if (kind === "pull") setPull(label);
+      else setBack(label);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "That did not save.");
     } finally {
@@ -41,16 +42,14 @@ export default function StartJob({
   return (
     <div className="wh-stack">
       {error ? <p className="wh-banner bad" role="alert">{error}</p> : null}
-      {pull ? <p className="wh-banner ok" role="status">{pull}</p> : (
-        <button className="wh-go" type="button" disabled={busy !== null} onClick={() => void start("pull")}>
-          {busy === "pull" ? "Saving…" : "Start pull"}
-        </button>
-      )}
-      {back ? <p className="wh-banner ok" role="status">{back}</p> : (
-        <button className="wh-secondary" type="button" disabled={busy !== null} onClick={() => void start("return")}>
-          {busy === "return" ? "Saving…" : "Start return"}
-        </button>
-      )}
+      <button className="wh-go" type="button" aria-pressed={Boolean(pull)} disabled={busy !== null} onClick={() => void toggle("pull")}>
+        {busy === "pull" ? "Saving…" : pull ? "Pull started" : "Start pull"}
+      </button>
+      {pull ? <p className="wh-started-note" role="status">{pull}. Tap again to clear it.</p> : null}
+      <button className="wh-secondary" type="button" aria-pressed={Boolean(back)} disabled={busy !== null} onClick={() => void toggle("return")}>
+        {busy === "return" ? "Saving…" : back ? "Return started" : "Start return"}
+      </button>
+      {back ? <p className="wh-started-note" role="status">{back}. Tap again to clear it.</p> : null}
     </div>
   );
 }

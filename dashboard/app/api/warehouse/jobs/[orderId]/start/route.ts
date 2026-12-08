@@ -1,7 +1,7 @@
 import { errorResponse, json, readJson } from "../../../../../../lib/guard";
 import { formatWhen } from "../../../../../../lib/time";
 import { requireWarehouseApi } from "../../../../../../lib/warehouse/guard";
-import { recordStart } from "../../../../../../lib/warehouse/starts";
+import { toggleStart } from "../../../../../../lib/warehouse/starts";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +13,10 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
     const body = await readJson(request);
     const kind = body.kind === "return" ? "return" : body.kind === "pull" ? "pull" : null;
     if (!kind) return json({ error: "Choose a pull or a return." }, 400);
-    const start = await recordStart({ orderId, kind, email: viewer.email, name: viewer.name });
+    const start = await toggleStart({ orderId, kind, email: viewer.email, name: viewer.name });
     const word = kind === "pull" ? "Pull" : "Return";
-    return json({ ok: true, label: `${word} started by ${start.name} · ${formatWhen(new Date(start.at))}`, start });
+    const label = start ? `${word} started by ${start.name} · ${formatWhen(new Date(start.at))}` : null;
+    return json({ ok: true, started: Boolean(start), label, start });
   } catch (error) {
     return errorResponse(error);
   }

@@ -6,6 +6,7 @@ import { canOpenWarehouse, isWarehouseOnly, landingPath } from "./access.ts";
 import { crmNavLinks } from "../finance/nav.ts";
 import { lassoAuthorization, lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
 import { attachEvents, readClientName, readEventInfo } from "./events.ts";
+import { applyStartToggle } from "./starts.ts";
 import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
 import { parseDwResult, powerIntent } from "./rf-power.ts";
 import { zonedDateTime } from "../time.ts";
@@ -258,6 +259,41 @@ test("schedule_dates place LVIP on returns this week and Braun on pulls this wee
   assert.match(lvipReturn?.whenLabel.replace(/\s+/g, " ") ?? "", /Thursday/);
   assert.match(lvipReturn?.whenLabel.replace(/\s+/g, " ") ?? "", /11:59 PM/);
   assert.equal(returns.find((job) => job.name === "Braun 16x9 Will Call")?.bucket, "later");
+});
+
+test("later keeps the next 5 pulls after this week, with no 21-day cap", () => {
+  const today = "2026-12-07";
+  const far = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2027-01-20"];
+  const orders = far.map((day) => {
+    const order = normalizeOrder({
+      id: day,
+      name: day,
+      status: 2407,
+      prep_start: `${day}T15:00:00.000Z`,
+    });
+    assert.ok(order);
+    return order;
+  });
+  const thisWeek = normalizeOrder({
+    id: 9,
+    name: "Wednesday pull",
+    status: 2407,
+    prep_start: "2026-12-09T15:00:00.000Z",
+  });
+  assert.ok(thisWeek);
+  const pulls = jobCards([thisWeek, ...orders], "pull", false, today);
+  assert.equal(pulls.find((job) => job.name === "Wednesday pull")?.bucket, "week");
+  const later = pulls.filter((job) => job.bucket === "later").map((job) => job.name);
+  assert.deepEqual(later, ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]);
+});
+
+test("start pull toggles on and off and keeps who turned it on", () => {
+  const on = applyStartToggle({}, { orderId: "159330", kind: "pull", email: "nate@fdcav.com", name: "Nate Ochoa", at: "2026-12-08T00:00:00.000Z" });
+  assert.equal(on.start?.name, "Nate Ochoa");
+  assert.equal(on.start?.at, "2026-12-08T00:00:00.000Z");
+  const off = applyStartToggle(on.map, { orderId: "159330", kind: "pull", email: "john@fdcav.com", name: "John Nix" });
+  assert.equal(off.start, null);
+  assert.equal(off.map["159330:pull"], undefined);
 });
 
 test("event title becomes the card name and the order name is the subtitle", async () => {

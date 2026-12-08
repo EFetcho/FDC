@@ -90,6 +90,24 @@
   font-size: 17px;
 }
 
+.wh-started {
+  justify-self: start;
+  border-radius: 999px;
+  background: #e5f6ea;
+  color: #14532d;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+}
+:root[data-theme="dark"] .wh-started { background: #1d3a28; color: #b6ebc6; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wh-started { background: #1d3a28; color: #b6ebc6; }
+}
+.wh-started-note { margin: 0; color: var(--muted); font-size: 16px; }
+.wh-go[aria-pressed="true"] { background: #14532d; }
+
 .wh-rf { margin: 4px 0 12px; }
 .wh-rf h2 {
   margin: 0 0 8px;
