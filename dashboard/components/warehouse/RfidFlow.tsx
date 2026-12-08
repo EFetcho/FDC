@@ -8,6 +8,9 @@ type Tone = "ok" | "bad" | "dup" | "warn";
 type AssetHit = {
   id: string;
   productName: string;
+  productDetail: string;
+  productId: string;
+  unresolved: boolean;
   serial: string;
   status: string;
   existingStencil: string | null;
@@ -99,11 +102,15 @@ export default function RfidFlow({
         barcodeRef.current?.select();
         return;
       }
+      const row = (data.asset ?? {}) as Partial<AssetHit>;
       const next: AssetHit = {
-        id: String(data.asset && (data.asset as AssetHit).id),
-        productName: String((data.asset as { productName?: string })?.productName || ""),
-        serial: String((data.asset as { serial?: string })?.serial || ""),
-        status: String((data.asset as { status?: string })?.status || ""),
+        id: String(row.id || ""),
+        productName: String(row.productName || "Unknown item"),
+        productDetail: String(row.productDetail || ""),
+        productId: String(row.productId || ""),
+        unresolved: Boolean(row.unresolved),
+        serial: String(row.serial || ""),
+        status: String(row.status || ""),
         existingStencil: data.existingStencil == null ? null : String(data.existingStencil),
         proposedStencil: String(data.proposedStencil || ""),
         adjusted: (data.adjusted as AssetHit["adjusted"]) || "empty",
@@ -236,10 +243,12 @@ export default function RfidFlow({
       ) : null}
       {asset && phase !== "barcode" ? (
         <section className="wh-asset" aria-label="Asset">
-          <h2>{asset.productName}</h2>
-          <p>Serial {asset.serial}</p>
+          <h2 className="wh-item-name">{asset.productName}</h2>
+          {asset.productDetail ? <p>{asset.productDetail}</p> : null}
+          <p className="wh-item-barcode">Barcode {asset.serial}</p>
+          {asset.existingStencil ? <p className="wh-item-nick">Nickname {asset.existingStencil}</p> : null}
           <p>Status {asset.status}</p>
-          <p>Stencil will be {asset.proposedStencil}</p>
+          {phase === "confirm" ? <p>Stencil will be {asset.proposedStencil}</p> : null}
           <p className={asset.unchecked ? "wh-banner warn" : "quiet"}>{planNote(asset)}</p>
         </section>
       ) : null}
@@ -284,7 +293,7 @@ export default function RfidFlow({
         {changes.length === 0 ? <p className="quiet">No conversions yet.</p> : null}
         {changes.map((change) => (
           <article className="wh-change" key={change.id}>
-            <strong>{change.productName}</strong>
+            <strong className="wh-change-name">{change.productName || "Unknown item"}</strong>
             <p>{change.before.assetSerialCode} → {change.after.assetSerialCode}</p>
             <p className="quiet">{change.actorName} · {change.dryRun ? "Dry run" : "Sent to Lasso"}{change.undone ? " · Undone" : ""}</p>
             {change.action === "convert" && !change.undone ? (

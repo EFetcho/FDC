@@ -103,16 +103,56 @@ export function pickString(record: Record<string, unknown>, keys: string[]): str
   return "";
 }
 
-export function productNameFrom(record: Record<string, unknown>): string {
-  const direct = pickString(record, ["product_name", "asset_name", "product_title"]);
-  if (direct) return direct;
-  const product = record.product;
+export function productIdFrom(record: Record<string, unknown>): string {
+  const product = record.product ?? record.product_id;
+  if (typeof product === "number" && Number.isFinite(product) && product > 0) return String(Math.trunc(product));
+  if (typeof product === "string" && /^\d+$/.test(product.trim())) return product.trim();
   if (product && typeof product === "object" && !Array.isArray(product)) {
-    const name = pickString(product as Record<string, unknown>, ["name", "title", "display_name"]);
-    if (name) return name;
+    const id = (product as Record<string, unknown>).id;
+    if (typeof id === "number" && Number.isFinite(id) && id > 0) return String(Math.trunc(id));
+    if (typeof id === "string" && /^\d+$/.test(id.trim())) return id.trim();
   }
-  if (typeof product === "number" || (typeof product === "string" && product.trim())) return `Product ${product}`;
-  return "Unnamed product";
+  return "";
+}
+
+function productRecord(record: Record<string, unknown>): Record<string, unknown> | null {
+  const product = record.product;
+  if (product && typeof product === "object" && !Array.isArray(product)) return product as Record<string, unknown>;
+  return null;
+}
+
+function labeledName(record: Record<string, unknown>): string {
+  return pickString(record, ["product_name", "asset_name", "product_title", "name", "title", "display_name"]);
+}
+
+function labeledDetail(record: Record<string, unknown>): string {
+  const category = pickString(record, ["category_name", "category", "product_category", "type"]);
+  const model = pickString(record, ["model", "model_name", "model_number"]);
+  return [category, model].filter(Boolean).join(" · ");
+}
+
+export type ProductIdentity = {
+  productId: string;
+  name: string;
+  detail: string;
+  unresolved: boolean;
+};
+
+/**
+ * A serialized item usually carries a product id. The name comes from that product
+ * when the item itself has no product_name. Missing names stay usable.
+ */
+export function describeProduct(item: Record<string, unknown>, catalog: Record<string, unknown> | null): ProductIdentity {
+  const nested = productRecord(item);
+  const productId = productIdFrom(item) || (catalog ? productIdFrom(catalog) || pickString(catalog, ["id"]) : "");
+  const embedded = pickString(item, ["product_name", "asset_name", "product_title"]) || (nested ? labeledName(nested) : "");
+  const catalogName = catalog ? labeledName(catalog) : "";
+  const name = catalogName || embedded;
+  const detail = (catalog ? labeledDetail(catalog) : "") || (nested ? labeledDetail(nested) : "") || labeledDetail(item);
+  if (!name) {
+    return { productId, name: "Unknown item", detail: productId ? `Product ${productId}` : detail, unresolved: true };
+  }
+  return { productId, name, detail, unresolved: false };
 }
 
 export function serialFrom(record: Record<string, unknown>): string {
@@ -138,6 +178,9 @@ export function assetIdFrom(record: Record<string, unknown>): string {
 export type AssetView = {
   id: string;
   productName: string;
+  productDetail: string;
+  productId: string;
+  unresolved: boolean;
   serial: string;
   status: string;
   onOrderId: string | null;
@@ -146,12 +189,26 @@ export type AssetView = {
 export function assetView(record: Record<string, unknown>): AssetView | null {
   const id = assetIdFrom(record);
   if (!id) return null;
+  const identity = describeProduct(record, null);
   return {
     id,
-    productName: productNameFrom(record),
+    productName: identity.name,
+    productDetail: identity.detail,
+    productId: identity.productId,
+    unresolved: identity.unresolved,
     serial: serialFrom(record),
     status: statusFrom(record),
     onOrderId: linkedOrderId(record),
+  };
+}
+
+export function withProduct(view: AssetView, identity: ProductIdentity): AssetView {
+  return {
+    ...view,
+    productName: identity.name,
+    productDetail: identity.detail,
+    productId: identity.productId || view.productId,
+    unresolved: identity.unresolved,
   };
 }
 

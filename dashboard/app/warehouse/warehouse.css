@@ -343,8 +343,21 @@
   gap: 6px;
 }
 
-.wh-asset h2 { margin: 0; font-size: 24px; letter-spacing: -0.03em; }
+.wh-asset h2, .wh-item-name {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
 .wh-asset p { margin: 0; font-size: 18px; }
+.wh-item-barcode { font-size: 20px; font-weight: 750; }
+.wh-item-nick { font-weight: 700; }
+.wh-change-name {
+  font-family: var(--font-display), sans-serif;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
 
 .wh-confirm dt { color: var(--muted); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 800; }
 .wh-confirm dd { margin: 0 0 12px; font-size: 20px; font-weight: 700; word-break: break-all; }

@@ -1,17 +1,22 @@
 import { randomUUID } from "crypto";
 import { UserFacingError } from "../errors";
+import { store } from "../store";
 import { appendChange, loadChanges, markUndone, type RfidChange } from "./changelog";
 import { lassoBase, lassoConfigured, lassoList, lassoRequest, lassoWritesEnabled, serialField } from "./lasso";
 import {
   assessAsset,
   assetView,
-  conversionPayload,
+  describeProduct,
   isEpc,
   matchRecords,
   normalizeEpc,
+  productIdFrom,
   resolveStencil,
   serialFrom,
   undoPayload,
+  withProduct,
+  conversionPayload,
+  type AssetView,
   type LookupReady,
   type LookupStop,
 } from "./rfid";
@@ -36,6 +41,64 @@ async function liveMatches(code: string): Promise<Record<string, unknown>[]> {
   return [];
 }
 
+const PRODUCT_TTL = 600;
+
+function asProduct(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+async function catalogProduct(id: string): Promise<Record<string, unknown> | null> {
+  if (!/^\d+$/.test(id)) return null;
+  const key = `warehouse:lasso:product:v1:${id}`;
+  const cached = await store.get(key);
+  if (cached) {
+    try {
+      const parsed = asProduct(JSON.parse(cached));
+      if (parsed) return parsed;
+    } catch {
+      // Fetch again.
+    }
+  }
+  const listRaw = await store.get("warehouse:lasso:products");
+  if (listRaw) {
+    try {
+      const list = JSON.parse(listRaw) as unknown;
+      if (Array.isArray(list)) {
+        const found = list.map(asProduct).find((row) => row && (productIdFrom(row) === id || String(row.id) === id));
+        if (found) {
+          await store.set(key, JSON.stringify(found), PRODUCT_TTL);
+          return found;
+        }
+      }
+    } catch {
+      // The list cache is optional.
+    }
+  }
+  try {
+    const page = await lassoRequest(`${lassoBase()}/products/${encodeURIComponent(id)}`, { method: "GET" });
+    if (page.status < 200 || page.status >= 300) return null;
+    const record = matchRecords(page.body)[0] ?? asProduct(page.body);
+    if (!record) return null;
+    await store.set(key, JSON.stringify(record), PRODUCT_TTL);
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+async function namedAsset(listRecord: Record<string, unknown>, detail: unknown): Promise<AssetView | null> {
+  const source = asProduct(detail) ?? listRecord;
+  const view = assetView(source) ?? assetView(listRecord);
+  if (!view) return null;
+  let identity = describeProduct(source, null);
+  if (identity.unresolved && identity.productId) {
+    const catalog = await catalogProduct(identity.productId);
+    if (catalog) identity = describeProduct(source, catalog);
+  }
+  return withProduct(view, identity);
+}
+
 export async function lookupBarcode(code: string): Promise<LookupStop | LookupReady> {
   const trimmed = code.trim();
   if (!trimmed || trimmed.length > 80 || /[\r\n]/.test(trimmed)) {
@@ -51,11 +114,11 @@ export async function lookupBarcode(code: string): Promise<LookupStop | LookupRe
     return { ok: false, tone: "duplicate", message: "More than one asset uses that barcode. Stop and check it in Lasso." };
   }
   const record = matches[0];
-  const view = assetView(record);
-  if (!view) return { ok: false, tone: "error", message: "That asset record is missing an id." };
+  const preliminary = assetView(record);
+  if (!preliminary) return { ok: false, tone: "error", message: "That asset record is missing an id." };
   let detail: unknown = null;
   try {
-    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(view.id)}`, { method: "GET" });
+    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(preliminary.id)}`, { method: "GET" });
     if (page.status >= 200 && page.status < 300) {
       const rows = matchRecords(page.body);
       detail = rows[0] ?? page.body;
@@ -63,6 +126,7 @@ export async function lookupBarcode(code: string): Promise<LookupStop | LookupRe
   } catch {
     detail = null;
   }
+  const view = (await namedAsset(record, detail)) ?? preliminary;
   const stencil = resolveStencil([detail, record], seed[view.id]);
   return assessAsset(view, stencil, trimmed);
 }

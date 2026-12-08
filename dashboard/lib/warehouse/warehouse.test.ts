@@ -12,6 +12,7 @@ import { parseDwResult, powerIntent } from "./rf-power.ts";
 import { zonedDateTime } from "../time.ts";
 import {
   assessAsset,
+  describeProduct,
   findStencilField,
   isEpc,
   planStencil,
@@ -75,7 +76,16 @@ test("stencil prepends the barcode and does not duplicate a prefix", () => {
 });
 
 test("blocked assets and duplicate barcodes stop before a tag scan", () => {
-  const base: AssetView = { id: "1", productName: "QSC", serial: "FD-QSC-1001", status: "Available", onOrderId: null };
+  const base: AssetView = {
+    id: "1",
+    productName: "QSC",
+    productDetail: "",
+    productId: "",
+    unresolved: false,
+    serial: "FD-QSC-1001",
+    status: "Available",
+    onOrderId: null,
+  };
   const known = { known: true, value: "", source: "api" as const };
   assert.equal(assessAsset(base, known, base.serial).ok, true);
   assert.equal(assessAsset({ ...base, status: "Out" }, known, base.serial).ok, false);
@@ -329,6 +339,24 @@ test("RF power intent updates only the RFID transmit power", () => {
   });
   assert.equal(parseDwResult({ data: { RESULT: "FAILURE", COMMAND_IDENTIFIER: "fdc-rf-power-low" } })?.ok, false);
   assert.equal(parseDwResult({ RESULT: "SUCCESS", COMMAND_IDENTIFIER: "other" }), null);
+});
+
+test("a product id resolves to a name, and a miss stays Unknown item", () => {
+  const named = describeProduct(
+    { id: 9, product: 42, asset_serial_code: "FD-EPSON-2002" },
+    { id: 42, name: "Epson Mini PJ", category: "Projectors", model: "L690U" },
+  );
+  assert.equal(named.name, "Epson Mini PJ");
+  assert.equal(named.detail, "Projectors · L690U");
+  assert.equal(named.productId, "42");
+  assert.equal(named.unresolved, false);
+  const missing = describeProduct({ id: 9, product: 42 }, null);
+  assert.equal(missing.name, "Unknown item");
+  assert.equal(missing.detail, "Product 42");
+  assert.equal(missing.unresolved, true);
+  const embedded = describeProduct({ product_name: "QSC K12.2", product: 7 }, null);
+  assert.equal(embedded.name, "QSC K12.2");
+  assert.equal(embedded.unresolved, false);
 });
 
 test("the Lasso key is sent as LASSO-APIKEY with any bearer prefix removed", () => {
