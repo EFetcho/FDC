@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { demoMode, sessionSecret } from "../config";
+import { accountGrant } from "../permissions";
 import { resolveRole } from "./access";
 import { ensureMember, loadCrm } from "./db";
 import type { Role } from "./types";
@@ -112,6 +113,16 @@ export async function readCrmSession(): Promise<CrmSession | null> {
   const jar = await cookies();
   const token = await readCrmToken(jar.get(COOKIE)?.value);
   if (!token) return null;
+  // Do not add a limited account to the CRM team. That would show them as Sales.
+  if (accountGrant(token.email)) {
+    return {
+      email: token.email,
+      name: token.name,
+      role: "WAREHOUSE",
+      demo: token.demo,
+      exp: token.exp,
+    };
+  }
   const db = await ensureMember(await loadCrm(), { email: token.email, name: token.name });
   return {
     email: token.email,

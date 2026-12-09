@@ -1,5 +1,6 @@
 import CrmChrome from "./CrmChrome";
 import { canViewFinancials } from "../../lib/finance/access";
+import { accountGrant } from "../../lib/permissions";
 import type { CrmSession } from "../../lib/crm/session";
 
 export default function CrmFrame({
@@ -17,14 +18,17 @@ export default function CrmFrame({
   signOutNext?: "/tasks";
   children: React.ReactNode;
 }) {
+  const grant = accountGrant(session.email);
   return (
     <CrmChrome
       session={{ name: session.name, role: session.role, demo: session.demo }}
       current={current}
-      showFinance={canViewFinancials({ email: session.email, role: session.role, demo: session.demo })}
+      showFinance={!grant && canViewFinancials({ email: session.email, role: session.role, demo: session.demo })}
       heading={heading}
       demoNote={demoNote}
       signOutNext={signOutNext}
+      limited={Boolean(grant)}
+      accountTitle={grant?.title}
     >
       {children}
     </CrmChrome>

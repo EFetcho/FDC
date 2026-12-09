@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { googleAuthUrl } from "./auth-flow.ts";
+import { GOOGLE_SCOPES, IDENTITY_SCOPES, isAllowedEmail } from "./config.ts";
+import { resolveRole } from "./crm/access.ts";
+import { canViewFinancials } from "./finance/access.ts";
+import { accountGrant, grantAllows, homePath, limitedMiddlewareDecision } from "./permissions.ts";
+import { canOpenWarehouse, isWarehouseOnly, landingPath, warehouseMenu } from "./warehouse/access.ts";
+
+const NIX = "nix@firstduecom.com";
+const ERIC = "fetcho@fdcav.com";
+
+test("John Nix is warehouse and tasks only, and Eric is not limited", () => {
+  const nix = accountGrant(NIX);
+  assert.ok(nix);
+  assert.equal(nix?.name, "John Nix");
+  assert.equal(nix?.title, "Senior Event Technician");
+  assert.deepEqual(nix?.sections, ["warehouse", "tasks"]);
+  assert.equal(accountGrant("Nix@FirstDueCom.com")?.email, NIX);
+  assert.equal(accountGrant(ERIC), null);
+  assert.equal(accountGrant("fetcho@firstduecom.com"), null);
+  assert.equal(grantAllows(NIX, "warehouse"), true);
+  assert.equal(grantAllows(NIX, "tasks"), true);
+  assert.equal(grantAllows(NIX, "crm"), false);
+  assert.equal(grantAllows(NIX, "finance"), false);
+  assert.equal(grantAllows(NIX, "operations"), false);
+  assert.equal(grantAllows(NIX, "admin"), false);
+  assert.equal(grantAllows(NIX, "security"), false);
+  assert.equal(homePath(NIX), "/warehouse");
+  assert.equal(homePath(ERIC), "/");
+});
+
+test("a saved CRM role cannot widen Nix, and Eric's stored role still wins", () => {
+  const admin = [{ email: NIX, name: "John Nix", role: "ADMIN" as const, slackUserId: "" }];
+  assert.equal(resolveRole(NIX, admin), "WAREHOUSE");
+  assert.equal(resolveRole(NIX, []), "WAREHOUSE");
+  assert.equal(
+    resolveRole(ERIC, [{ email: ERIC, name: "Eric", role: "SALES", slackUserId: "" }]),
+    "SALES",
+  );
+  assert.equal(isWarehouseOnly({ email: NIX, role: "SALES" }), true);
+  assert.equal(isWarehouseOnly({ email: ERIC, role: "WAREHOUSE" }), false);
+  assert.equal(canOpenWarehouse({ email: NIX, role: "SALES" }), true);
+  assert.equal(landingPath({ email: NIX, role: "SALES" }, "/tasks"), "/tasks");
+  assert.equal(landingPath({ email: NIX, role: "SALES" }, "/crm"), "/warehouse");
+  assert.equal(landingPath({ email: ERIC, role: "ADMIN" }, "/tasks"), "/tasks");
+  assert.equal(landingPath({ email: ERIC, role: "ADMIN" }, null), "/crm");
+});
+
+test("Nix can sign in when ALLOWED_EMAILS lists only Eric", () => {
+  const previous = process.env.ALLOWED_EMAILS;
+  process.env.ALLOWED_EMAILS = "fetcho@fdcav.com,fetcho@firstduecom.com";
+  assert.equal(isAllowedEmail(NIX), true);
+  assert.equal(isAllowedEmail(ERIC), true);
+  assert.equal(isAllowedEmail("other@gmail.com"), false);
+  if (previous === undefined) delete process.env.ALLOWED_EMAILS;
+  else process.env.ALLOWED_EMAILS = previous;
+});
+
+test("Nix cannot open financials even if his email is added to CRM_ADMIN_EMAILS", () => {
+  const previous = process.env.CRM_ADMIN_EMAILS;
+  process.env.CRM_ADMIN_EMAILS = `${ERIC},${NIX}`;
+  assert.equal(canViewFinancials({ email: NIX, role: "ADMIN" }), false);
+  assert.equal(canViewFinancials({ email: NIX, role: "owner" }), false);
+  assert.equal(canViewFinancials({ email: ERIC, role: "SALES" }), true);
+  if (previous === undefined) delete process.env.CRM_ADMIN_EMAILS;
+  else process.env.CRM_ADMIN_EMAILS = previous;
+});
+
+test("Nix's menu is warehouse and tasks, without quotes or the rest of the dashboard", () => {
+  const menu = warehouseMenu({ email: NIX, role: "SALES", demo: false });
+  assert.equal(menu.showOps, false);
+  assert.equal(menu.showFinance, false);
+  assert.equal(menu.showTasks, true);
+  assert.equal(menu.quotes, false);
+  assert.equal(menu.signOutOps, true);
+  assert.equal(menu.accountTitle, "Senior Event Technician");
+  const eric = warehouseMenu({ email: ERIC, role: "ADMIN", demo: false });
+  assert.equal(eric.showOps, true);
+  assert.equal(eric.showTasks, false);
+  assert.equal(eric.quotes, true);
+  assert.equal(eric.signOutOps, false);
+});
+
+test("a finished Nix session is blocked from every other page and API", () => {
+  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/159330", "/api/warehouse/refresh", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
+  for (const path of allow) {
+    assert.equal(limitedMiddlewareDecision(path, "full", NIX).type, "next", path);
+  }
+  assert.deepEqual(limitedMiddlewareDecision("/warehouse/login", "full", NIX), { type: "redirect", path: "/warehouse" });
+  assert.deepEqual(limitedMiddlewareDecision("/tasks/login", "full", NIX), { type: "redirect", path: "/tasks" });
+  const pages = ["/", "/security", "/financials", "/crm", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll"];
+  for (const path of pages) {
+    assert.deepEqual(limitedMiddlewareDecision(path, "full", NIX), { type: "redirect", path: "/warehouse" }, path);
+  }
+  const apis = [
+    "/api/dashboard",
+    "/api/action",
+    "/api/crm/deals",
+    "/api/crm/finance",
+    "/api/crm/settings",
+    "/api/finance/ingest",
+    "/api/auth/backup",
+    "/api/auth/reenroll/start",
+    "/api/auth/demo",
+    "/api/crm/auth/demo",
+  ];
+  for (const path of apis) {
+    const decision = limitedMiddlewareDecision(path, "full", NIX);
+    assert.equal(decision.type, "json", path);
+    if (decision.type === "json") assert.equal(decision.status, 403);
+  }
+});
+
+test("Nix cannot open warehouse or tasks until the authenticator is finished", () => {
+  assert.deepEqual(limitedMiddlewareDecision("/warehouse", "pending", NIX), { type: "redirect", path: "/enroll" });
+  assert.deepEqual(limitedMiddlewareDecision("/tasks", "verify", NIX), { type: "redirect", path: "/verify" });
+  assert.deepEqual(limitedMiddlewareDecision("/api/tasks", "verify", NIX), {
+    type: "json",
+    status: 403,
+    error: "Enter the authenticator code first.",
+  });
+  assert.equal(limitedMiddlewareDecision("/enroll", "pending", NIX).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/auth/enroll/confirm", "codes", NIX).type, "next");
+  assert.equal(limitedMiddlewareDecision("/verify", "verify", NIX).type, "next");
+});
+
+test("limited sign-in does not ask for Gmail, Calendar, or Sheets, and Eric's scopes stay", () => {
+  assert.ok(GOOGLE_SCOPES.includes("https://www.googleapis.com/auth/gmail.modify"));
+  assert.ok(GOOGLE_SCOPES.includes("https://www.googleapis.com/auth/calendar.readonly"));
+  assert.ok(GOOGLE_SCOPES.includes("https://www.googleapis.com/auth/spreadsheets"));
+  assert.deepEqual(IDENTITY_SCOPES, ["openid", "email", "profile"]);
+  process.env.GOOGLE_CLIENT_ID = "test-client";
+  const nix = new URL(googleAuthUrl("https://dash.firstduecom.com", "state", "verifier", { loginHint: NIX, scopes: IDENTITY_SCOPES }));
+  const eric = new URL(googleAuthUrl("https://dash.firstduecom.com", "state", "verifier", { loginHint: ERIC }));
+  assert.equal(nix.searchParams.get("scope"), "openid email profile");
+  assert.equal(nix.searchParams.get("scope")?.includes("gmail"), false);
+  assert.equal(eric.searchParams.get("scope"), GOOGLE_SCOPES.join(" "));
+});

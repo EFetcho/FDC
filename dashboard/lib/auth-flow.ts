@@ -86,14 +86,15 @@ export function googleAuthUrl(
   origin: string,
   state: string,
   verifier: string,
-  options?: { loginHint?: string; prompt?: GoogleSignInPrompt },
+  options?: { loginHint?: string; prompt?: GoogleSignInPrompt; scopes?: string[] },
 ): string {
   const prompt = options?.prompt ?? "select_account";
+  const scopes = options?.scopes && options.scopes.length > 0 ? options.scopes : GOOGLE_SCOPES;
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID ?? "",
     redirect_uri: `${origin}/api/auth/callback`,
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
+    scope: scopes.join(" "),
     access_type: "offline",
     prompt: googlePromptParam(prompt),
     include_granted_scopes: "true",
@@ -111,6 +112,7 @@ export function redirectTo(request: Request, path: string): NextResponse {
 }
 
 export const OAUTH_PROMPT_COOKIE = "fdc_oauth_prompt";
+export const OAUTH_ACCESS_COOKIE = "fdc_oauth_access";
 
 export function cookieBase() {
   return { httpOnly: true, sameSite: "lax" as const, path: "/", secure: secureCookie() };
@@ -135,7 +137,7 @@ export async function attachSession(
 }
 
 export function clearAuthCookies(response: NextResponse): NextResponse {
-  for (const name of ["fdc_session", "fdc_oauth_state", "fdc_oauth_verifier", OAUTH_PROMPT_COOKIE]) {
+  for (const name of ["fdc_session", "fdc_oauth_state", "fdc_oauth_verifier", OAUTH_PROMPT_COOKIE, OAUTH_ACCESS_COOKIE]) {
     response.cookies.set(name, "", { ...cookieBase(), maxAge: 0 });
   }
   return response;

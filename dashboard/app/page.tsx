@@ -5,6 +5,7 @@ import { resolveRole } from "../lib/crm/access";
 import { loadCrm } from "../lib/crm/db";
 import { loadDashboard } from "../lib/dashboard";
 import { canViewFinancials } from "../lib/finance/access";
+import { accountGrant, homePath } from "../lib/permissions";
 import { isWarehouseOnly } from "../lib/warehouse/access";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const session = await currentSession();
   if (!session || session.stage !== "full") redirect("/login");
+  if (accountGrant(session.email)) redirect(homePath(session.email));
   let warehouseOnly = false;
   try {
     const db = await loadCrm();

@@ -1,3 +1,4 @@
+import { accountGrant } from "../permissions";
 import type { Role, TeamMember } from "./types";
 
 export const DEFAULT_ALLOWED_DOMAINS = ["fdcav.com", "firstduecom.com"];
@@ -42,6 +43,9 @@ export function roleLabel(role: Role): string {
 
 export function resolveRole(email: string, team: TeamMember[]): Role {
   const normalized = email.trim().toLowerCase();
+  const grant = accountGrant(normalized);
+  // A listed account keeps the warehouse role even if CRM settings say Sales or Admin.
+  if (grant && !grant.sections.includes("crm") && !grant.sections.includes("admin")) return "WAREHOUSE";
   const member = team.find((person) => person.email === normalized);
   if (member) return member.role;
   if (adminEmails().includes(normalized)) return "ADMIN";

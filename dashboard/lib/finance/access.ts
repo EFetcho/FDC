@@ -1,6 +1,7 @@
 import { demoMode } from "../config";
 import { adminEmails } from "../crm/access";
 import type { Role } from "../crm/types";
+import { accountGrant, grantAllows } from "../permissions";
 
 /** Ops sessions have no CRM role. "owner" means the operations sign-in. */
 export type FinanceRole = Role | "owner";
@@ -23,6 +24,7 @@ export function isFinanceOwner(email: string): boolean {
  * The sample preview on the operations dashboard is allowed only while DEMO_MODE is on.
  */
 export function canViewFinancials(viewer: FinanceViewer): boolean {
+  if (accountGrant(viewer.email) && !grantAllows(viewer.email, "finance")) return false;
   if (viewer.role === "owner" && viewer.demo && demoMode() && viewer.email.trim().toLowerCase() === DEMO_PREVIEW) {
     return true;
   }

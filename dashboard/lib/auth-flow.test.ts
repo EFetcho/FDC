@@ -76,8 +76,12 @@ test("reconnecting google keeps a finished session and still asks a new browser 
 });
 
 test("login hint stays on the allow list", () => {
-  delete process.env.ALLOWED_EMAILS;
+  const previous = process.env.ALLOWED_EMAILS;
+  process.env.ALLOWED_EMAILS = "fetcho@fdcav.com,fetcho@firstduecom.com";
   assert.equal(loginHintFrom({ email: "fetcho@fdcav.com", demo: false }, undefined), "fetcho@fdcav.com");
   assert.equal(loginHintFrom({ email: "demo@fdcav.com", demo: true }, "fetcho@firstduecom.com"), "fetcho@firstduecom.com");
+  assert.equal(loginHintFrom({ email: "nix@firstduecom.com", demo: false }, undefined), "nix@firstduecom.com");
   assert.equal(loginHintFrom(null, "other@example.com"), undefined);
+  if (previous === undefined) delete process.env.ALLOWED_EMAILS;
+  else process.env.ALLOWED_EMAILS = previous;
 });
