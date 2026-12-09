@@ -33,6 +33,7 @@ function skipsOperationsSession(pathname: string): boolean {
     isTasksPath(pathname) ||
     isWarehousePath(pathname) ||
     pathname === "/api/cron/slack-reminders" ||
+    pathname === "/api/cron/mark-won" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
     pathname === "/api/finance/ingest"
   );
@@ -60,7 +61,7 @@ export async function middleware(request: NextRequest) {
     }
     return finish(NextResponse.next(), request, ops && ops.stage === "full" ? ops : null);
   }
-  // The sales CRM signs in on its own. The Slack cron checks CRON_SECRET in the route.
+  // The sales CRM, Tasks, and Warehouse sign in on their own. Cron routes check CRON_SECRET themselves.
   if (skipsOperationsSession(pathname)) return NextResponse.next();
 
   const session = await readSession(request.cookies.get("fdc_session")?.value);

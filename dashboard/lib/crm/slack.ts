@@ -4,7 +4,7 @@ import { addDays, civilWeekday, diffDays, formatDayLabel, formatLongDate, isChic
 import { formatBirthdayDate, upcomingBirthdays, type UpcomingBirthday } from "./birthday";
 import { daysSince, formatMoney } from "./format";
 import { followUpStatus, isStaleQuote } from "./status";
-import type { CrmDb, Deal } from "./types";
+import { WON_VIA, type CrmDb, type Deal, type WonVia } from "./types";
 
 export type SlackText = { type: "mrkdwn"; text: string } | { type: "plain_text"; text: string; emoji?: boolean };
 
@@ -69,6 +69,21 @@ export function slackConfigured(): { bot: boolean; channel: boolean; webhook: bo
 
 function slackEscape(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** The deal field `wonVia` is the only value that tags a Won post. */
+export function canonicalWonVia(value: unknown): WonVia | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  return WON_VIA.find((item) => item === normalized);
+}
+
+/** Empty unless `wonVia` is lasso or email. The Won Slack post ends with this phrase. */
+export function wonApprovalSuffix(wonVia: unknown): string {
+  const via = canonicalWonVia(wonVia);
+  if (via === "lasso") return "(via Lasso approval)";
+  if (via === "email") return "(via email approval)";
+  return "";
 }
 
 export function mentionFor(db: CrmDb, email: string | undefined): string {
@@ -246,12 +261,14 @@ export function instantPayload(kind: "new" | "won", db: CrmDb, deal: Deal, origi
   const url = `${origin.replace(/\/$/, "")}/crm/deals/${deal.id}`;
   const name = slackEscape(deal.eventName);
   const money = formatMoney(deal.value);
+  const suffix = kind === "won" ? wonApprovalSuffix(deal.wonVia) : "";
   const headline = kind === "won" ? `Won · *${name}*` : `New lead · *${name}*`;
   const text = kind === "won" ? `Won: ${deal.eventName} (${money})` : `New lead: ${deal.eventName} (${money})`;
+  const body = `${headline}\n${who} · ${money} · ${slackEscape(deal.venue || "Venue TBD")}\n<${url}|Open deal>`;
   return {
-    text,
+    text: suffix ? `${text} ${suffix}` : text,
     blocks: [
-      { type: "section", text: { type: "mrkdwn", text: `${headline}\n${who} · ${money} · ${slackEscape(deal.venue || "Venue TBD")}\n<${url}|Open deal>` } },
+      { type: "section", text: { type: "mrkdwn", text: suffix ? `${body}\n${suffix}` : body } },
     ],
   };
 }
@@ -294,12 +311,22 @@ export async function postSlack(payload: SlackPayload): Promise<{ ok: true; via:
   return { ok: false, error: "Slack is not configured. Add a bot token and channel, or a webhook URL." };
 }
 
-export async function notifyDeal(kind: "new" | "won", db: CrmDb, deal: Deal): Promise<void> {
-  if (demoMode() || !slackConfigured().ready) return;
+export async function notifyDeal(
+  kind: "new" | "won",
+  db: CrmDb,
+  deal: Deal,
+): Promise<{ posted: boolean; reason?: string; error?: string }> {
+  if (demoMode()) return { posted: false, reason: "Demo mode is on." };
+  if (!slackConfigured().ready) return { posted: false, reason: "Slack is not configured." };
   try {
     const result = await postSlack(instantPayload(kind, db, deal, appOrigin()));
-    if (!result.ok) console.error("Slack alert skipped", result.error);
+    if (!result.ok) {
+      console.error("Slack alert skipped", result.error);
+      return { posted: false, error: result.error };
+    }
+    return { posted: true };
   } catch (error) {
     console.error("Slack alert failed", error instanceof Error ? error.message : error);
+    return { posted: false, error: "Could not reach Slack." };
   }
 }

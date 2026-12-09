@@ -6,7 +6,8 @@ import { formatMoney } from "./format";
 import { birthdayIssue, isBirthday, parseBirthdayParts } from "./birthday";
 import { estimatedValueIssue, roundEstimatedValue } from "./money";
 import { rebookDate } from "./status";
-import type { Actor, ActivityKind, Birthday, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember } from "./types";
+import { canonicalWonVia, wonApprovalSuffix } from "./slack";
+import type { Actor, ActivityKind, Birthday, Company, Contact, CrmDb, Deal, LeadSource, LostReason, Stage, TeamMember, WonVia } from "./types";
 import { LEAD_SOURCES, LOST_REASONS, STAGES } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,6 +32,7 @@ export type DealPatch = {
   followUpNote?: string;
   followUpAssigneeEmail?: string | null;
   rebookMonths?: 9 | 10;
+  wonVia?: WonVia | null;
 };
 
 export type NewDealInput = {
@@ -55,6 +57,7 @@ export type NewDealInput = {
   source?: LeadSource;
   followUpDate?: string;
   followUpNote?: string;
+  wonVia?: WonVia;
 };
 
 export type TouchInput = {
@@ -101,6 +104,21 @@ function requireDate(value: string, label: string): string {
   return value;
 }
 
+function approvalVia(value: WonVia | null | undefined): WonVia | undefined {
+  if (value == null) return undefined;
+  const via = canonicalWonVia(value);
+  if (!via) throw new UserFacingError("Approval source must be lasso or email.");
+  return via;
+}
+
+function readWonVia(body: Record<string, unknown>): WonVia | null | undefined {
+  if (!("wonVia" in body)) return undefined;
+  if (body.wonVia == null || body.wonVia === "") return null;
+  const via = canonicalWonVia(body.wonVia);
+  if (!via) throw new UserFacingError("Approval source must be lasso or email.");
+  return via;
+}
+
 function requireEstimatedValue(value: number): number {
   const issue = estimatedValueIssue(value);
   if (issue) throw new UserFacingError(issue);
@@ -132,6 +150,7 @@ function findDeal(db: CrmDb, id: string): Deal {
 
 export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: Actor, now = new Date()): Deal {
   const deal = findDeal(db, id);
+  if (has(patch, "wonVia")) approvalVia(patch.wonVia);
   const today = dateKey(now);
   const before = snapshotDeal(db, deal);
   const notes: string[] = [];
@@ -266,6 +285,7 @@ export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: A
     );
   }
 
+  let stageChanged = false;
   if (has(patch, "stage") && patch.stage && patch.stage !== deal.stage) {
     if (!STAGES.includes(patch.stage)) throw new UserFacingError("That stage is not on the board.");
     if (patch.stage === "Lost") {
@@ -273,15 +293,45 @@ export function applyDealPatch(db: CrmDb, id: string, patch: DealPatch, actor: A
       if (!reason || !LOST_REASONS.includes(reason)) throw new UserFacingError("Add a lost reason before moving the deal to Lost.");
       deal.lostReason = reason;
     }
+    const nextVia = patch.stage === "Won" && has(patch, "wonVia") ? approvalVia(patch.wonVia) : undefined;
     const previous = deal.stage;
     deal.stage = patch.stage;
-    if (patch.stage === "Won" && !deal.wonAt) deal.wonAt = today;
-    if (patch.stage !== "Won") deal.wonAt = undefined;
-    notes.push(patch.stage === "Lost" && deal.lostReason ? `Moved from ${previous} to Lost (${deal.lostReason}).` : `Moved from ${previous} to ${patch.stage}.`);
+    if (patch.stage === "Won") {
+      if (!deal.wonAt) deal.wonAt = today;
+      if (has(patch, "wonVia")) {
+        if (nextVia) deal.wonVia = nextVia;
+        else delete deal.wonVia;
+      }
+    } else {
+      deal.wonAt = undefined;
+      delete deal.wonVia;
+    }
+    stageChanged = true;
+    const suffix = patch.stage === "Won" ? wonApprovalSuffix(deal.wonVia) : "";
+    notes.push(
+      patch.stage === "Lost" && deal.lostReason
+        ? `Moved from ${previous} to Lost (${deal.lostReason}).`
+        : suffix
+          ? `Moved from ${previous} to Won ${suffix}.`
+          : `Moved from ${previous} to ${patch.stage}.`,
+    );
   } else if (has(patch, "lostReason")) {
     if (patch.lostReason && !LOST_REASONS.includes(patch.lostReason)) throw new UserFacingError("Pick a lost reason.");
     if (deal.stage === "Lost" && !patch.lostReason) throw new UserFacingError("A lost deal keeps a reason.");
     if (patch.lostReason) deal.lostReason = patch.lostReason;
+  }
+
+  if (!stageChanged && has(patch, "wonVia")) {
+    const via = approvalVia(patch.wonVia);
+    if (via && deal.stage !== "Won") throw new UserFacingError("Approval source is only saved when the deal is Won.");
+    const current = canonicalWonVia(deal.wonVia);
+    if (via !== current || (!via && deal.wonVia)) {
+      if (via) deal.wonVia = via;
+      else delete deal.wonVia;
+      if (deal.stage === "Won") {
+        notes.push(via ? `Recorded won approval ${wonApprovalSuffix(via)}.` : "Cleared the won approval source.");
+      }
+    }
   }
 
   if (notes.length === 0) return deal;
@@ -300,6 +350,8 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
   const source = input.source && LEAD_SOURCES.includes(input.source) ? input.source : "Other";
   const stage = input.stage && STAGES.includes(input.stage) ? input.stage : "New Lead";
   if (stage === "Lost") throw new UserFacingError("New leads start before Lost. Open the deal and mark it lost there.");
+  if (input.wonVia && stage !== "Won") throw new UserFacingError("Approval source is only saved when the deal is Won.");
+  const wonVia = stage === "Won" ? approvalVia(input.wonVia) : undefined;
   const ownerEmail = (input.ownerEmail || actor.email).toLowerCase();
   if (!db.team.some((person) => person.email === ownerEmail)) throw new UserFacingError("Assign the deal to someone on the team.");
 
@@ -360,7 +412,9 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
     wonAt: stage === "Won" ? dateKey(now) : undefined,
     activities: [],
   };
+  if (wonVia) deal.wonVia = wonVia;
   pushActivity(deal, "system", `Lead created. ${formatMoney(deal.value)} · ${deal.source}.`, actor, now);
+  const approval = wonApprovalSuffix(deal.wonVia);
   recordAudit(db, {
     at: now.toISOString(),
     actorEmail: actor.email,
@@ -369,7 +423,7 @@ export function createDeal(db: CrmDb, input: NewDealInput, actor: Actor, now = n
     dealId: deal.id,
     dealName: deal.eventName,
     newValue: `${deal.eventName} · ${formatMoney(deal.value)}`,
-    summary: `Created ${deal.eventName} for ${company.name}.`,
+    summary: approval ? `Created ${deal.eventName} for ${company.name}. Won ${approval}.` : `Created ${deal.eventName} for ${company.name}.`,
   });
   db.deals.unshift(deal);
   return { deal, company, contact };
@@ -577,6 +631,8 @@ export function patchFromJson(body: Record<string, unknown>): DealPatch {
     if (months !== 9 && months !== 10) throw new UserFacingError("Rebooking is 9 or 10 months.");
     patch.rebookMonths = months;
   }
+  const wonVia = readWonVia(body);
+  if (wonVia !== undefined) patch.wonVia = wonVia;
   return patch;
 }
 
@@ -603,5 +659,46 @@ export function dealFromJson(body: Record<string, unknown>): NewDealInput {
     source: text(body.source) ? (text(body.source) as LeadSource) : undefined,
     followUpDate: text(body.followUpDate) || undefined,
     followUpNote: text(body.followUpNote),
+    wonVia: readWonVia(body) || undefined,
   };
+}
+
+export function wonMarkFromJson(body: Record<string, unknown>): { dealId: string; wonVia?: WonVia } {
+  const dealId = text(body.dealId).trim();
+  if (!dealId) throw new UserFacingError("dealId is required.");
+  if (!("wonVia" in body) || body.wonVia == null || body.wonVia === "") return { dealId };
+  const wonVia = canonicalWonVia(body.wonVia);
+  if (!wonVia) throw new UserFacingError("wonVia must be lasso or email.");
+  return { dealId, wonVia };
+}
+
+/** Mark a deal Won and keep or set `wonVia`. A no-op still records the source so a direct Redis write is audited. */
+export function markDealWon(db: CrmDb, id: string, wonVia: WonVia | undefined, actor: Actor, now = new Date()): Deal {
+  const existing = findDeal(db, id);
+  const beforeStage = existing.stage;
+  const beforeVia = existing.wonVia;
+  const patch: DealPatch = { stage: "Won" };
+  if (wonVia) patch.wonVia = wonVia;
+  const deal = applyDealPatch(db, id, patch, actor, now);
+  const canonical = canonicalWonVia(deal.wonVia);
+  if (canonical && deal.wonVia !== canonical) deal.wonVia = canonical;
+  const stageMoved = beforeStage !== deal.stage;
+  const viaChanged = (canonicalWonVia(beforeVia) ?? "") !== (canonicalWonVia(deal.wonVia) ?? "");
+  if (!stageMoved && !viaChanged) {
+    const suffix = wonApprovalSuffix(deal.wonVia);
+    recordAudit(db, {
+      at: now.toISOString(),
+      actorEmail: actor.email,
+      actorName: actor.name,
+      action: "deal.stage",
+      dealId: deal.id,
+      dealName: deal.eventName,
+      field: "wonVia",
+      oldValue: beforeStage,
+      newValue: suffix ? `Won ${suffix}` : "Won",
+      summary: suffix ? `Marked ${deal.eventName} won ${suffix}.` : `Marked ${deal.eventName} won.`,
+    });
+    pushActivity(deal, "stage", suffix ? `Marked won ${suffix}.` : "Marked won.", actor, now);
+  }
+  return deal;
 }

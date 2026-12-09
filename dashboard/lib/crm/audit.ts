@@ -1,4 +1,5 @@
 import { formatMoney } from "./format";
+import { wonApprovalSuffix } from "./slack";
 import type { Actor, AuditAction, AuditEntry, CrmDb, Deal } from "./types";
 
 const RECENT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -89,6 +90,7 @@ type BeforeDeal = {
   lassoUrl: string;
   source: string;
   stage: string;
+  wonVia: string;
   followUpDate: string;
   followUpNote: string;
 };
@@ -110,16 +112,26 @@ export function snapshotDeal(db: CrmDb, deal: Deal): BeforeDeal {
     lassoUrl: deal.lassoUrl,
     source: deal.source,
     stage: deal.stage,
+    wonVia: deal.wonVia ?? "",
     followUpDate: deal.followUpDate ?? "",
     followUpNote: deal.followUpNote ?? "",
   };
+}
+
+function stageAuditValue(deal: Deal): string {
+  if (deal.stage === "Lost" && deal.lostReason) return `${deal.stage} (${deal.lostReason})`;
+  if (deal.stage === "Won") {
+    const suffix = wonApprovalSuffix(deal.wonVia);
+    if (suffix) return `Won ${suffix}`;
+  }
+  return deal.stage;
 }
 
 export function auditDealDiff(db: CrmDb, deal: Deal, before: BeforeDeal, actor: Actor, now = new Date()): void {
   const at = now.toISOString();
   const base = { at, actorEmail: actor.email, actorName: actor.name, dealId: deal.id, dealName: deal.eventName };
   if (before.stage !== deal.stage) {
-    const next = deal.stage === "Lost" && deal.lostReason ? `${deal.stage} (${deal.lostReason})` : deal.stage;
+    const next = stageAuditValue(deal);
     recordAudit(db, {
       ...base,
       action: "deal.stage",
@@ -164,6 +176,7 @@ export function auditDealDiff(db: CrmDb, deal: Deal, before: BeforeDeal, actor: 
     ["repeatClient", before.repeatClient ? "Yes" : "No", deal.repeatClient ? "Yes" : "No"],
     ["lassoUrl", before.lassoUrl || "None", deal.lassoUrl || "None"],
     ["source", before.source, deal.source],
+    ["wonVia", before.wonVia || "None", deal.wonVia || "None"],
     ["followUpNote", before.followUpNote || "None", deal.followUpNote || "None"],
   ];
   for (const [field, oldValue, newValue] of fields) {
@@ -174,7 +187,10 @@ export function auditDealDiff(db: CrmDb, deal: Deal, before: BeforeDeal, actor: 
       field,
       oldValue,
       newValue,
-      summary: `Updated ${field} on ${deal.eventName}.`,
+      summary:
+        field === "wonVia"
+          ? `Won approval source on ${deal.eventName}: ${oldValue} → ${newValue}.`
+          : `Updated ${field} on ${deal.eventName}.`,
     });
   }
 }
