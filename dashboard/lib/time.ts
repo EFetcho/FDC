@@ -1,4 +1,5 @@
-export const TIME_ZONE = "America/Indianapolis";
+/** Indianapolis. The legacy name America/Indianapolis is the same clock. */
+export const TIME_ZONE = "America/Indiana/Indianapolis";
 export const CENTRAL_TIME_ZONE = "America/Chicago";
 
 type Parts = {

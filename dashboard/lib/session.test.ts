@@ -38,6 +38,23 @@ test("full sessions last 30 days and roll after a day of use", async () => {
   assert.equal(extendedFullExpiry({ stage: "verify", exp: fresh }, dayLater), null);
 });
 
+test("full session cookie stays for 30 days, httpOnly, and secure on Vercel", async () => {
+  process.env.VERCEL = "1";
+  try {
+    const { FULL_SESSION_MS, sessionCookieOptions, stageExpiry } = await import("./session.ts");
+    const now = Date.parse("2026-12-09T15:00:00Z");
+    const options = sessionCookieOptions(stageExpiry("full", now), now);
+    assert.equal(options.httpOnly, true);
+    assert.equal(options.secure, true);
+    assert.equal(options.sameSite, "lax");
+    assert.equal(options.path, "/");
+    assert.equal(options.maxAge, FULL_SESSION_MS / 1000);
+    assert.equal(options.expires.getTime(), now + FULL_SESSION_MS);
+  } finally {
+    delete process.env.VERCEL;
+  }
+});
+
 test("expired sessions can be peeked and other accounts are rejected", async () => {
   process.env.SESSION_SECRET = "test-secret-test-secret-test-secret-1234";
   process.env.DEMO_MODE = "false";

@@ -113,3 +113,16 @@ export async function readSession(
 export function secureCookie(): boolean {
   return process.env.VERCEL === "1";
 }
+
+/** Persistent session cookie. maxAge and expires are both set so the browser keeps it after it closes. */
+export function sessionCookieOptions(expiresAtMs: number, now = Date.now()) {
+  const maxAge = Math.max(60, Math.floor((expiresAtMs - now) / 1000));
+  return {
+    httpOnly: true as const,
+    sameSite: "lax" as const,
+    path: "/",
+    secure: secureCookie(),
+    maxAge,
+    expires: new Date(now + maxAge * 1000),
+  };
+}

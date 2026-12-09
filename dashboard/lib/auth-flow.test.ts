@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chooseGooglePrompt, googleAuthUrl, loginHintFrom, oauthRetryPrompt } from "./auth-flow.ts";
+import { chooseGooglePrompt, googleAuthUrl, loginHintFrom, oauthRetryPrompt, stageAfterGoogleSignIn } from "./auth-flow.ts";
 
 test("google sign-in does not force a password prompt", () => {
   process.env.GOOGLE_CLIENT_ID = "test-client";
@@ -18,6 +18,7 @@ test("google sign-in does not force a password prompt", () => {
 
   const picker = new URL(googleAuthUrl("https://dash.firstduecom.com", "state", "verifier"));
   assert.equal(picker.searchParams.get("prompt"), "select_account");
+  assert.equal(picker.searchParams.get("max_age"), null);
   const consent = new URL(
     googleAuthUrl("https://dash.firstduecom.com", "state", "verifier", { prompt: "consent" }),
   );
@@ -26,14 +27,52 @@ test("google sign-in does not force a password prompt", () => {
 
 test("silent google sign-in falls back when the browser session is missing", () => {
   assert.equal(chooseGooglePrompt({ loginHint: "fetcho@firstduecom.com", hasRefreshToken: true }), "none");
-  assert.equal(chooseGooglePrompt({ loginHint: "fetcho@firstduecom.com", hasRefreshToken: false }), "consent");
+  assert.equal(chooseGooglePrompt({ loginHint: "fetcho@firstduecom.com", hasRefreshToken: false }), "select_account");
   assert.equal(chooseGooglePrompt({ hasRefreshToken: false }), "select_account");
   assert.equal(chooseGooglePrompt({ forced: "select_account", loginHint: "fetcho@firstduecom.com", hasRefreshToken: true }), "select_account");
+  assert.equal(chooseGooglePrompt({ forced: "login", loginHint: "fetcho@firstduecom.com", hasRefreshToken: true }), "none");
+  assert.equal(chooseGooglePrompt({ forced: "login", hasRefreshToken: false }), "select_account");
+  assert.equal(chooseGooglePrompt({ forced: "consent", hasRefreshToken: true }), "consent");
   assert.equal(oauthRetryPrompt("login_required", "none"), "select_account");
   assert.equal(oauthRetryPrompt("interaction_required", "none"), "select_account");
   assert.equal(oauthRetryPrompt("consent_required", "none"), "consent");
   assert.equal(oauthRetryPrompt("access_denied", "none"), null);
   assert.equal(oauthRetryPrompt("login_required", "select_account"), null);
+});
+
+test("reconnecting google keeps a finished session and still asks a new browser for the authenticator", () => {
+  assert.equal(
+    stageAfterGoogleSignIn({
+      existing: { email: "fetcho@firstduecom.com", stage: "full", demo: false },
+      email: "Fetcho@firstduecom.com",
+      authenticatorEnrolled: true,
+    }),
+    "full",
+  );
+  assert.equal(
+    stageAfterGoogleSignIn({
+      existing: { email: "fetcho@fdcav.com", stage: "full", demo: false },
+      email: "fetcho@firstduecom.com",
+      authenticatorEnrolled: true,
+    }),
+    "verify",
+  );
+  assert.equal(
+    stageAfterGoogleSignIn({
+      existing: null,
+      email: "fetcho@firstduecom.com",
+      authenticatorEnrolled: true,
+    }),
+    "verify",
+  );
+  assert.equal(
+    stageAfterGoogleSignIn({
+      existing: { email: "fetcho@firstduecom.com", stage: "full", demo: true },
+      email: "fetcho@firstduecom.com",
+      authenticatorEnrolled: false,
+    }),
+    "pending",
+  );
 });
 
 test("login hint stays on the allow list", () => {
