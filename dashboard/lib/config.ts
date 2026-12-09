@@ -1,3 +1,5 @@
+import { accountGrant } from "./permissions";
+
 export const DEFAULT_ALLOWED_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com"];
 
 export const DEFAULT_SHEET_ID = "1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc";
@@ -11,6 +13,9 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/spreadsheets",
 ];
+
+/** Sign-in only. Limited accounts use these so the app never asks for Gmail, Calendar, or Sheets. */
+export const IDENTITY_SCOPES = ["openid", "email", "profile"];
 
 export const LOGO_URL = "https://fdcav.com/wp-content/uploads/2024/11/FDC-EVENT-TECH.png";
 
@@ -31,7 +36,10 @@ export function allowedEmails(): string[] {
 }
 
 export function isAllowedEmail(email: string): boolean {
-  return allowedEmails().includes(email.trim().toLowerCase());
+  const normalized = email.trim().toLowerCase();
+  if (allowedEmails().includes(normalized)) return true;
+  // Limited accounts are listed in code. They can sign in even when ALLOWED_EMAILS replaces the default.
+  return accountGrant(normalized) !== null;
 }
 
 export function sheetId(): string {

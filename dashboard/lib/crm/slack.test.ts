@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatBirthdayDate } from "./birthday.ts";
-import { instantPayload, reminderPayload, type ReminderPayload, type SlackBlock, type SlackPayload } from "./slack.ts";
+import { instantPayload, reminderPayload, skipWeekendReminder, type ReminderPayload, type SlackBlock, type SlackPayload } from "./slack.ts";
 import type { CrmDb, Deal } from "./types.ts";
 
 const today = "2026-12-05";
@@ -199,4 +199,143 @@ test("a quiet follow-up day still posts when someone has a birthday", () => {
   );
   assert.equal(quiet.empty, true);
   assert.equal(blockText(quiet).includes("Birthday"), false);
+});
+
+test("Monday lists Saturday and Sunday follow-ups and birthdays as this weekend", () => {
+  const monday = "2026-12-07";
+  const payload = reminderPayload(
+    db(
+      [
+        { id: "sat", companyId: "co", name: "Sat Person", email: "s@example.com", birthday: { month: 12, day: 5 } },
+        { id: "sun", companyId: "co", name: "Sun Person", email: "u@example.com", birthday: { month: 12, day: 6 } },
+        { id: "fri", companyId: "co", name: "Fri Person", email: "f@example.com", birthday: { month: 12, day: 4 } },
+        { id: "mon", companyId: "co", name: "Mon Person", email: "m@example.com", birthday: { month: 12, day: 7 } },
+        { id: "wed", companyId: "co", name: "Wed Person", email: "w@example.com", birthday: { month: 12, day: 9 } },
+      ],
+      [
+        deal({ id: "due-sat", eventName: "Saturday Show", followUpDate: "2026-12-05", value: 3000, stage: "Contacted" }),
+        deal({ id: "due-sun", eventName: "Sunday Show", followUpDate: "2026-12-06", value: 2000, stage: "Contacted" }),
+        deal({ id: "due-fri", eventName: "Friday Show", followUpDate: "2026-12-04", value: 1000, stage: "Contacted" }),
+        deal({ id: "due-mon", eventName: "Monday Show", followUpDate: monday, value: 500, stage: "Contacted" }),
+        deal({ id: "lost", eventName: "Lost Show", followUpDate: "2026-12-05", value: 90000, stage: "Lost" }),
+      ],
+    ),
+    monday,
+    { now: new Date("2026-12-07T13:00:00.000Z") },
+  );
+  const text = blockText(payload);
+  assert.equal(payload.dueThisWeekend, 2);
+  assert.equal(payload.overdue, 1);
+  assert.equal(payload.dueToday, 1);
+  assert.equal(payload.stale, 0);
+  assert.equal(payload.birthdaysThisWeekend, 2);
+  assert.equal(payload.birthdaysToday, 1);
+  assert.equal(payload.birthdaysThisWeek, 1);
+  assert.equal(payload.empty, false);
+  assert.equal(text.includes("Lost Show"), false);
+  assert.equal(text.includes("Fri Person"), false);
+  assert.ok(text.indexOf("*Due this weekend*") < text.indexOf("*Overdue*"));
+  assert.ok(text.indexOf("*Overdue*") < text.indexOf("*Due today*"));
+  assert.ok(text.indexOf("*Birthdays this weekend*") < text.indexOf("*Birthdays today*"));
+  assert.ok(text.indexOf("*Birthdays today*") < text.indexOf("*Birthdays this week*"));
+  assert.match(text, /\*Due this weekend\* · 2/);
+  assert.match(text, /Saturday Show[\s\S]*follow-up was this weekend · Saturday, Dec 5/);
+  assert.match(text, /Sunday Show[\s\S]*follow-up was this weekend · Sunday, Dec 6/);
+  const friday = text.split("Friday Show")[1]?.split("Monday Show")[0] ?? "";
+  assert.match(friday, /follow-up was/);
+  assert.equal(friday.includes("this weekend"), false);
+  assert.match(text, /Sat Person · Embassy Theatre · Sat, Dec 5/);
+  assert.match(text, /Sun Person · Embassy Theatre · Sun, Dec 6/);
+  assert.match(text, /\*Birthdays today\*\nMon Person · Embassy Theatre/);
+  assert.match(text, /Wed Person · Embassy Theatre/);
+  assert.match(payload.text, /^FDC sales follow-ups: 2 follow-ups due this weekend, 1 overdue, 1 due today, 0 stale quotes, 2 birthdays this weekend, 1 birthday today, 1 birthday this week$/);
+});
+
+test("a single weekend follow-up stays singular, and Tuesday does not repeat the weekend", () => {
+  const one = reminderPayload(
+    db([], [deal({ eventName: "Sunday Only", followUpDate: "2026-12-06", stage: "Contacted" })]),
+    "2026-12-07",
+  );
+  assert.equal(one.dueThisWeekend, 1);
+  assert.equal(one.overdue, 0);
+  assert.match(one.text, /1 follow-up due this weekend, 0 overdue, 0 due today, 0 stale quotes$/);
+
+  const tuesday = reminderPayload(
+    db(
+      [{ id: "sat", companyId: "co", name: "Sat Person", email: "s@example.com", birthday: { month: 12, day: 5 } }],
+      [
+        deal({ id: "due-sat", eventName: "Saturday Show", followUpDate: "2026-12-05", stage: "Contacted" }),
+        deal({ id: "due-sun", eventName: "Sunday Show", followUpDate: "2026-12-06", stage: "Contacted" }),
+      ],
+    ),
+    "2026-12-08",
+  );
+  assert.equal(tuesday.dueThisWeekend, 0);
+  assert.equal(tuesday.birthdaysThisWeekend, 0);
+  assert.equal(tuesday.overdue, 2);
+  assert.equal(tuesday.birthdaysToday, 0);
+  const text = blockText(tuesday);
+  assert.equal(text.includes("this weekend"), false);
+  assert.equal(text.includes("Sat Person"), false);
+  assert.match(text, /Saturday Show/);
+  assert.match(text, /Sunday Show/);
+});
+
+test("Monday after New Year still catches the previous Saturday and Sunday", () => {
+  const payload = reminderPayload(
+    db(
+      [
+        { id: "fri", companyId: "co", name: "Fri Person", email: "f@example.com", birthday: { month: 12, day: 29 } },
+        { id: "sat", companyId: "co", name: "Sat Person", email: "s@example.com", birthday: { month: 12, day: 30 } },
+        { id: "sun", companyId: "co", name: "Sun Person", email: "u@example.com", birthday: { month: 12, day: 31 } },
+        { id: "mon", companyId: "co", name: "Mon Person", email: "m@example.com", birthday: { month: 1, day: 1 } },
+      ],
+      [
+        deal({ id: "due-fri", eventName: "Friday Show", followUpDate: "2023-12-29", stage: "Contacted", value: 1000 }),
+        deal({ id: "due-sat", eventName: "Saturday Show", followUpDate: "2023-12-30", stage: "Contacted", value: 3000 }),
+        deal({ id: "due-sun", eventName: "Sunday Show", followUpDate: "2023-12-31", stage: "Contacted", value: 2000 }),
+      ],
+    ),
+    "2024-01-01",
+  );
+  assert.equal(payload.dueThisWeekend, 2);
+  assert.equal(payload.overdue, 1);
+  assert.equal(payload.birthdaysThisWeekend, 2);
+  assert.equal(payload.birthdaysToday, 1);
+  const text = blockText(payload);
+  assert.match(text, /this weekend · Saturday, Dec 30/);
+  assert.match(text, /this weekend · Sunday, Dec 31/);
+  assert.match(text, /Sat Person · Embassy Theatre · Sat, Dec 30/);
+  assert.match(text, /Sun Person · Embassy Theatre · Sun, Dec 31/);
+  assert.equal(text.includes("Fri Person"), false);
+  const friday = text.split("Friday Show")[1]?.split("Birthdays")[0] ?? "";
+  assert.match(friday, /follow-up was Friday, Dec 29/);
+  assert.equal(friday.includes("this weekend"), false);
+});
+
+test("a weekend birthday still posts on Monday when nothing else is due", () => {
+  const payload = reminderPayload(
+    db([{ id: "sat", companyId: "co", name: "Sat Person", email: "s@example.com", birthday: { month: 12, day: 5 } }]),
+    "2026-12-07",
+  );
+  assert.equal(payload.empty, false);
+  assert.equal(payload.dueThisWeekend, 0);
+  assert.equal(payload.birthdaysThisWeekend, 1);
+  assert.match(blockText(payload), /Nothing is overdue/);
+  assert.match(blockText(payload), /\*Birthdays this weekend\*\nSat Person · Embassy Theatre/);
+  assert.match(payload.text, /1 birthday this weekend$/);
+});
+
+test("the cron skips Saturday and Sunday in Chicago unless force=1", () => {
+  const url = "https://dash.firstduecom.com/api/cron/slack-reminders";
+  const saturday = skipWeekendReminder(url, new Date("2026-12-05T13:00:00Z"));
+  assert.equal(saturday.skip, true);
+  if (saturday.skip) assert.match(saturday.reason, /Monday through Friday/);
+  assert.equal(skipWeekendReminder(url, new Date("2026-12-06T13:00:00Z")).skip, true);
+  assert.equal(skipWeekendReminder(url, new Date("2026-12-07T05:30:00Z")).skip, true);
+  assert.equal(skipWeekendReminder(url, new Date("2026-12-07T13:00:00Z")).skip, false);
+  assert.equal(skipWeekendReminder(url, new Date("2026-12-04T13:00:00Z")).skip, false);
+  assert.equal(skipWeekendReminder(`${url}?force=1`, new Date("2026-12-05T13:00:00Z")).skip, false);
+  assert.equal(skipWeekendReminder(`${url}?force=true`, new Date("2026-12-05T13:00:00Z")).skip, true);
+  assert.equal(skipWeekendReminder(`${url}?other=1`, new Date("2026-12-06T13:00:00Z")).skip, true);
 });

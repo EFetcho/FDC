@@ -64,6 +64,7 @@ export default function SettingsPanel({
           <p><strong>CRM_ADMIN_EMAILS</strong></p>
           <p>{admins.join(", ")}. A person already saved on the team keeps the role shown below.</p>
           <p className="quiet">Change these in Vercel, then redeploy. The operations dashboard still uses ALLOWED_EMAILS as its own sign-in list.</p>
+          <p className="quiet">John Nix (nix@firstduecom.com) is limited in the app code to Warehouse and Tasks. A role saved here does not open the CRM, financials, or the operations home page for that account.</p>
         </section>
         <section className="card">
           <header>
@@ -91,6 +92,7 @@ export default function SettingsPanel({
                   <select value={person.role} onChange={(event) => update(person.email, { role: event.target.value as Role })}>
                     <option value="ADMIN">Admin</option>
                     <option value="SALES">Sales</option>
+                    <option value="WAREHOUSE">Warehouse</option>
                   </select>
                 </label>
                 <label className="field">
@@ -106,7 +108,7 @@ export default function SettingsPanel({
       <section className="card">
         <header>
           <h2>Slack reminders</h2>
-          <p>The daily job runs at 8:00 AM Eastern Standard Time and posts overdue follow-ups, anything due today, and stale quotes.</p>
+          <p>The job runs Monday through Friday at 7:00 AM Central Standard Time (1:00 PM UTC) and posts overdue follow-ups, anything due today, and stale quotes. Monday also includes Saturday and Sunday.</p>
         </header>
         <p>Bot token: {slack.bot ? "connected" : "missing"}</p>
         <p>Channel: {slack.channel ? "connected" : "missing"}</p>

@@ -1,5 +1,10 @@
+import { redirect } from "next/navigation";
 import AuthShell from "../../components/AuthShell";
 import { demoMode, setupGaps } from "../../lib/config";
+import { currentSession } from "../../lib/cookies";
+import { readCrmSession } from "../../lib/crm/session";
+import { accountGrant, homePath } from "../../lib/permissions";
+import { isWarehouseOnly } from "../../lib/warehouse/access";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +23,17 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  const ops = await currentSession();
+  if (ops?.stage === "full" && accountGrant(ops.email)) redirect(homePath(ops.email));
+  let warehouseOnly = false;
+  try {
+    const crm = await readCrmSession();
+    warehouseOnly = Boolean(crm && !accountGrant(crm.email) && isWarehouseOnly(crm));
+  } catch {
+    warehouseOnly = false;
+  }
+  if (warehouseOnly) redirect("/warehouse");
+
   const params = await searchParams;
   const error = params.error ? ERRORS[params.error] : undefined;
   const gaps = setupGaps();
@@ -57,8 +73,8 @@ export default async function LoginPage({
         ) : null}
       </div>
       <p className="note" style={{ marginTop: 14 }}>
-        Only fetcho@fdcav.com and fetcho@firstduecom.com can sign in, unless ALLOWED_EMAILS says otherwise. This
-        dashboard never sends email.
+        fetcho@fdcav.com and fetcho@firstduecom.com can open the whole dashboard, unless ALLOWED_EMAILS says otherwise.
+        nix@firstduecom.com can sign in too, then only Warehouse and Tasks. This dashboard never sends email.
       </p>
     </AuthShell>
   );

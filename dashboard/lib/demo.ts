@@ -60,11 +60,11 @@ function seed(): DemoDb {
     {
       id: "demo-ev-4",
       title: "Shop day · projector package",
-      start: day(3),
-      end: day(4),
+      start: day(2),
+      end: day(3),
       allDay: true,
       location: "FDC shop, 520 Spring Street",
-      calendar: "Shop",
+      calendar: "",
     },
     {
       id: "demo-ev-5",

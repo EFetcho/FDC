@@ -462,7 +462,7 @@ export function saveTeam(db: CrmDb, incoming: TeamMember[], actor: Actor, now = 
     if (!email || seen.has(email)) continue;
     if (!db.team.some((member) => member.email === email)) throw new UserFacingError("Only people who have signed in can be edited here.");
     const current = db.team.find((member) => member.email === email)!;
-    const role = person.role === "ADMIN" ? "ADMIN" : "SALES";
+    const role = person.role === "ADMIN" ? "ADMIN" : person.role === "WAREHOUSE" ? "WAREHOUSE" : "SALES";
     const slack = (person.slackUserId ?? "").trim();
     if (slack && !/^[UW][A-Z0-9]{6,}$/.test(slack)) {
       throw new UserFacingError(`Slack member ID for ${current.name} should look like U01ABCDEF.`);

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { secureCookie, createSession, readSession, stageExpiry } from "./session";
+import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, secureCookie, createSession, readSession, sessionCookieOptions, stageExpiry } from "./session";
 import type { Session, SessionStage } from "./types";
 
 const SESSION = "fdc_session";
@@ -27,10 +27,10 @@ export async function setSession(input: { email: string; name: string; stage: Se
     exp: stageExpiry(input.stage),
   };
   const jar = await cookies();
-  jar.set(SESSION, await createSession(session), {
-    ...baseOptions(),
-    maxAge: Math.max(60, Math.floor((session.exp - Date.now()) / 1000)),
-  });
+  jar.set(SESSION, await createSession(session), sessionCookieOptions(session.exp));
+  if (session.stage === "full" && !session.demo) {
+    jar.set(LOGIN_HINT_COOKIE, session.email, sessionCookieOptions(Date.now() + LOGIN_HINT_MAX_AGE * 1000));
+  }
 }
 
 export async function clearSession(): Promise<void> {

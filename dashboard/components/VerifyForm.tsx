@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export default function VerifyForm() {
+export default function VerifyForm({ continueHref = "/" }: { continueHref?: string }) {
   const [code, setCode] = useState("");
   const [backup, setBackup] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +27,7 @@ export default function VerifyForm() {
               return;
             }
             if (!response.ok) throw new Error(data.error || "That code was not accepted.");
-            window.location.href = "/";
+            window.location.href = continueHref;
           })
           .catch((reason: unknown) => {
             setError(reason instanceof Error ? reason.message : "Try again.");

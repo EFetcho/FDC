@@ -46,8 +46,8 @@ export async function readJson(request: Request): Promise<Record<string, unknown
   return body as Record<string, unknown>;
 }
 
-export function json(data: unknown, status = 200): NextResponse {
-  return NextResponse.json(data, { status });
+export function json(data: unknown, status = 200, headers?: Record<string, string>): NextResponse {
+  return NextResponse.json(data, headers ? { status, headers } : { status });
 }
 
 export function errorResponse(error: unknown): Response {

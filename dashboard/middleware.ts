@@ -1,17 +1,68 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { readSession } from "./lib/session";
+import { accountGrant, limitedMiddlewareDecision } from "./lib/permissions";
+import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, sessionCookieOptions } from "./lib/session";
+import type { Session } from "./lib/types";
+
+async function finish(response: NextResponse, request: NextRequest, session: Session | null): Promise<NextResponse> {
+  if (!session || session.stage !== "full") return response;
+  const exp = extendedFullExpiry(session);
+  if (exp !== null) {
+    response.cookies.set("fdc_session", await createSession({ ...session, exp }), sessionCookieOptions(exp));
+  }
+  if (!session.demo && (exp !== null || !request.cookies.get(LOGIN_HINT_COOKIE)?.value)) {
+    response.cookies.set(LOGIN_HINT_COOKIE, session.email, sessionCookieOptions(Date.now() + LOGIN_HINT_MAX_AGE * 1000));
+  }
+  return response;
+}
 
 function isCrmPath(pathname: string): boolean {
   return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
 }
 
+function isTasksPath(pathname: string): boolean {
+  return pathname === "/tasks" || pathname.startsWith("/tasks/") || pathname === "/api/tasks" || pathname.startsWith("/api/tasks/");
+}
+
+function isWarehousePath(pathname: string): boolean {
+  return pathname === "/warehouse" || pathname.startsWith("/warehouse/") || pathname === "/api/warehouse" || pathname.startsWith("/api/warehouse/");
+}
+
+function skipsOperationsSession(pathname: string): boolean {
+  return (
+    isCrmPath(pathname) ||
+    isTasksPath(pathname) ||
+    isWarehousePath(pathname) ||
+    pathname === "/api/cron/slack-reminders" ||
+    pathname === "/api/cron/mark-won" ||
+    // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
+    pathname === "/api/finance/ingest"
+  );
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
-  // The sales CRM signs in on its own. Cron routes check CRON_SECRET themselves.
-  if (isCrmPath(pathname) || pathname === "/api/cron/slack-reminders" || pathname === "/api/cron/mark-won") {
-    return NextResponse.next();
+
+  const early = await readSession(request.cookies.get("fdc_session")?.value);
+  if (early && accountGrant(early.email)) {
+    const decision = limitedMiddlewareDecision(pathname, early.stage, early.email);
+    if (decision.type === "json") return NextResponse.json({ error: decision.error }, { status: decision.status });
+    if (decision.type === "redirect") {
+      return finish(NextResponse.redirect(new URL(decision.path, request.url)), request, early.stage === "full" ? early : null);
+    }
+    return finish(NextResponse.next(), request, early.stage === "full" ? early : null);
   }
+  // Owner check happens on the page. Send strangers to sign-in before any HTML.
+  if (pathname === "/financials") {
+    const ops = await readSession(request.cookies.get("fdc_session")?.value);
+    const hasCrm = Boolean(request.cookies.get("fdc_crm_session")?.value);
+    if ((!ops || ops.stage !== "full") && !hasCrm) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+    return finish(NextResponse.next(), request, ops && ops.stage === "full" ? ops : null);
+  }
+  // The sales CRM, Tasks, and Warehouse sign in on their own. Cron routes check CRON_SECRET themselves.
+  if (skipsOperationsSession(pathname)) return NextResponse.next();
 
   const session = await readSession(request.cookies.get("fdc_session")?.value);
 
@@ -21,7 +72,7 @@ export async function middleware(request: NextRequest) {
     if (!session || session.stage !== "full") {
       return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     }
-    return NextResponse.next();
+    return finish(NextResponse.next(), request, session);
   }
 
   if (!session) {
@@ -31,9 +82,9 @@ export async function middleware(request: NextRequest) {
 
   if (session.stage === "full") {
     if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify") {
-      return NextResponse.redirect(new URL("/", request.url));
+      return finish(NextResponse.redirect(new URL("/", request.url)), request, session);
     }
-    return NextResponse.next();
+    return finish(NextResponse.next(), request, session);
   }
 
   if (session.stage === "pending" || session.stage === "codes") {

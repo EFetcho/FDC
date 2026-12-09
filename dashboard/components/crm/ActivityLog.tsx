@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { roleLabel } from "../../lib/crm/access";
 import { AUDIT_LABELS, recentActionCount } from "../../lib/crm/audit";
 import { formatWhen } from "../../lib/time";
 import { AUDIT_ACTIONS } from "../../lib/crm/types";
@@ -40,7 +41,7 @@ export default function ActivityLog({
             return (
               <article key={member.email} className="presence-card">
                 <strong>{member.name}</strong>
-                <p className="quiet">{member.role === "ADMIN" ? "Admin" : "Sales"} · {member.email}</p>
+                <p className="quiet">{roleLabel(member.role)} · {member.email}</p>
                 <p>Last sign-in: {seen?.lastSignInAt ? formatWhen(new Date(seen.lastSignInAt), today) : "No sign-in yet"}</p>
                 <p>Last active: {seen?.lastActiveAt ? formatWhen(new Date(seen.lastActiveAt), today) : "No activity yet"}</p>
                 <p><strong>{recentActionCount(audit, member.email, now)}</strong> actions in 30 days</p>

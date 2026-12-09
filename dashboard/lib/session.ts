@@ -1,11 +1,19 @@
-import { demoMode, sessionSecret } from "./config";
+import { demoMode, isAllowedEmail, sessionSecret } from "./config";
 import type { Session, SessionStage } from "./types";
+
+/** Signed-in dashboard sessions last 30 days, and slide forward while the site is in use. */
+export const FULL_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+/** Rewrite the cookie after a day so an active browser does not hit the 30-day wall. */
+const ROLL_AFTER_MS = 24 * 60 * 60 * 1000;
+
+export const LOGIN_HINT_COOKIE = "fdc_login_hint";
+export const LOGIN_HINT_MAX_AGE = 90 * 24 * 60 * 60;
 
 const STAGE_TTL_MS: Record<SessionStage, number> = {
   pending: 15 * 60 * 1000,
   verify: 15 * 60 * 1000,
   codes: 20 * 60 * 1000,
-  full: 18 * 60 * 60 * 1000,
+  full: FULL_SESSION_MS,
 };
 
 function bytesToB64url(bytes: Uint8Array): string {
@@ -51,6 +59,18 @@ export function stageExpiry(stage: SessionStage, now = Date.now()): number {
   return now + STAGE_TTL_MS[stage];
 }
 
+/**
+ * New expiry for a full session that has been in use for at least a day.
+ * Returns null when the cookie should stay as it is, including short sign-in stages.
+ */
+export function extendedFullExpiry(session: Pick<Session, "stage" | "exp">, now = Date.now()): number | null {
+  if (session.stage !== "full") return null;
+  if (session.exp <= now) return null;
+  const elapsed = FULL_SESSION_MS - (session.exp - now);
+  if (elapsed < ROLL_AFTER_MS) return null;
+  return now + FULL_SESSION_MS;
+}
+
 export async function createSession(session: Session): Promise<string> {
   const secret = sessionSecret();
   if (!secret) throw new Error("SESSION_SECRET is not set");
@@ -59,7 +79,10 @@ export async function createSession(session: Session): Promise<string> {
   return `${body}.${sig}`;
 }
 
-export async function readSession(token: string | undefined | null): Promise<Session | null> {
+export async function readSession(
+  token: string | undefined | null,
+  options?: { allowExpired?: boolean },
+): Promise<Session | null> {
   if (!token) return null;
   const secret = sessionSecret();
   if (!secret) return null;
@@ -77,9 +100,10 @@ export async function readSession(token: string | undefined | null): Promise<Ses
   try {
     const json = JSON.parse(new TextDecoder().decode(b64urlToBytes(body))) as Session;
     if (!json?.email || !json.stage || typeof json.exp !== "number") return null;
-    if (json.exp < Date.now()) return null;
+    if (!options?.allowExpired && json.exp < Date.now()) return null;
     if (json.demo && !demoMode()) return null;
     if (!json.demo && demoMode() === false && json.email === "demo@fdcav.com") return null;
+    if (!json.demo && !isAllowedEmail(json.email)) return null;
     return json;
   } catch {
     return null;
@@ -88,4 +112,17 @@ export async function readSession(token: string | undefined | null): Promise<Ses
 
 export function secureCookie(): boolean {
   return process.env.VERCEL === "1";
+}
+
+/** Persistent session cookie. maxAge and expires are both set so the browser keeps it after it closes. */
+export function sessionCookieOptions(expiresAtMs: number, now = Date.now()) {
+  const maxAge = Math.max(60, Math.floor((expiresAtMs - now) / 1000));
+  return {
+    httpOnly: true as const,
+    sameSite: "lax" as const,
+    path: "/",
+    secure: secureCookie(),
+    maxAge,
+    expires: new Date(now + maxAge * 1000),
+  };
 }

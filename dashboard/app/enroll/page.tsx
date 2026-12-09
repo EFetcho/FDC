@@ -4,6 +4,7 @@ import BackupCodes from "../../components/BackupCodes";
 import EnrollForm from "../../components/EnrollForm";
 import { ensurePendingSecret, formatSecret, previewBackupCodes, qrDataUrl } from "../../lib/auth-flow";
 import { currentSession } from "../../lib/cookies";
+import { accountGrant, homePath } from "../../lib/permissions";
 import { getUser } from "../../lib/user";
 
 export const dynamic = "force-dynamic";
@@ -11,12 +12,16 @@ export const dynamic = "force-dynamic";
 export default async function EnrollPage() {
   const session = await currentSession();
   if (!session) redirect("/login");
-  if (session.stage === "full") redirect("/");
+  const next = homePath(session.email);
+  if (session.stage === "full") redirect(next);
   if (session.stage === "verify") redirect("/verify");
 
   if (session.stage === "codes") {
     const user = await getUser(session.email);
     const codes = previewBackupCodes(user) ?? [];
+    const lost = accountGrant(session.email)
+      ? "Those codes are no longer on this page. If you did not save them, ask Eric to reset this authenticator."
+      : "Those codes are no longer on this page. Continue, then open Security and create a new set.";
     return (
       <AuthShell
         wide
@@ -24,13 +29,11 @@ export default async function EnrollPage() {
         lead="Each code works once if you do not have your authenticator. Store them somewhere that is not your phone."
       >
         {codes.length > 0 ? (
-          <BackupCodes codes={codes} />
+          <BackupCodes codes={codes} continueHref={next} />
         ) : (
           <>
-            <p className="warn">
-              Those codes are no longer on this page. Continue, then open Security and create a new set.
-            </p>
-            <BackupCodes codes={[]} continueHref="/" />
+            <p className="warn">{lost}</p>
+            <BackupCodes codes={[]} continueHref={next} />
           </>
         )}
       </AuthShell>
@@ -53,7 +56,7 @@ export default async function EnrollPage() {
       <img className="qr" src={qr} alt="Authenticator setup code" />
       <p className="quiet">Can’t scan? Enter this key by hand:</p>
       <p className="manual">{formatSecret(secret)}</p>
-      <EnrollForm />
+      <EnrollForm continueHref={next} />
       <form action="/api/auth/logout" method="post">
         <button className="text-btn" type="submit">
           Use a different Google account

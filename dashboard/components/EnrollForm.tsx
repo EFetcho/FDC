@@ -3,7 +3,7 @@
 import { useState } from "react";
 import BackupCodes from "./BackupCodes";
 
-export default function EnrollForm() {
+export default function EnrollForm({ continueHref = "/" }: { continueHref?: string }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -14,7 +14,7 @@ export default function EnrollForm() {
       <div>
         <h2 style={{ fontFamily: "var(--font-display), sans-serif", fontSize: 22 }}>Save your backup codes</h2>
         <p className="lead">Each code works once if you do not have your authenticator. Store them somewhere that is not your phone.</p>
-        <BackupCodes codes={codes} />
+        <BackupCodes codes={codes} continueHref={continueHref} />
       </div>
     );
   }

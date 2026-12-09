@@ -48,7 +48,7 @@ export const FOLLOW_UP_STATUSES = [
 
 export type FollowUpStatus = (typeof FOLLOW_UP_STATUSES)[number];
 
-export type Role = "ADMIN" | "SALES";
+export type Role = "ADMIN" | "SALES" | "WAREHOUSE";
 
 export type ActivityKind = "note" | "email" | "call" | "stage" | "followup" | "system";
 

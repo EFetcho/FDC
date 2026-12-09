@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { appOrigin, demoMode } from "../config";
-import { formatDayLabel, formatLongDate } from "../time";
+import { addDays, civilWeekday, diffDays, formatDayLabel, formatLongDate, isChicagoWeekend } from "../time";
 import { formatBirthdayDate, upcomingBirthdays, type UpcomingBirthday } from "./birthday";
 import { daysSince, formatMoney } from "./format";
 import { followUpStatus, isStaleQuote } from "./status";
@@ -22,9 +22,11 @@ export type SlackPayload = {
 export type ReminderPayload = SlackPayload & {
   empty: boolean;
   overdue: number;
+  dueThisWeekend: number;
   dueToday: number;
   stale: number;
   birthdaysToday: number;
+  birthdaysThisWeekend: number;
   birthdaysThisWeek: number;
 };
 
@@ -34,6 +36,20 @@ export type ReminderReport = {
   stale: Deal[];
   empty: boolean;
 };
+
+const WEEKEND_SKIP_REASON = "Skipped. Slack reminders run Monday through Friday. Pass force=1 to post on a weekend.";
+
+/** Saturday and Sunday in America/Chicago post nothing unless the URL has ?force=1. */
+export function skipWeekendReminder(url: string, now: Date): { skip: true; reason: string } | { skip: false } {
+  let force = false;
+  try {
+    force = new URL(url).searchParams.get("force") === "1";
+  } catch {
+    force = false;
+  }
+  if (force || !isChicagoWeekend(now)) return { skip: false };
+  return { skip: true, reason: WEEKEND_SKIP_REASON };
+}
 
 export function bearerMatches(header: string | null, secret: string | undefined): boolean {
   const expected = secret?.trim() ?? "";
@@ -98,7 +114,22 @@ export function collectReminders(db: CrmDb, today: string): ReminderReport {
   return { overdue, dueToday, stale, empty: overdue.length + dueToday.length + stale.length === 0 };
 }
 
-function dealLine(db: CrmDb, deal: Deal, today: string, origin: string, kind: "overdue" | "today" | "stale"): string {
+function isMonday(today: string): boolean {
+  return civilWeekday(today) === 1;
+}
+
+/** Saturday or Sunday immediately before this Monday. */
+function isThisWeekendDate(key: string, today: string): boolean {
+  if (!isMonday(today)) return false;
+  const delta = diffDays(key, today);
+  return delta === -1 || delta === -2;
+}
+
+function weekendDayLabel(key: string, today: string): string {
+  return formatDayLabel(key, today).replace(/^Yesterday · /, "");
+}
+
+function dealLine(db: CrmDb, deal: Deal, today: string, origin: string, kind: "overdue" | "weekend" | "today" | "stale"): string {
   const company = db.companies.find((item) => item.id === deal.companyId);
   const who = mentionFor(db, assigneeEmail(deal));
   const url = `${origin}/crm/deals/${deal.id}`;
@@ -109,14 +140,16 @@ function dealLine(db: CrmDb, deal: Deal, today: string, origin: string, kind: "o
   if (kind === "stale") {
     detail += ` · no activity for ${daysSince(deal.lastActivityAt, today)} days`;
   } else if (deal.followUpDate) {
-    const when = formatDayLabel(deal.followUpDate, today);
-    detail += kind === "overdue" ? ` · follow-up was ${when}` : ` · follow-up ${when}`;
+    const when = kind === "weekend"
+      ? `this weekend · ${weekendDayLabel(deal.followUpDate, today)}`
+      : formatDayLabel(deal.followUpDate, today);
+    detail += kind === "today" ? ` · follow-up ${when}` : ` · follow-up was ${when}`;
   }
   if (deal.followUpNote) detail += ` · ${slackEscape(deal.followUpNote)}`;
   return `*${name}*\n${detail}\n<${url}|Open deal>`;
 }
 
-function section(title: string, deals: Deal[], db: CrmDb, today: string, origin: string, kind: "overdue" | "today" | "stale"): SlackBlock[] {
+function section(title: string, deals: Deal[], db: CrmDb, today: string, origin: string, kind: "overdue" | "weekend" | "today" | "stale"): SlackBlock[] {
   if (deals.length === 0) return [];
   const shown = deals.slice(0, 15);
   const blocks: SlackBlock[] = [
@@ -166,9 +199,14 @@ export function reminderPayload(
 ): ReminderPayload {
   const origin = (options?.origin ?? appOrigin()).replace(/\/$/, "");
   const report = collectReminders(db, today);
+  const weekendDue = report.overdue.filter((deal) => deal.followUpDate != null && isThisWeekendDate(deal.followUpDate, today));
+  const overdue = report.overdue.filter((deal) => !weekendDue.includes(deal));
   const upcoming = upcomingBirthdays(db.contacts, db.companies, today);
   const todayBirthdays = upcoming.filter((row) => row.daysAway === 0);
   const weekBirthdays = upcoming.filter((row) => row.daysAway > 0);
+  const weekendBirthdays = isMonday(today)
+    ? upcomingBirthdays(db.contacts, db.companies, addDays(today, -2), 2)
+    : [];
   const dateLabel = formatLongDate(options?.now ?? new Date(`${today}T16:00:00Z`));
   const blocks: SlackBlock[] = [
     { type: "header", text: { type: "plain_text", text: options?.test ? "FDC sales follow-ups (test)" : "FDC sales follow-ups", emoji: true } },
@@ -180,7 +218,8 @@ export function reminderPayload(
       elements: [{ type: "mrkdwn", text: "Sent from CRM settings to confirm the Slack connection." }],
     });
   }
-  blocks.push(...section("Overdue", report.overdue, db, today, origin, "overdue"));
+  blocks.push(...section("Due this weekend", weekendDue, db, today, origin, "weekend"));
+  blocks.push(...section("Overdue", overdue, db, today, origin, "overdue"));
   blocks.push(...section("Due today", report.dueToday, db, today, origin, "today"));
   blocks.push(...section("Stale quotes", report.stale, db, today, origin, "stale"));
   if (report.empty) {
@@ -189,21 +228,30 @@ export function reminderPayload(
       text: { type: "mrkdwn", text: "Nothing is overdue, due today, or sitting stale on a quote." },
     });
   }
+  blocks.push(...birthdayBlocks(weekendBirthdays, "Birthdays this weekend", true));
   blocks.push(...birthdayBlocks(todayBirthdays, "Birthdays today", false));
   blocks.push(...birthdayBlocks(weekBirthdays, "Birthdays this week", true));
-  const counts = `${report.overdue.length} overdue, ${report.dueToday.length} due today, ${report.stale.length} stale quotes`;
+  const counts = [
+    weekendDue.length ? `${countLabel(weekendDue.length, "follow-up")} due this weekend` : "",
+    `${overdue.length} overdue`,
+    `${report.dueToday.length} due today`,
+    `${report.stale.length} stale quotes`,
+  ].filter(Boolean).join(", ");
   const birthdayNote = [
+    weekendBirthdays.length ? countLabel(weekendBirthdays.length, "birthday") + " this weekend" : "",
     todayBirthdays.length ? countLabel(todayBirthdays.length, "birthday") + " today" : "",
     weekBirthdays.length ? countLabel(weekBirthdays.length, "birthday") + " this week" : "",
   ].filter(Boolean);
   return {
     text: `FDC sales follow-ups: ${counts}${birthdayNote.length ? `, ${birthdayNote.join(", ")}` : ""}`,
     blocks,
-    empty: report.empty && todayBirthdays.length === 0 && weekBirthdays.length === 0,
-    overdue: report.overdue.length,
+    empty: report.empty && todayBirthdays.length === 0 && weekBirthdays.length === 0 && weekendBirthdays.length === 0,
+    overdue: overdue.length,
+    dueThisWeekend: weekendDue.length,
     dueToday: report.dueToday.length,
     stale: report.stale.length,
     birthdaysToday: todayBirthdays.length,
+    birthdaysThisWeekend: weekendBirthdays.length,
     birthdaysThisWeek: weekBirthdays.length,
   };
 }

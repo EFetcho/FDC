@@ -697,6 +697,9 @@ a { color: var(--link); }
 .google {
   background: var(--btn-bg);
   color: var(--btn-ink);
+  border: 0;
+  cursor: pointer;
+  font: inherit;
 }
 
 .google:hover { background: var(--btn-hover); }
