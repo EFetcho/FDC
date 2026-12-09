@@ -32,7 +32,8 @@ export async function GET(request: Request) {
     const profile = await fetchGoogleProfile(tokens.accessToken);
     if (!profile.emailVerified) return fail(request, "unverified", next);
     if (!crmEmailAllowed(profile.email)) return fail(request, "denied", next);
-    if (accountGrant(profile.email)) return sendToAuthenticator(request, profile.email);
+    const grant = accountGrant(profile.email);
+    if (grant && !grant.sections.includes("crm")) return sendToAuthenticator(request, profile.email);
     const db = await loadCrm();
     await ensureMember(db, { email: profile.email, name: profile.name });
     await recordSignIn({ email: profile.email, name: profile.name });

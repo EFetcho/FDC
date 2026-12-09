@@ -1,7 +1,7 @@
 import type { Role } from "../crm/types";
 import { adminEmails } from "../crm/access";
 import { canViewFinancials } from "../finance/access";
-import { accountGrant, grantAllows } from "../permissions";
+import { accountGrant } from "../permissions";
 
 export function isOwnerEmail(email: string): boolean {
   return adminEmails().includes(email.trim().toLowerCase());
@@ -9,7 +9,8 @@ export function isOwnerEmail(email: string): boolean {
 
 /** Warehouse crew, CRM admins, the owner emails (Eric), and listed warehouse accounts can open /warehouse. */
 export function canOpenWarehouse(input: { email: string; role: Role }): boolean {
-  if (grantAllows(input.email, "warehouse")) return true;
+  const grant = accountGrant(input.email);
+  if (grant) return grant.sections.includes("warehouse");
   if (input.role === "WAREHOUSE" || input.role === "ADMIN") return true;
   return isOwnerEmail(input.email);
 }
@@ -31,9 +32,10 @@ export function landingPath(input: { email: string; role: Role }, requested?: st
   if (grant) {
     if (requested === "/tasks" && grant.sections.includes("tasks")) return "/tasks";
     if (requested === "/warehouse" && grant.sections.includes("warehouse")) return "/warehouse";
+    if (requested === "/crm" && grant.sections.includes("crm")) return "/crm";
+    if (grant.sections.includes("crm")) return "/crm";
     if (grant.sections.includes("warehouse")) return "/warehouse";
     if (grant.sections.includes("tasks")) return "/tasks";
-    if (grant.sections.includes("crm")) return "/crm";
     return "/warehouse";
   }
   if (isWarehouseOnly(input)) return "/warehouse";

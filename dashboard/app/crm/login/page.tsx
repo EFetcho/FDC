@@ -77,7 +77,7 @@ export default async function CrmLoginPage({ searchParams }: { searchParams: Pro
             ) : null}
           </div>
           <p className="note" style={{ marginTop: 14 }}>
-            This sign-in is separate from the operations dashboard and does not ask for Gmail or Calendar access. nix@firstduecom.com is sent to the authenticator and does not open the CRM. <Link href="/login">Operations dashboard</Link>
+            This sign-in is separate from the operations dashboard and does not ask for Gmail or Calendar access. nix@firstduecom.com and ochoa@fdcav.com are sent to the authenticator and do not open the CRM. <Link href="/login">Operations dashboard</Link>
           </p>
         </section>
       </div>

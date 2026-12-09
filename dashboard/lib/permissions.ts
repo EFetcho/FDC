@@ -25,6 +25,18 @@ export const ACCOUNT_GRANTS: readonly AccountGrant[] = [
     title: "Senior Event Technician",
     sections: ["warehouse", "tasks"],
   },
+  {
+    email: "ochoa@fdcav.com",
+    name: "Nate Ochoa",
+    title: "Lead Audio Tech",
+    sections: ["warehouse", "tasks"],
+  },
+  {
+    email: "dajnowski@firstduecom.com",
+    name: "John Dajnowski",
+    title: "VP of Strategic Accounts",
+    sections: ["crm", "tasks"],
+  },
 ];
 
 export function accountGrant(email: string): AccountGrant | null {
@@ -38,10 +50,19 @@ export function grantAllows(email: string, section: Section): boolean {
   return Boolean(grant?.sections.includes(section));
 }
 
+/**
+ * CRM accounts keep the sales sign-in (no authenticator).
+ * Warehouse accounts use the operations authenticator and cannot open the CRM with that cookie.
+ */
+export function keepsCrmSignIn(email: string): boolean {
+  return Boolean(accountGrant(email)?.sections.includes("crm"));
+}
+
 /** Where a finished sign-in should land. Unlisted accounts stay on the operations home page. */
-export function homePath(email: string): "/warehouse" | "/tasks" | "/" {
+export function homePath(email: string): "/warehouse" | "/tasks" | "/crm" | "/" {
   const grant = accountGrant(email);
   if (!grant) return "/";
+  if (grant.sections.includes("crm")) return "/crm";
   if (grant.sections.includes("warehouse")) return "/warehouse";
   if (grant.sections.includes("tasks")) return "/tasks";
   return "/";
@@ -57,6 +78,21 @@ function isWarehouseSurface(pathname: string): boolean {
 
 function isTasksSurface(pathname: string): boolean {
   return pathname === "/tasks" || pathname.startsWith("/tasks/") || pathname === "/api/tasks" || pathname.startsWith("/api/tasks/");
+}
+
+function isCrmSurface(pathname: string): boolean {
+  return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
+}
+
+function isFinancePath(pathname: string): boolean {
+  return (
+    pathname === "/financials" ||
+    pathname.startsWith("/financials/") ||
+    pathname === "/api/finance" ||
+    pathname.startsWith("/api/finance/") ||
+    pathname === "/api/crm/finance" ||
+    pathname.startsWith("/api/crm/finance/")
+  );
 }
 
 /** Authenticator setup and sign-out. Backup-code and re-enroll APIs are settings, so they are not included. */
@@ -99,14 +135,16 @@ export function limitedMiddlewareDecision(pathname: string, stage: SessionStage,
   if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify" || pathname === "/crm/login") {
     return { type: "redirect", path: home };
   }
-  if (pathname === "/warehouse/login") return { type: "redirect", path: "/warehouse" };
-  if (pathname === "/tasks/login") return { type: "redirect", path: "/tasks" };
+  if (pathname === "/warehouse/login") return { type: "redirect", path: grantAllows(email, "warehouse") ? "/warehouse" : home };
+  if (pathname === "/tasks/login") return { type: "redirect", path: grantAllows(email, "tasks") ? "/tasks" : home };
   if (isAuthenticatorPath(pathname)) return { type: "next" };
 
-  const warehouse = isWarehouseSurface(pathname);
-  const tasks = isTasksSurface(pathname);
-  if (warehouse && grantAllows(email, "warehouse")) return { type: "next" };
-  if (tasks && grantAllows(email, "tasks")) return { type: "next" };
+  if (isFinancePath(pathname) && !grantAllows(email, "finance")) {
+    return api ? { type: "json", status: 403, error: "This account can't open financials." } : { type: "redirect", path: home };
+  }
+  if (isCrmSurface(pathname) && grantAllows(email, "crm")) return { type: "next" };
+  if (isWarehouseSurface(pathname) && grantAllows(email, "warehouse")) return { type: "next" };
+  if (isTasksSurface(pathname) && grantAllows(email, "tasks")) return { type: "next" };
   if (api) return { type: "json", status: 403, error: "This account can't open that." };
   return { type: "redirect", path: home };
 }

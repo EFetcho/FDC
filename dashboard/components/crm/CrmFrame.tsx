@@ -19,16 +19,17 @@ export default function CrmFrame({
   children: React.ReactNode;
 }) {
   const grant = accountGrant(session.email);
+  const crew = Boolean(grant && !grant.sections.includes("crm"));
   return (
     <CrmChrome
       session={{ name: session.name, role: session.role, demo: session.demo }}
       current={current}
-      showFinance={!grant && canViewFinancials({ email: session.email, role: session.role, demo: session.demo })}
+      showFinance={canViewFinancials({ email: session.email, role: session.role, demo: session.demo })}
       heading={heading}
       demoNote={demoNote}
       signOutNext={signOutNext}
-      limited={Boolean(grant)}
-      accountTitle={grant?.title}
+      limited={crew}
+      accountTitle={crew ? grant?.title : undefined}
     >
       {children}
     </CrmChrome>

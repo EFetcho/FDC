@@ -113,8 +113,8 @@ export async function readCrmSession(): Promise<CrmSession | null> {
   const jar = await cookies();
   const token = await readCrmToken(jar.get(COOKIE)?.value);
   if (!token) return null;
-  // Do not add a limited account to the CRM team. That would show them as Sales.
-  if (accountGrant(token.email)) {
+  // Warehouse accounts are not added to the CRM team. CRM accounts keep their saved role.
+  if (accountGrant(token.email) && !accountGrant(token.email)?.sections.includes("crm")) {
     return {
       email: token.email,
       name: token.name,

@@ -38,8 +38,10 @@ export function allowedEmails(): string[] {
 export function isAllowedEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
   if (allowedEmails().includes(normalized)) return true;
-  // Limited accounts are listed in code. They can sign in even when ALLOWED_EMAILS replaces the default.
-  return accountGrant(normalized) !== null;
+  // Warehouse accounts sign in here even when ALLOWED_EMAILS replaces the default.
+  // CRM accounts stay on the sales sign-in and are not added to this list.
+  const grant = accountGrant(normalized);
+  return Boolean(grant && !grant.sections.includes("crm"));
 }
 
 export function sheetId(): string {
