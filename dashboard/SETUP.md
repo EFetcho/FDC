@@ -53,7 +53,9 @@ The consent screen is the page Google shows when you click “Sign in with Googl
 
 **Best choice, if this Google account is a company Google Workspace account you manage:** choose **Internal**. People outside the company cannot sign in, Google will not show an “unverified app” warning, and the connection does not expire every 7 days.
 
-**If Internal is not available:** choose **External**. Leave the app in **Testing**. Do not click Publish. A private tool does not need Google’s public review, and publishing would start a long verification process because Gmail access is restricted.
+The live site already uses this choice. Google Cloud project `fdc-dashboard-514717` is **Internal**. Company Workspace accounts sign in without being added as test users. Do not switch that project to External.
+
+**If Internal is not available** on a new project you are creating: choose **External**. Leave the app in **Testing**. Do not click Publish. A private tool does not need Google’s public review, and publishing would start a long verification process because Gmail access is restricted.
 
 6. Contact email: your own email.
 7. Agree to the user data policy and finish creating the app.
@@ -257,7 +259,7 @@ The sheet id is `1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc`, tab `Project Tra
 
 ## 10. The 7-day Google limit
 
-This only applies when the Google app is **External** and still in **Testing**.
+This only applies when the Google app is **External** and still in **Testing**. The live project `fdc-dashboard-514717` is **Internal**, so dash.firstduecom.com does not have this 7-day limit and does not use test users.
 
 Google expires that permission about 7 days after you click Allow. The dashboard will then say Google access expired. Use **Reconnect Google**, or sign out, sign in, and click Allow again. Your authenticator stays set up if you reconnect without signing out. You only repeat the Google Allow screen.
 
@@ -272,7 +274,7 @@ A daily password prompt is a different setting. **Google Cloud session control**
 | What you see | What to do |
 | --- | --- |
 | “That Google account cannot open this dashboard” | Sign in with `fetcho@fdcav.com` or `fetcho@firstduecom.com`. |
-| Google says access is blocked, and the account is not a test user | Add that email under Audience → Test users, or switch the app to Internal. |
+| Google says access is blocked, and the account is not a test user | The live app is Internal, so this is not a missing test user. The Google account has to be in the company Workspace. Test users apply only to a new External app. |
 | Tasks says the token was not accepted | Copy the Todoist token again. Update `TODOIST_API_TOKEN` in Vercel. Redeploy. |
 | The data store is not connected | Check the Upstash URL and token in Vercel, then redeploy. |
 | The site opens the `vercel.app` address and Google sign-in fails | Use `https://dash.firstduecom.com` only. |

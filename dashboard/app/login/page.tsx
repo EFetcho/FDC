@@ -74,7 +74,7 @@ export default async function LoginPage({
       </div>
       <p className="note" style={{ marginTop: 14 }}>
         fetcho@fdcav.com and fetcho@firstduecom.com can open the whole dashboard, unless ALLOWED_EMAILS says otherwise.
-        nix@firstduecom.com can sign in too, then only Warehouse and Tasks. This dashboard never sends email.
+        nix@firstduecom.com and ochoa@fdcav.com can sign in too, then only Warehouse and Tasks. This dashboard never sends email.
       </p>
     </AuthShell>
   );

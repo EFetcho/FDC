@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { googleAuthUrl } from "./auth-flow.ts";
 import { GOOGLE_SCOPES, IDENTITY_SCOPES, isAllowedEmail } from "./config.ts";
-import { resolveRole } from "./crm/access.ts";
+import { crmEmailAllowed, resolveRole } from "./crm/access.ts";
 import { canViewFinancials } from "./finance/access.ts";
 import { accountGrant, grantAllows, homePath, limitedMiddlewareDecision } from "./permissions.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath, warehouseMenu } from "./warehouse/access.ts";
 
 const NIX = "nix@firstduecom.com";
+const OCHOA = "ochoa@fdcav.com";
+const DAJNOWSKI = "dajnowski@firstduecom.com";
 const ERIC = "fetcho@fdcav.com";
 
 test("John Nix is warehouse and tasks only, and Eric is not limited", () => {
@@ -47,14 +49,22 @@ test("a saved CRM role cannot widen Nix, and Eric's stored role still wins", () 
   assert.equal(landingPath({ email: ERIC, role: "ADMIN" }, null), "/crm");
 });
 
-test("Nix can sign in when ALLOWED_EMAILS lists only Eric", () => {
+test("Nix and Ochoa can sign in when ALLOWED_EMAILS lists only Eric", () => {
   const previous = process.env.ALLOWED_EMAILS;
+  const previousDomains = process.env.ALLOWED_DOMAINS;
   process.env.ALLOWED_EMAILS = "fetcho@fdcav.com,fetcho@firstduecom.com";
+  delete process.env.ALLOWED_DOMAINS;
   assert.equal(isAllowedEmail(NIX), true);
+  assert.equal(isAllowedEmail(OCHOA), true);
+  assert.equal(isAllowedEmail(DAJNOWSKI), false);
   assert.equal(isAllowedEmail(ERIC), true);
   assert.equal(isAllowedEmail("other@gmail.com"), false);
+  assert.equal(crmEmailAllowed(DAJNOWSKI), true);
+  assert.equal(crmEmailAllowed(OCHOA), true);
   if (previous === undefined) delete process.env.ALLOWED_EMAILS;
   else process.env.ALLOWED_EMAILS = previous;
+  if (previousDomains === undefined) delete process.env.ALLOWED_DOMAINS;
+  else process.env.ALLOWED_DOMAINS = previousDomains;
 });
 
 test("Nix cannot open financials even if his email is added to CRM_ADMIN_EMAILS", () => {
@@ -110,6 +120,72 @@ test("a finished Nix session is blocked from every other page and API", () => {
     assert.equal(decision.type, "json", path);
     if (decision.type === "json") assert.equal(decision.status, 403);
   }
+});
+
+test("Nate Ochoa has the same Warehouse and Tasks limits as John Nix", () => {
+  const ochoa = accountGrant(OCHOA);
+  assert.equal(ochoa?.name, "Nate Ochoa");
+  assert.equal(ochoa?.title, "Lead Audio Tech");
+  assert.deepEqual(ochoa?.sections, accountGrant(NIX)?.sections);
+  assert.equal(resolveRole(OCHOA, [{ email: OCHOA, name: "Nate Ochoa", role: "ADMIN", slackUserId: "" }]), "WAREHOUSE");
+  assert.equal(canOpenWarehouse({ email: OCHOA, role: "SALES" }), true);
+  assert.equal(isWarehouseOnly({ email: OCHOA, role: "SALES" }), true);
+  assert.equal(homePath(OCHOA), "/warehouse");
+  assert.equal(landingPath({ email: OCHOA, role: "SALES" }, "/tasks"), "/tasks");
+  assert.equal(landingPath({ email: OCHOA, role: "SALES" }, "/crm"), "/warehouse");
+  assert.equal(canViewFinancials({ email: OCHOA, role: "ADMIN" }), false);
+  assert.equal(limitedMiddlewareDecision("/warehouse", "full", OCHOA).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/tasks", "full", OCHOA).type, "next");
+  assert.deepEqual(limitedMiddlewareDecision("/crm", "full", OCHOA), { type: "redirect", path: "/warehouse" });
+  assert.equal(limitedMiddlewareDecision("/api/dashboard", "full", OCHOA).type, "json");
+  assert.equal(limitedMiddlewareDecision("/api/crm/deals", "full", OCHOA).type, "json");
+  assert.equal(limitedMiddlewareDecision("/financials", "full", OCHOA).type, "redirect");
+  const menu = warehouseMenu({ email: OCHOA, role: "SALES", demo: false });
+  assert.equal(menu.showOps, false);
+  assert.equal(menu.showFinance, false);
+  assert.equal(menu.showTasks, true);
+  assert.equal(menu.quotes, false);
+});
+
+test("John Dajnowski keeps the sales CRM and gains Tasks without warehouse or operations", () => {
+  const john = accountGrant(DAJNOWSKI);
+  assert.equal(john?.name, "John Dajnowski");
+  assert.equal(john?.title, "VP of Strategic Accounts");
+  assert.deepEqual(john?.sections, ["crm", "tasks"]);
+  assert.equal(grantAllows(DAJNOWSKI, "crm"), true);
+  assert.equal(grantAllows(DAJNOWSKI, "tasks"), true);
+  assert.equal(grantAllows(DAJNOWSKI, "warehouse"), false);
+  assert.equal(grantAllows(DAJNOWSKI, "operations"), false);
+  assert.equal(grantAllows(DAJNOWSKI, "finance"), false);
+  assert.equal(grantAllows(DAJNOWSKI, "admin"), false);
+  const sales = [{ email: DAJNOWSKI, name: "John Dajnowski", role: "SALES" as const, slackUserId: "" }];
+  const admin = [{ email: DAJNOWSKI, name: "John Dajnowski", role: "ADMIN" as const, slackUserId: "" }];
+  assert.equal(resolveRole(DAJNOWSKI, sales), "SALES");
+  assert.equal(resolveRole(DAJNOWSKI, admin), "ADMIN");
+  assert.equal(resolveRole(DAJNOWSKI, []), "SALES");
+  assert.equal(canOpenWarehouse({ email: DAJNOWSKI, role: "SALES" }), false);
+  assert.equal(canOpenWarehouse({ email: DAJNOWSKI, role: "ADMIN" }), false);
+  assert.equal(isWarehouseOnly({ email: DAJNOWSKI, role: "SALES" }), false);
+  assert.equal(homePath(DAJNOWSKI), "/crm");
+  assert.equal(landingPath({ email: DAJNOWSKI, role: "SALES" }, null), "/crm");
+  assert.equal(landingPath({ email: DAJNOWSKI, role: "SALES" }, "/tasks"), "/tasks");
+  assert.equal(landingPath({ email: DAJNOWSKI, role: "SALES" }, "/warehouse"), "/crm");
+  assert.equal(canViewFinancials({ email: DAJNOWSKI, role: "SALES" }), false);
+  assert.equal(canViewFinancials({ email: DAJNOWSKI, role: "ADMIN" }), false);
+  assert.equal(limitedMiddlewareDecision("/crm", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/crm/reports", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/crm/deals", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/tasks", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/tasks", "full", DAJNOWSKI).type, "next");
+  assert.deepEqual(limitedMiddlewareDecision("/warehouse", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.deepEqual(limitedMiddlewareDecision("/", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.deepEqual(limitedMiddlewareDecision("/financials", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.deepEqual(limitedMiddlewareDecision("/security", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.equal(limitedMiddlewareDecision("/api/dashboard", "full", DAJNOWSKI).type, "json");
+  assert.equal(limitedMiddlewareDecision("/api/action", "full", DAJNOWSKI).type, "json");
+  assert.equal(limitedMiddlewareDecision("/api/warehouse/refresh", "full", DAJNOWSKI).type, "json");
+  assert.equal(limitedMiddlewareDecision("/api/crm/finance", "full", DAJNOWSKI).type, "json");
+  assert.equal(limitedMiddlewareDecision("/api/crm/settings", "full", DAJNOWSKI).type, "next");
 });
 
 test("Nix cannot open warehouse or tasks until the authenticator is finished", () => {
