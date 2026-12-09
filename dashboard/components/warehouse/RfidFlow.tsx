@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RfidChange } from "../../lib/warehouse/changelog";
+import { ScanField, type ScanFieldHandle } from "./ScanField";
 
 type Tone = "ok" | "bad" | "dup" | "warn";
 
@@ -63,8 +64,8 @@ export default function RfidFlow({
   serialField: string;
   initialChanges: RfidChange[];
 }) {
-  const barcodeRef = useRef<HTMLInputElement>(null);
-  const tagRef = useRef<HTMLInputElement>(null);
+  const barcodeRef = useRef<ScanFieldHandle>(null);
+  const tagRef = useRef<ScanFieldHandle>(null);
   const [phase, setPhase] = useState<"barcode" | "tag" | "confirm">("barcode");
   const [banner, setBanner] = useState<{ tone: Tone; text: string } | null>(null);
   const [asset, setAsset] = useState<AssetHit | null>(null);
@@ -74,9 +75,10 @@ export default function RfidFlow({
   const [changes, setChanges] = useState(initialChanges);
 
   useEffect(() => {
+    if (busy) return;
     if (phase === "barcode") barcodeRef.current?.focus();
     if (phase === "tag") tagRef.current?.focus();
-  }, [phase]);
+  }, [phase, busy]);
 
   function show(tone: Tone, text: string) {
     setBanner({ tone, text });
@@ -99,7 +101,7 @@ export default function RfidFlow({
       if (data.ok !== true) {
         const tone = data.tone === "duplicate" ? "dup" : "bad";
         show(tone, String(data.message || data.error || "That barcode didn't match."));
-        barcodeRef.current?.select();
+        barcodeRef.current?.focus();
         return;
       }
       const row = (data.asset ?? {}) as Partial<AssetHit>;
@@ -135,7 +137,7 @@ export default function RfidFlow({
       if (data.ok !== true) {
         const tone = data.tone === "duplicate" ? "dup" : "bad";
         show(tone, String(data.message || data.error || "That tag can't be used."));
-        tagRef.current?.select();
+        tagRef.current?.focus();
         return;
       }
       const nextEpc = String(data.epc || code).toUpperCase();
@@ -221,7 +223,7 @@ export default function RfidFlow({
 
   return (
     <div className="wh-stack">
-      <p className="wh-lead">One asset at a time. Scan the barcode, then the new RFID tag. The scanner types the code and presses Enter.</p>
+      <p className="wh-lead">One asset at a time. Scan the barcode, then the new RFID tag. A scan submits on its own. Typing still needs Enter.</p>
       {banner ? (
         <p className={`wh-banner ${banner.tone}`} role="status">{banner.text}</p>
       ) : null}
@@ -230,13 +232,12 @@ export default function RfidFlow({
           className="wh-stack"
           onSubmit={(event) => {
             event.preventDefault();
-            const code = new FormData(event.currentTarget).get("code");
-            if (typeof code === "string") void onBarcode(code);
+            barcodeRef.current?.submit();
           }}
         >
           <label className="wh-field">
             Barcode
-            <input ref={barcodeRef} name="code" autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" aria-label="Barcode" />
+            <ScanField ref={barcodeRef} name="code" autoFocus aria-label="Barcode" disabled={busy} onScan={(code) => void onBarcode(code)} />
           </label>
           <button className="wh-go" type="submit" disabled={busy}>{busy ? "Looking up…" : "Look up barcode"}</button>
         </form>
@@ -257,13 +258,12 @@ export default function RfidFlow({
           className="wh-stack"
           onSubmit={(event) => {
             event.preventDefault();
-            const code = new FormData(event.currentTarget).get("epc");
-            if (typeof code === "string") void onTag(code);
+            tagRef.current?.submit();
           }}
         >
           <label className="wh-field">
             New RFID tag
-            <input ref={tagRef} name="epc" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="go" aria-label="RFID tag" />
+            <ScanField ref={tagRef} name="epc" autoFocus aria-label="RFID tag" disabled={busy} onScan={(code) => void onTag(code)} />
           </label>
           <button className="wh-go" type="submit" disabled={busy}>{busy ? "Checking…" : "Check tag"}</button>
           <button className="wh-secondary" type="button" onClick={() => { setPhase("barcode"); setAsset(null); }}>Back</button>
