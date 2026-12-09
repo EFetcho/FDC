@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "crypto";
 import QRCode from "qrcode";
 import { GOOGLE_SCOPES, appOrigin, isAllowedEmail } from "./config";
 import { backupCodeMatches, encryptString, decryptString, generateBackupCodes, hashBackupCode } from "./crypto";
-import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, secureCookie, stageExpiry } from "./session";
+import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, secureCookie, sessionCookieOptions, stageExpiry } from "./session";
 import { createTotpSecret, formatSecret, totpUri, verifyTotp } from "./totp";
 import type { SessionStage } from "./types";
 import {
@@ -48,10 +48,27 @@ export function chooseGooglePrompt(input: {
   loginHint?: string;
   hasRefreshToken: boolean;
 }): GoogleSignInPrompt {
-  if (input.forced === "consent" || input.forced === "select_account") return input.forced;
+  // `login` is ignored on purpose. It would make Google ask for the password every time.
+  if (input.forced === "consent" || input.forced === "select_account" || input.forced === "none") return input.forced;
   if (input.loginHint && input.hasRefreshToken) return "none";
-  if (input.loginHint && !input.hasRefreshToken) return "consent";
   return "select_account";
+}
+
+/**
+ * A finished dashboard session stays finished when the same person reconnects Google.
+ * A new browser still has to enter the authenticator.
+ */
+export function stageAfterGoogleSignIn(input: {
+  existing: { email?: string; stage?: string; demo?: boolean } | null;
+  email: string;
+  authenticatorEnrolled: boolean;
+}): "full" | "verify" | "pending" {
+  const email = input.email.trim().toLowerCase();
+  const current = input.existing?.email?.trim().toLowerCase();
+  if (input.existing && !input.existing.demo && input.existing.stage === "full" && current === email) {
+    return "full";
+  }
+  return input.authenticatorEnrolled ? "verify" : "pending";
 }
 
 export function loginHintFrom(
@@ -110,12 +127,9 @@ export async function attachSession(
     demo: Boolean(input.demo),
     exp: stageExpiry(input.stage),
   };
-  response.cookies.set("fdc_session", await createSession(session), {
-    ...cookieBase(),
-    maxAge: Math.max(60, Math.floor((session.exp - Date.now()) / 1000)),
-  });
+  response.cookies.set("fdc_session", await createSession(session), sessionCookieOptions(session.exp));
   if (!session.demo) {
-    response.cookies.set(LOGIN_HINT_COOKIE, session.email, { ...cookieBase(), maxAge: LOGIN_HINT_MAX_AGE });
+    response.cookies.set(LOGIN_HINT_COOKIE, session.email, sessionCookieOptions(Date.now() + LOGIN_HINT_MAX_AGE * 1000));
   }
   return response;
 }

@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
-import { OAUTH_PROMPT_COOKIE, attachSession, clearAuthCookies, oauthRetryPrompt, redirectTo } from "../../../../lib/auth-flow";
+import { OAUTH_PROMPT_COOKIE, attachSession, clearAuthCookies, oauthRetryPrompt, redirectTo, stageAfterGoogleSignIn } from "../../../../lib/auth-flow";
 import { appOrigin, isAllowedEmail } from "../../../../lib/config";
 import { exchangeCode, fetchGoogleProfile } from "../../../../lib/google";
+import { readSession } from "../../../../lib/session";
 import { getUser, readSecret, saveUser, writeSecret } from "../../../../lib/user";
 
 export const dynamic = "force-dynamic";
@@ -44,8 +45,14 @@ export async function GET(request: Request) {
     }
     await saveUser(user);
 
-    const stage = user.totpSecretEnc ? "verify" : "pending";
-    const response = await attachSession(redirectTo(request, stage === "verify" ? "/verify" : "/enroll"), {
+    const existing = await readSession(jar.get("fdc_session")?.value);
+    const stage = stageAfterGoogleSignIn({
+      existing,
+      email: profile.email,
+      authenticatorEnrolled: Boolean(user.totpSecretEnc),
+    });
+    const next = stage === "full" ? "/" : stage === "verify" ? "/verify" : "/enroll";
+    const response = await attachSession(redirectTo(request, next), {
       email: profile.email,
       name: profile.name,
       stage,

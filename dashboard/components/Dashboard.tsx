@@ -6,6 +6,12 @@ import ThemeToggle from "./ThemeToggle";
 import { eventTimeLabel } from "../lib/time";
 import type { DashboardData, DraftItem, FollowUpItem, ProjectItem, TaskItem } from "../lib/types";
 
+function googleNeedsReconnect(data: DashboardData): boolean {
+  return [data.calendar.error, data.drafts.error, data.followups.error, data.projects.error].some((message) =>
+    message?.includes("Google access expired"),
+  );
+}
+
 type Toast = { id: number; text: string; undo?: () => Promise<void> };
 
 async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -128,6 +134,13 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           </div>
         </header>
 
+        {googleNeedsReconnect(data) ? (
+          <p className="warn">
+            Google ended the saved connection, so the calendar and mail cannot refresh. Your dashboard sign-in can stay
+            as it is. <a href="/api/auth/google">Reconnect Google</a>
+          </p>
+        ) : null}
+
         <nav className="stats" aria-label="Summary">
           <Stat n={counts.events} label="Events" onClick={() => scrollTo("calendar")} />
           <Stat n={counts.tasks} label="Tasks" onClick={() => scrollTo("tasks")} />
@@ -140,11 +153,14 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           <section className="card" id="calendar">
             <header>
               <h2>Calendar</h2>
-              <p>Today, tomorrow, and the day after, Eastern Time. Only events on your calendar that you organize or are still attending. View only.</p>
+              <p>
+                Today, tomorrow, and the day after in America/Indiana/Indianapolis. Only your primary calendar,
+                including Lasso events on it. View only.
+              </p>
             </header>
             {data.calendar.error ? <p className="error">{data.calendar.error}</p> : null}
             {!data.calendar.error && data.calendar.days.length === 0 ? (
-              <p className="empty">Nothing of yours for the next 3 days.</p>
+              <p className="empty">Nothing on your calendar for these 3 days.</p>
             ) : null}
             {data.calendar.days.map((day) => (
               <div className="day" key={day.date}>

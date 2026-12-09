@@ -1,6 +1,6 @@
 # Set up the FDC operations dashboard
 
-This is the private dashboard at **dash.firstduecom.com**. It shows the next two weeks of Google Calendar, open Todoist tasks, Gmail drafts, inbox threads that need a reply, and open rows on the Project Tracker sheet.
+This is the private dashboard at **dash.firstduecom.com**. It shows today and the next two days of your own Google Calendar (America/Indiana/Indianapolis), open Todoist tasks, Gmail drafts, inbox threads that need a reply, and open rows on the Project Tracker sheet.
 
 You do not need to write any code. Work through the steps in order. Each step says what to click and what to copy.
 
@@ -192,7 +192,7 @@ This is the same place the other `firstduecom.com` records are edited. It is not
 
 1. Open [https://dash.firstduecom.com](https://dash.firstduecom.com).
 2. Click **Sign in with Google**.
-3. Choose `fetcho@fdcav.com` or `fetcho@firstduecom.com`. If both are yours, pick the one that can edit the Project Tracker sheet and that owns the calendar and Gmail you want to see. You can sign out and use the other later. Each account has its own authenticator setup.
+3. Choose `fetcho@fdcav.com` or `fetcho@firstduecom.com`. If both are yours, pick the one that can edit the Project Tracker sheet and that owns the Gmail you want to see. The calendar section reads the `fetcho@firstduecom.com` primary calendar either way, which is where the Lasso events are. You can sign out and use the other later. Each account has its own authenticator setup.
 4. Google asks you to allow Calendar, Gmail, and Sheets. Click **Allow**. After that, the dashboard keeps the connection and only asks again if Google drops it.
 
 If the app is External and still in Testing, Google shows a warning that the app is not verified. That is expected for a private tool:
@@ -216,7 +216,9 @@ Checking an item:
 - **Projects:** sets the Status cell to `closed` on the sheet. Undo sets it back to `open`. **Add project** appends a row.
 - **Calendar:** view only. Nothing is changed in Google Calendar.
 
-After the authenticator step, the dashboard keeps you signed in for 30 days. Opening the site extends that, so using it day to day does not ask for Google or the authenticator again. After 30 days away, both are required again. The sign-in cookie stays on this site and page scripts cannot read it.
+After the authenticator step, the dashboard keeps you signed in for 30 days. Opening the site extends that, so using it day to day does not ask for the authenticator again. After 30 days away, Google and the authenticator are both required again. The sign-in cookie stays on this site, it is kept after the browser closes, and page scripts cannot read it.
+
+If Google still asks for your password and 2-Step Verification every day, that is not this cookie. It is Google Workspace session control. A Workspace admin sets it in the Admin console under **Security → Access and data control → Google Cloud session control**. The longest interval there is 24 hours unless the admin turns on **Exempt trusted apps** and marks the FDC Dashboard OAuth client as **Trusted**. This site cannot override that. When it happens, use **Reconnect Google** on the dashboard. That repeats the Google step and leaves the dashboard sign-in in place.
 
 Follow-ups leave out newsletters and marketing mail. They also leave out QuickBooks estimates and invoices for fire departments, police departments, and sheriff’s offices (the emergency-services division). A QuickBooks invoice for an event client still shows up.
 
@@ -257,9 +259,11 @@ The sheet id is `1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc`, tab `Project Tra
 
 This only applies when the Google app is **External** and still in **Testing**.
 
-Google expires that permission about 7 days after you click Allow. The dashboard will then say Google access expired. Sign out, sign in, and click Allow again. Your authenticator stays set up. You only repeat the Google Allow screen.
+Google expires that permission about 7 days after you click Allow. The dashboard will then say Google access expired. Use **Reconnect Google**, or sign out, sign in, and click Allow again. Your authenticator stays set up if you reconnect without signing out. You only repeat the Google Allow screen.
 
 Moving the Google Cloud project to **Internal** (step 1c, Workspace) removes this 7-day limit. Do not click Publish on an External app to try to avoid it. Publishing a private Gmail app starts Google’s verification review.
+
+A daily password prompt is a different setting. **Google Cloud session control** (see the sign-in section above) can require Google reauthentication as often as every hour and at most every 24 hours, unless the OAuth client is a trusted app. The 30-day dashboard cookie does not change that.
 
 ---
 

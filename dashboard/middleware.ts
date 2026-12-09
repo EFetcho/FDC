@@ -1,22 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, secureCookie } from "./lib/session";
+import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, sessionCookieOptions } from "./lib/session";
 import type { Session } from "./lib/types";
-
-function cookieBase() {
-  return { httpOnly: true, sameSite: "lax" as const, path: "/", secure: secureCookie() };
-}
 
 async function finish(response: NextResponse, request: NextRequest, session: Session | null): Promise<NextResponse> {
   if (!session || session.stage !== "full") return response;
   const exp = extendedFullExpiry(session);
   if (exp !== null) {
-    response.cookies.set("fdc_session", await createSession({ ...session, exp }), {
-      ...cookieBase(),
-      maxAge: Math.max(60, Math.floor((exp - Date.now()) / 1000)),
-    });
+    response.cookies.set("fdc_session", await createSession({ ...session, exp }), sessionCookieOptions(exp));
   }
   if (!session.demo && (exp !== null || !request.cookies.get(LOGIN_HINT_COOKIE)?.value)) {
-    response.cookies.set(LOGIN_HINT_COOKIE, session.email, { ...cookieBase(), maxAge: LOGIN_HINT_MAX_AGE });
+    response.cookies.set(LOGIN_HINT_COOKIE, session.email, sessionCookieOptions(Date.now() + LOGIN_HINT_MAX_AGE * 1000));
   }
   return response;
 }

@@ -4,6 +4,11 @@ import { getUser, readSecret, saveUser, writeSecret } from "./user";
 type CachedToken = { token: string; exp: number };
 
 const cache = globalThis as unknown as { __fdcAccess?: Map<string, CachedToken> };
+const refreshing = new Map<string, Promise<string>>();
+
+/** Shown when the refresh token is missing or Google has rejected it. */
+export const GOOGLE_ACCESS_EXPIRED =
+  "Google access expired. Reconnect Google, or sign out and sign in again. A Testing app does this about every 7 days. Google Workspace session control does this about every day (Admin console → Security → Access and data control → Google Cloud session control), and this site cannot lengthen that limit.";
 
 function tokens(): Map<string, CachedToken> {
   if (!cache.__fdcAccess) cache.__fdcAccess = new Map();
@@ -89,7 +94,7 @@ async function refreshAccessToken(email: string): Promise<string> {
   const user = await getUser(email);
   const refresh = user.refreshTokenEnc ? readSecret(user.refreshTokenEnc) : null;
   if (!refresh) {
-    throw new UserFacingError("Google is not connected. Sign out, then sign in again and allow Calendar, Gmail, and Sheets.");
+    throw new UserFacingError(GOOGLE_ACCESS_EXPIRED);
   }
   const body = new URLSearchParams({
     client_id: clientId(),
@@ -111,9 +116,12 @@ async function refreshAccessToken(email: string): Promise<string> {
   };
   if (!response.ok || !json.access_token) {
     if (json.error === "invalid_grant") {
-      throw new UserFacingError(
-        "Google access expired. Sign out and sign in again. If the Google app is still in Testing, this happens about every 7 days.",
-      );
+      if (user.refreshTokenEnc) {
+        delete user.refreshTokenEnc;
+        await saveUser(user);
+      }
+      forgetAccessToken(email);
+      throw new UserFacingError(GOOGLE_ACCESS_EXPIRED);
     }
     throw new UserFacingError("Could not reach Google. Try again in a minute.");
   }
@@ -129,7 +137,13 @@ async function refreshAccessToken(email: string): Promise<string> {
 export async function getAccessToken(email: string): Promise<string> {
   const cached = tokens().get(email);
   if (cached && cached.exp > Date.now() + 60_000) return cached.token;
-  return refreshAccessToken(email);
+  const pending = refreshing.get(email);
+  if (pending) return pending;
+  const promise = refreshAccessToken(email).finally(() => {
+    refreshing.delete(email);
+  });
+  refreshing.set(email, promise);
+  return promise;
 }
 
 export function forgetAccessToken(email: string): void {
@@ -140,17 +154,16 @@ async function readGoogleError(response: Response): Promise<never> {
   const text = await response.text();
   console.error("Google API error", response.status, text.slice(0, 500));
   if (response.status === 401 || text.includes("invalid_grant")) {
-    throw new UserFacingError(
-      "Google access expired. Sign out and sign in again. If the Google app is still in Testing, this happens about every 7 days.",
-    );
+    throw new UserFacingError(GOOGLE_ACCESS_EXPIRED);
   }
   if (response.status === 403) {
     throw new UserFacingError(
       "Google blocked this. Sign out, sign in again, and allow Calendar, Gmail, and Sheets. The project sheet must be shared with that same Google account as an editor.",
+      403,
     );
   }
   if (response.status === 404) {
-    throw new UserFacingError("Google could not find that item. It may have been deleted already.");
+    throw new UserFacingError("Google could not find that item. It may have been deleted already.", 404);
   }
   throw new UserFacingError(`Google returned an error (${response.status}). Try again in a minute.`);
 }
