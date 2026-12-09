@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { accountGrant, limitedMiddlewareDecision } from "./lib/permissions";
 import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, sessionCookieOptions } from "./lib/session";
 import type { Session } from "./lib/types";
 
@@ -40,6 +41,16 @@ function skipsOperationsSession(pathname: string): boolean {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
+
+  const early = await readSession(request.cookies.get("fdc_session")?.value);
+  if (early && accountGrant(early.email)) {
+    const decision = limitedMiddlewareDecision(pathname, early.stage, early.email);
+    if (decision.type === "json") return NextResponse.json({ error: decision.error }, { status: decision.status });
+    if (decision.type === "redirect") {
+      return finish(NextResponse.redirect(new URL(decision.path, request.url)), request, early.stage === "full" ? early : null);
+    }
+    return finish(NextResponse.next(), request, early.stage === "full" ? early : null);
+  }
   // Owner check happens on the page. Send strangers to sign-in before any HTML.
   if (pathname === "/financials") {
     const ops = await readSession(request.cookies.get("fdc_session")?.value);

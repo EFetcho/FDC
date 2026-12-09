@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { demoMode, sessionSecret } from "../../../lib/config";
 import { allowedDomains } from "../../../lib/crm/access";
+import { currentSession } from "../../../lib/cookies";
+import { accountGrant } from "../../../lib/permissions";
 import { canOpenWarehouse } from "../../../lib/warehouse/access";
 import { readWarehouseViewer } from "../../../lib/warehouse/guard";
 
@@ -18,8 +20,15 @@ const ERRORS: Record<string, string> = {
 
 export default async function WarehouseLoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const viewer = await readWarehouseViewer();
-  if (viewer && canOpenWarehouse(viewer)) redirect("/warehouse");
-  if (viewer?.role === "SALES") redirect("/crm");
+  if (viewer && canOpenWarehouse(viewer)) {
+    if (accountGrant(viewer.email)) {
+      const ops = await currentSession();
+      if (ops?.stage === "full" && ops.email.toLowerCase() === viewer.email.toLowerCase()) redirect("/warehouse");
+    } else {
+      redirect("/warehouse");
+    }
+  }
+  if (viewer?.role === "SALES" && !accountGrant(viewer.email)) redirect("/crm");
 
   const params = await searchParams;
   const error = params.error ? ERRORS[params.error] : undefined;
@@ -82,7 +91,7 @@ export default async function WarehouseLoginPage({ searchParams }: { searchParam
             ) : null}
           </div>
           <p className="note" style={{ marginTop: 14 }}>
-            Same Google sign-in as the sales CRM. It does not ask for an authenticator code. <Link href="/crm/login">Sales CRM</Link>
+            Same Google sign-in as the sales CRM. Warehouse crew do not use the authenticator. nix@firstduecom.com continues to the authenticator and then sees Warehouse and Tasks only. <Link href="/crm/login">Sales CRM</Link>
           </p>
         </section>
       </div>

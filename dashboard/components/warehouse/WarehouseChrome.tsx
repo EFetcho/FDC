@@ -13,6 +13,9 @@ export default function WarehouseChrome({
   sample,
   showOps,
   showFinance,
+  showTasks = false,
+  accountTitle,
+  signOutOps = false,
   title,
   children,
 }: {
@@ -22,10 +25,14 @@ export default function WarehouseChrome({
   sample?: boolean;
   showOps: boolean;
   showFinance: boolean;
+  showTasks?: boolean;
+  accountTitle?: string;
+  signOutOps?: boolean;
   title: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const who = accountTitle ? `${name} · ${accountTitle}` : `${name} · ${roleLabel(role)}`;
   return (
     <>
       {demo ? (
@@ -50,15 +57,16 @@ export default function WarehouseChrome({
         </header>
         {open ? (
           <div className="wh-drawer" id="warehouse-menu">
-            <p className="quiet">{name} · {roleLabel(role)}</p>
+            <p className="quiet">{who}</p>
             <Link href="/warehouse" onClick={() => setOpen(false)}>Jobs</Link>
             <Link href="/warehouse/rfid" onClick={() => setOpen(false)}>RFID transition</Link>
+            {showTasks ? <Link href="/tasks" onClick={() => setOpen(false)}>Tasks</Link> : null}
             {showOps ? <Link href="/">Operations</Link> : null}
             {showOps ? <Link href="/crm">Sales CRM</Link> : null}
             {showFinance ? <Link href="/financials">Financials</Link> : null}
             <ThemeToggle />
-            <form action="/api/crm/auth/logout" method="post">
-              <input type="hidden" name="next" value="/warehouse/login" />
+            <form action={signOutOps ? "/api/auth/logout" : "/api/crm/auth/logout"} method="post">
+              {signOutOps ? null : <input type="hidden" name="next" value="/warehouse/login" />}
               <button className="wh-go" type="submit">Sign out</button>
             </form>
           </div>

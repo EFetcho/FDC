@@ -3,8 +3,7 @@ import RfPower from "../../../components/warehouse/RfPower";
 import RfidFlow from "../../../components/warehouse/RfidFlow";
 import WarehouseChrome from "../../../components/warehouse/WarehouseChrome";
 import { RF_POWER } from "../../../lib/warehouse/rf-power";
-import { canViewFinancials } from "../../../lib/finance/access";
-import { isWarehouseOnly } from "../../../lib/warehouse/access";
+import { warehouseMenu } from "../../../lib/warehouse/access";
 import { loadChanges } from "../../../lib/warehouse/changelog";
 import { requireWarehousePage } from "../../../lib/warehouse/guard";
 import { lassoBase, lassoConfigured, lassoWritesEnabled, serialField, stencilField } from "../../../lib/warehouse/lasso";
@@ -13,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RfidPage() {
   const viewer = await requireWarehousePage();
-  const warehouseOnly = isWarehouseOnly(viewer);
+  const menu = warehouseMenu(viewer);
   const changes = (await loadChanges()).slice(0, 8);
   return (
     <WarehouseChrome
@@ -21,8 +20,11 @@ export default async function RfidPage() {
       role={viewer.role}
       demo={viewer.demo}
       sample={!lassoConfigured()}
-      showOps={!warehouseOnly}
-      showFinance={!warehouseOnly && canViewFinancials({ email: viewer.email, role: viewer.role, demo: viewer.demo })}
+      showOps={menu.showOps}
+      showFinance={menu.showFinance}
+      showTasks={menu.showTasks}
+      accountTitle={menu.accountTitle}
+      signOutOps={menu.signOutOps}
       title="RFID transition"
     >
       <p className="wh-lead"><Link href="/warehouse">Jobs</Link></p>

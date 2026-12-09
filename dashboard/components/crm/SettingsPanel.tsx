@@ -64,6 +64,7 @@ export default function SettingsPanel({
           <p><strong>CRM_ADMIN_EMAILS</strong></p>
           <p>{admins.join(", ")}. A person already saved on the team keeps the role shown below.</p>
           <p className="quiet">Change these in Vercel, then redeploy. The operations dashboard still uses ALLOWED_EMAILS as its own sign-in list.</p>
+          <p className="quiet">John Nix (nix@firstduecom.com) is limited in the app code to Warehouse and Tasks. A role saved here does not open the CRM, financials, or the operations home page for that account.</p>
         </section>
         <section className="card">
           <header>

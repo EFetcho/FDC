@@ -1,8 +1,7 @@
 import Link from "next/link";
 import WarehouseChrome from "../../components/warehouse/WarehouseChrome";
 import PullToRefresh, { RefreshButton } from "../../components/warehouse/PullToRefresh";
-import { isWarehouseOnly } from "../../lib/warehouse/access";
-import { canViewFinancials } from "../../lib/finance/access";
+import { warehouseMenu } from "../../lib/warehouse/access";
 import { formatWhen } from "../../lib/time";
 import { requireWarehousePage } from "../../lib/warehouse/guard";
 import { loadJobList } from "../../lib/warehouse/jobs";
@@ -17,11 +16,11 @@ export default async function WarehousePage({
   searchParams: Promise<{ tab?: string; quoting?: string }>;
 }) {
   const viewer = await requireWarehousePage();
+  const menu = warehouseMenu(viewer);
   const params = await searchParams;
   const kind: JobKind = params.tab === "returns" ? "return" : "pull";
-  const quoting = params.quoting === "1";
+  const quoting = menu.quotes && params.quoting === "1";
   const list = await loadJobList(kind, quoting);
-  const warehouseOnly = isWarehouseOnly(viewer);
   const tabHref = (next: "pulls" | "returns") => {
     const query = new URLSearchParams();
     if (next === "returns") query.set("tab", "returns");
@@ -43,8 +42,11 @@ export default async function WarehousePage({
       role={viewer.role}
       demo={viewer.demo}
       sample={!lassoConfigured()}
-      showOps={!warehouseOnly}
-      showFinance={!warehouseOnly && canViewFinancials({ email: viewer.email, role: viewer.role, demo: viewer.demo })}
+      showOps={menu.showOps}
+      showFinance={menu.showFinance}
+      showTasks={menu.showTasks}
+      accountTitle={menu.accountTitle}
+      signOutOps={menu.signOutOps}
       title="Warehouse"
     >
       <div className="wh-tabs" role="tablist" aria-label="Pulls or returns">
@@ -52,9 +54,11 @@ export default async function WarehousePage({
         <Link href={tabHref("returns")} aria-current={kind === "return" ? "page" : undefined}>Returns</Link>
       </div>
       <div className="wh-tools">
-        <Link className="wh-chip" href={quotingHref} aria-pressed={quoting}>
-          {quoting ? "Showing quotes" : "Confirmed only"}
-        </Link>
+        {menu.quotes ? (
+          <Link className="wh-chip" href={quotingHref} aria-pressed={quoting}>
+            {quoting ? "Showing quotes" : "Confirmed only"}
+          </Link>
+        ) : null}
         <RefreshButton />
       </div>
       <p className="wh-updated">Updated {formatWhen(new Date(list.fetchedAt))}</p>

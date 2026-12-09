@@ -5,13 +5,12 @@ import StartJob from "../../../components/warehouse/StartJob";
 import WarehouseChrome from "../../../components/warehouse/WarehouseChrome";
 import { RF_POWER } from "../../../lib/warehouse/rf-power";
 import type { JobStart } from "../../../lib/warehouse/starts";
-import { canViewFinancials } from "../../../lib/finance/access";
 import { dateKey, formatWhen } from "../../../lib/time";
-import { isWarehouseOnly } from "../../../lib/warehouse/access";
+import { warehouseMenu } from "../../../lib/warehouse/access";
 import { requireWarehousePage } from "../../../lib/warehouse/guard";
 import { loadJob } from "../../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../../lib/warehouse/lasso";
-import { statusLabel, whenLabel } from "../../../lib/warehouse/orders";
+import { includeStatus, statusLabel, whenLabel } from "../../../lib/warehouse/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +27,13 @@ export default async function WarehouseJobPage({
   searchParams: Promise<{ kind?: string }>;
 }) {
   const viewer = await requireWarehousePage();
+  const menu = warehouseMenu(viewer);
   const { orderId } = await params;
   const query = await searchParams;
   const job = await loadJob(orderId);
   if (!job) notFound();
+  if (!menu.quotes && !includeStatus(job.order.statusId, false)) notFound();
   const today = dateKey(new Date());
-  const warehouseOnly = isWarehouseOnly(viewer);
   const from = query.kind === "return" ? "Returns" : "Pulls";
 
   return (
@@ -42,8 +42,11 @@ export default async function WarehouseJobPage({
       role={viewer.role}
       demo={viewer.demo}
       sample={!lassoConfigured()}
-      showOps={!warehouseOnly}
-      showFinance={!warehouseOnly && canViewFinancials({ email: viewer.email, role: viewer.role, demo: viewer.demo })}
+      showOps={menu.showOps}
+      showFinance={menu.showFinance}
+      showTasks={menu.showTasks}
+      accountTitle={menu.accountTitle}
+      signOutOps={menu.signOutOps}
       title={job.order.eventName || job.order.name}
     >
       <p className="wh-lead">

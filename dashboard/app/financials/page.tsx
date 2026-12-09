@@ -3,6 +3,7 @@ import CrmFrame from "../../components/crm/CrmFrame";
 import FinanceChrome from "../../components/finance/FinanceChrome";
 import Financials from "../../components/finance/Financials";
 import { canViewFinancials, financeDenialPath } from "../../lib/finance/access";
+import { accountGrant, homePath } from "../../lib/permissions";
 import { isWarehouseOnly } from "../../lib/warehouse/access";
 import { financePrincipal } from "../../lib/finance/guard";
 import { loadFinance } from "../../lib/finance/snapshot";
@@ -24,6 +25,7 @@ const HEADING = {
 export default async function FinancialsPage() {
   const principal = await financePrincipal();
   if (!principal) redirect("/login");
+  if (accountGrant(principal.email)) redirect(homePath(principal.email));
   if (principal.role !== "owner" && isWarehouseOnly({ email: principal.email, role: principal.role })) redirect("/warehouse");
   if (!canViewFinancials(principal)) redirect(financeDenialPath(principal.source));
 

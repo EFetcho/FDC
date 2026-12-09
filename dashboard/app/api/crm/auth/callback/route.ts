@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { appOrigin, demoMode } from "../../../../../lib/config";
 import { exchangeCode, fetchGoogleProfile } from "../../../../../lib/google";
 import { crmEmailAllowed, resolveRole } from "../../../../../lib/crm/access";
+import { accountGrant } from "../../../../../lib/permissions";
+import { LOGIN_HINT_COOKIE, sessionCookieOptions } from "../../../../../lib/session";
 import { landingPath } from "../../../../../lib/warehouse/access";
 import { ensureMember, loadCrm, recordSignIn } from "../../../../../lib/crm/db";
 import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
@@ -30,6 +32,7 @@ export async function GET(request: Request) {
     const profile = await fetchGoogleProfile(tokens.accessToken);
     if (!profile.emailVerified) return fail(request, "unverified", next);
     if (!crmEmailAllowed(profile.email)) return fail(request, "denied", next);
+    if (accountGrant(profile.email)) return sendToAuthenticator(request, profile.email);
     const db = await loadCrm();
     await ensureMember(db, { email: profile.email, name: profile.name });
     await recordSignIn({ email: profile.email, name: profile.name });
@@ -46,6 +49,17 @@ export async function GET(request: Request) {
     console.error("CRM sign-in failed", error instanceof Error ? error.message : error);
     return fail(request, "oauth", next);
   }
+}
+
+function sendToAuthenticator(request: Request, email: string) {
+  const response = NextResponse.redirect(
+    new URL(`/api/auth/google?access=identity&login_hint=${encodeURIComponent(email)}`, appOrigin(request)),
+  );
+  response.cookies.set("fdc_crm_state", "", crmCookieOptions(0));
+  response.cookies.set("fdc_crm_verifier", "", crmCookieOptions(0));
+  response.cookies.set("fdc_crm_next", "", crmCookieOptions(0));
+  response.cookies.set(LOGIN_HINT_COOKIE, email, sessionCookieOptions(Date.now() + 90 * 24 * 60 * 60 * 1000));
+  return response;
 }
 
 function fail(request: Request, code: string, next?: string | null) {
