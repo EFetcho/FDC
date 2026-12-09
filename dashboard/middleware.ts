@@ -81,22 +81,16 @@ export async function middleware(request: NextRequest) {
   }
 
   if (session.stage === "full") {
-    if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify") {
+    if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify" || pathname === "/security") {
       return finish(NextResponse.redirect(new URL("/", request.url)), request, session);
     }
     return finish(NextResponse.next(), request, session);
   }
 
-  if (session.stage === "pending" || session.stage === "codes") {
-    if (pathname === "/enroll") return NextResponse.next();
-    return NextResponse.redirect(new URL("/enroll", request.url));
+  if (pathname === "/login" || pathname.startsWith("/api/auth")) return NextResponse.next();
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }
-
-  if (session.stage === "verify") {
-    if (pathname === "/verify") return NextResponse.next();
-    return NextResponse.redirect(new URL("/verify", request.url));
-  }
-
   return NextResponse.redirect(new URL("/login", request.url));
 }
 

@@ -42,7 +42,7 @@ export default async function LoginPage({
   return (
     <AuthShell
       title="Operations"
-      lead="Calendar, tasks, drafts, follow-ups, and the project sheet in one place. Sign in with Google, then confirm with your authenticator."
+      lead="Calendar, tasks, drafts, follow-ups, and the project sheet in one place. Sign in with your company Google account. If Google asks for a code, that is Google's own 2-step verification."
     >
       {error ? <p className="error">{error}</p> : null}
       {demo ? (

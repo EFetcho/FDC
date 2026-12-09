@@ -1,21 +1,11 @@
 import { decryptString, encryptString } from "./crypto";
-import { UserFacingError } from "./errors";
 import { store } from "./store";
-
-export type BackupCodeRecord = { hash: string; used: boolean };
 
 export type UserRecord = {
   email: string;
   name: string;
   googleSub: string;
   refreshTokenEnc?: string;
-  totpSecretEnc?: string;
-  totpPendingEnc?: string;
-  totpLastStep?: number;
-  backupCodes?: BackupCodeRecord[];
-  backupPreviewEnc?: string;
-  backupPreviewExp?: number;
-  enrolledAt?: string;
 };
 
 function userKey(email: string): string {
@@ -64,22 +54,3 @@ export async function unhideDraft(email: string, id: string): Promise<void> {
   await store.srem(`drafts:hidden:${email.toLowerCase()}`, id);
 }
 
-const FAIL_LIMIT = 8;
-const FAIL_WINDOW_SECONDS = 15 * 60;
-
-export async function registerAuthFailure(email: string): Promise<void> {
-  await store.incr(`auth:fail:${email.toLowerCase()}`, FAIL_WINDOW_SECONDS);
-}
-
-export async function assertAuthNotLocked(email: string): Promise<void> {
-  const raw = await store.get(`auth:fail:${email.toLowerCase()}`);
-  if (Number(raw ?? "0") >= FAIL_LIMIT) throw new UserFacingError(lockMessage(), 429);
-}
-
-export async function clearAuthFailures(email: string): Promise<void> {
-  await store.del(`auth:fail:${email.toLowerCase()}`);
-}
-
-export function lockMessage(): string {
-  return "Too many wrong codes. Wait 15 minutes, then try again.";
-}

@@ -15,8 +15,6 @@ async function blockLimitedCrm(mode: "page" | "api"): Promise<void> {
   if (!email || !accountGrant(email) || grantAllows(email, "crm")) return;
   if (mode === "api") throw new UserFacingError("This account can't open the CRM.", 403);
   if (ops?.stage === "full") redirect(homePath(email));
-  if (ops?.stage === "verify") redirect("/verify");
-  if (ops?.stage === "pending" || ops?.stage === "codes") redirect("/enroll");
   redirect("/login");
 }
 

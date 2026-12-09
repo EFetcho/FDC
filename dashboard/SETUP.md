@@ -109,7 +109,7 @@ Anyone with this token can read and change your Todoist. It stays in Vercel’s 
 
 ## 3. Create the data store (Upstash Redis)
 
-The dashboard has to remember three things on the server: which Gmail drafts you hid, your authenticator secret, and your one-time backup codes. It also stores the Google refresh token there, encrypted. It uses **Upstash Redis**, which is the service Vercel uses for this kind of small database (it replaced the old “Vercel KV” product). You do not need Vercel Postgres.
+The dashboard has to remember which Gmail drafts you hid. It also stores the Google refresh token there, encrypted. It uses **Upstash Redis**, which is the service Vercel uses for this kind of small database (it replaced the old “Vercel KV” product). You do not need Vercel Postgres.
 
 1. Go to [https://vercel.com](https://vercel.com) and sign in with GitHub. Approve access to the `EFetcho/FDC` repository if it asks.
 2. You can create the Redis database now, or in the next section after the project exists. Easiest path:
@@ -124,11 +124,11 @@ If you would rather connect it inside Vercel: after the project exists (next sec
 
 ## 4. Make a long sign-in secret
 
-The site uses this to lock the sign-in cookie and to encrypt the authenticator secret. It must be at least 32 characters, and it should be random.
+The site uses this to lock the sign-in cookie and to encrypt the Google refresh token. It must be at least 32 characters, and it should be random.
 
 In 1Password, Bitwarden, or another password manager, generate a random password of about 40 characters. You will not type it daily. Paste it into your notes and label it `SESSION_SECRET`.
 
-Do not change it later unless you want to set up the authenticator again. Changing it signs you out and makes the saved authenticator unreadable on purpose.
+Do not change it later unless you want everyone signed out. Changing it signs you out and makes the saved Google connection unreadable on purpose.
 
 ---
 
@@ -190,23 +190,14 @@ This is the same place the other `firstduecom.com` records are edited. It is not
 
 ---
 
-## 7. First sign-in and the authenticator
+## 7. First sign-in
+
+Sign-in is Google only. The live app is Internal (Google Cloud project `fdc-dashboard-514717`), so a company Workspace account on `fdcav.com` or `firstduecom.com` can sign in. The site does not add its own authenticator or backup codes. If Google asks for a code, that is Google's 2-step verification on that account.
 
 1. Open [https://dash.firstduecom.com](https://dash.firstduecom.com).
 2. Click **Sign in with Google**.
-3. Choose `fetcho@fdcav.com` or `fetcho@firstduecom.com`. If both are yours, pick the one that can edit the Project Tracker sheet and that owns the Gmail you want to see. The calendar section reads the `fetcho@firstduecom.com` primary calendar either way, which is where the Lasso events are. You can sign out and use the other later. Each account has its own authenticator setup.
+3. Choose `fetcho@fdcav.com` or `fetcho@firstduecom.com`. If both are yours, pick the one that can edit the Project Tracker sheet and that owns the Gmail you want to see. The calendar section reads the `fetcho@firstduecom.com` primary calendar either way, which is where the Lasso events are. You can sign out and use the other later.
 4. Google asks you to allow Calendar, Gmail, and Sheets. Click **Allow**. After that, the dashboard keeps the connection and only asks again if Google drops it.
-
-If the app is External and still in Testing, Google shows a warning that the app is not verified. That is expected for a private tool:
-
-1. Click **Advanced**.
-2. Click **Go to FDC Dashboard (unsafe)**. The word “unsafe” is Google’s standard wording for any app it has not reviewed. This is your own project.
-3. Then click **Allow**.
-
-5. The next page is **Set up your authenticator**. On your phone, open Google Authenticator, Microsoft Authenticator, 1Password, or Authy.
-6. Add an account and scan the square code. If you cannot scan, type the key shown under the code.
-7. The app shows a 6-digit code that changes every 30 seconds. Type the current one and continue.
-8. The site then shows **10 backup codes**. Copy them or write them down and store them somewhere that is not the same phone. Each code works once. Check the box that you saved them, then continue.
 
 You land on the dashboard. Summary counts are at the top. Click a count to jump to that section. The FDC logo sits faintly in the bottom corner.
 
@@ -218,7 +209,7 @@ Checking an item:
 - **Projects:** sets the Status cell to `closed` on the sheet. Undo sets it back to `open`. **Add project** appends a row.
 - **Calendar:** view only. Nothing is changed in Google Calendar.
 
-After the authenticator step, the dashboard keeps you signed in for 30 days. Opening the site extends that, so using it day to day does not ask for the authenticator again. After 30 days away, Google and the authenticator are both required again. The sign-in cookie stays on this site, it is kept after the browser closes, and page scripts cannot read it.
+The dashboard keeps you signed in for 30 days. Opening the site extends that, so using it day to day does not send you through Google again. After 30 days away, Google is required again. The sign-in cookie stays on this site, it is kept after the browser closes, and page scripts cannot read it. Google may still ask for its own 2-step verification when its session expires. That is Google, not a code stored by this site.
 
 If Google still asks for your password and 2-Step Verification every day, that is not this cookie. It is Google Workspace session control. A Workspace admin sets it in the Admin console under **Security → Access and data control → Google Cloud session control**. The longest interval there is 24 hours unless the admin turns on **Exempt trusted apps** and marks the FDC Dashboard OAuth client as **Trusted**. This site cannot override that. When it happens, use **Reconnect Google** on the dashboard. That repeats the Google step and leaves the dashboard sign-in in place.
 
@@ -226,22 +217,11 @@ Follow-ups leave out newsletters and marketing mail. They also leave out QuickBo
 
 ---
 
-## 8. If you lose your phone
+## 8. If Google will not let you in
 
-On the code page, click **Use a backup code instead** and type one saved code. That code cannot be used again.
+The site has no authenticator and no backup codes of its own. A phone prompt during sign-in is Google's 2-step verification. Recover that through the Google account, not through this dashboard.
 
-Then open **Security** on the dashboard:
-
-- **New backup codes** replaces the whole set. Enter a current authenticator code first.
-- **Set up a new authenticator** is for a new phone. Enter a current code or a backup code, scan the new square, then enter the new 6-digit code. The old phone stops working. New backup codes are shown. Save them.
-
-If you have neither the phone nor a backup code, the authenticator record has to be deleted so you can enroll again:
-
-1. Open the Upstash database from step 3.
-2. Open **Data browser**.
-3. Find the key `user:fetcho@fdcav.com` (or the other email, if that is the one you use).
-4. Delete that key.
-5. Sign in again. Google will ask for permission, then the site will show a new authenticator setup. Your Gmail, calendar, and sheet are not deleted by this. Only the dashboard’s copy of the sign-in is removed.
+If the dashboard says Google access expired, sign out and sign in again, then click Allow. Your mail, calendar, and sheet are not deleted by that. Only the dashboard's saved Google connection is replaced.
 
 ---
 
@@ -261,7 +241,7 @@ The sheet id is `1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc`, tab `Project Tra
 
 This only applies when the Google app is **External** and still in **Testing**. The live project `fdc-dashboard-514717` is **Internal**, so dash.firstduecom.com does not have this 7-day limit and does not use test users.
 
-Google expires that permission about 7 days after you click Allow. The dashboard will then say Google access expired. Use **Reconnect Google**, or sign out, sign in, and click Allow again. Your authenticator stays set up if you reconnect without signing out. You only repeat the Google Allow screen.
+Google expires that permission about 7 days after you click Allow. The dashboard will then say Google access expired. Sign out and sign in again, then click Allow. You only repeat the Google Allow screen.
 
 Moving the Google Cloud project to **Internal** (step 1c, Workspace) removes this 7-day limit. Do not click Publish on an External app to try to avoid it. Publishing a private Gmail app starts Google’s verification review.
 
@@ -286,6 +266,6 @@ Environment variable names, for reference when you are looking at the Vercel lis
 
 `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`.
 
-The sales CRM lives at `/crm` on this same site. It has its own Google sign-in (no authenticator, no Gmail access) for the AV sales team. Setup for domains, Slack reminders, and the morning cron is in [CRM.md](CRM.md).
+The sales CRM lives at `/crm` on this same site. It has its own Google sign-in (no Gmail access) for the AV sales team. Setup for domains, Slack reminders, and the morning cron is in [CRM.md](CRM.md).
 
 Company financials live at `/financials`. They read a snapshot from the same Upstash Redis. The outside job that posts the snapshot needs `FINANCE_INGEST_TOKEN`. See [FINANCE.md](FINANCE.md).

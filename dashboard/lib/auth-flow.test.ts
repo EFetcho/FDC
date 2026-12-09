@@ -40,39 +40,8 @@ test("silent google sign-in falls back when the browser session is missing", () 
   assert.equal(oauthRetryPrompt("login_required", "select_account"), null);
 });
 
-test("reconnecting google keeps a finished session and still asks a new browser for the authenticator", () => {
-  assert.equal(
-    stageAfterGoogleSignIn({
-      existing: { email: "fetcho@firstduecom.com", stage: "full", demo: false },
-      email: "Fetcho@firstduecom.com",
-      authenticatorEnrolled: true,
-    }),
-    "full",
-  );
-  assert.equal(
-    stageAfterGoogleSignIn({
-      existing: { email: "fetcho@fdcav.com", stage: "full", demo: false },
-      email: "fetcho@firstduecom.com",
-      authenticatorEnrolled: true,
-    }),
-    "verify",
-  );
-  assert.equal(
-    stageAfterGoogleSignIn({
-      existing: null,
-      email: "fetcho@firstduecom.com",
-      authenticatorEnrolled: true,
-    }),
-    "verify",
-  );
-  assert.equal(
-    stageAfterGoogleSignIn({
-      existing: { email: "fetcho@firstduecom.com", stage: "full", demo: true },
-      email: "fetcho@firstduecom.com",
-      authenticatorEnrolled: false,
-    }),
-    "pending",
-  );
+test("google sign-in opens a full session without a dashboard code", () => {
+  assert.equal(stageAfterGoogleSignIn(), "full");
 });
 
 test("login hint stays on the allow list", () => {

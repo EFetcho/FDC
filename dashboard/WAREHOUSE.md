@@ -1,6 +1,6 @@
 # Warehouse
 
-Phone pages for the warehouse crew on a Zebra TC22R. Open `/warehouse` after Google sign-in. The same Google client as the sales CRM is used (`openid`, `email`, `profile`). There is no authenticator step.
+Phone pages for the warehouse crew on a Zebra TC22R. Open `/warehouse` after Google sign-in. The same Google client as the sales CRM is used (`openid`, `email`, `profile`). Sign-in is Google only. The site does not add its own authenticator.
 
 ## Role
 

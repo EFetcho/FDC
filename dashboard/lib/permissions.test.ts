@@ -99,7 +99,7 @@ test("a finished Nix session is blocked from every other page and API", () => {
   }
   assert.deepEqual(limitedMiddlewareDecision("/warehouse/login", "full", NIX), { type: "redirect", path: "/warehouse" });
   assert.deepEqual(limitedMiddlewareDecision("/tasks/login", "full", NIX), { type: "redirect", path: "/tasks" });
-  const pages = ["/", "/security", "/financials", "/crm", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll"];
+  const pages = ["/", "/security", "/financials", "/crm", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll", "/verify"];
   for (const path of pages) {
     assert.deepEqual(limitedMiddlewareDecision(path, "full", NIX), { type: "redirect", path: "/warehouse" }, path);
   }
@@ -110,8 +110,6 @@ test("a finished Nix session is blocked from every other page and API", () => {
     "/api/crm/finance",
     "/api/crm/settings",
     "/api/finance/ingest",
-    "/api/auth/backup",
-    "/api/auth/reenroll/start",
     "/api/auth/demo",
     "/api/crm/auth/demo",
   ];
@@ -188,17 +186,17 @@ test("John Dajnowski keeps the sales CRM and gains Tasks without warehouse or op
   assert.equal(limitedMiddlewareDecision("/api/crm/settings", "full", DAJNOWSKI).type, "next");
 });
 
-test("Nix cannot open warehouse or tasks until the authenticator is finished", () => {
-  assert.deepEqual(limitedMiddlewareDecision("/warehouse", "pending", NIX), { type: "redirect", path: "/enroll" });
-  assert.deepEqual(limitedMiddlewareDecision("/tasks", "verify", NIX), { type: "redirect", path: "/verify" });
-  assert.deepEqual(limitedMiddlewareDecision("/api/tasks", "verify", NIX), {
+test("a half-finished Nix session is sent back to Google sign-in", () => {
+  assert.deepEqual(limitedMiddlewareDecision("/warehouse", "pending", NIX), { type: "redirect", path: "/login" });
+  assert.deepEqual(limitedMiddlewareDecision("/tasks", "verify", NIX), { type: "redirect", path: "/login" });
+  assert.deepEqual(limitedMiddlewareDecision("/api/tasks", "codes", NIX), {
     type: "json",
     status: 403,
-    error: "Enter the authenticator code first.",
+    error: "Sign in with Google first.",
   });
-  assert.equal(limitedMiddlewareDecision("/enroll", "pending", NIX).type, "next");
-  assert.equal(limitedMiddlewareDecision("/api/auth/enroll/confirm", "codes", NIX).type, "next");
-  assert.equal(limitedMiddlewareDecision("/verify", "verify", NIX).type, "next");
+  assert.equal(limitedMiddlewareDecision("/login", "pending", NIX).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/auth/google", "verify", NIX).type, "next");
+  assert.deepEqual(limitedMiddlewareDecision("/enroll", "full", NIX), { type: "redirect", path: "/warehouse" });
 });
 
 test("limited sign-in does not ask for Gmail, Calendar, or Sheets, and Eric's scopes stay", () => {
