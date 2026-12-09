@@ -3,7 +3,6 @@ import { OAUTH_ACCESS_COOKIE, OAUTH_PROMPT_COOKIE, attachSession, clearAuthCooki
 import { appOrigin, isAllowedEmail } from "../../../../lib/config";
 import { exchangeCode, fetchGoogleProfile } from "../../../../lib/google";
 import { accountGrant, homePath } from "../../../../lib/permissions";
-import { readSession } from "../../../../lib/session";
 import { getUser, readSecret, saveUser, writeSecret } from "../../../../lib/user";
 
 export const dynamic = "force-dynamic";
@@ -54,14 +53,8 @@ export async function GET(request: Request) {
     }
     await saveUser(user);
 
-    const existing = await readSession(jar.get("fdc_session")?.value);
-    const stage = stageAfterGoogleSignIn({
-      existing,
-      email: profile.email,
-      authenticatorEnrolled: Boolean(user.totpSecretEnc),
-    });
-    const next = stage === "full" ? homePath(profile.email) : stage === "verify" ? "/verify" : "/enroll";
-    const response = await attachSession(redirectTo(request, next), {
+    const stage = stageAfterGoogleSignIn();
+    const response = await attachSession(redirectTo(request, homePath(profile.email)), {
       email: profile.email,
       name: profile.name,
       stage,

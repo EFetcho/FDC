@@ -35,7 +35,7 @@ export default async function TasksLoginPage({ searchParams }: { searchParams: P
           <img className="logo" src="/brand/logo" alt="FDC Event Technology" />
           <h1>Tasks</h1>
           <p className="lead">
-            The Slack Inbox, in one list. Sign in with Google. Accounts on {domains.map((domain) => `@${domain}`).join(" and ")} can enter. This is the same sign-in as the sales CRM. nix@firstduecom.com and ochoa@fdcav.com are sent to the authenticator and do not open the CRM.
+            The Slack Inbox, in one list. Sign in with Google. Accounts on {domains.map((domain) => `@${domain}`).join(" and ")} can enter. This is the same sign-in as the sales CRM. nix@firstduecom.com and ochoa@fdcav.com are sent through the operations Google sign-in and do not open the CRM.
           </p>
           {error ? <p className="error">{error}</p> : null}
           {demo ? (

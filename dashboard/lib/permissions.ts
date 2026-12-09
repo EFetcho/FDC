@@ -51,8 +51,8 @@ export function grantAllows(email: string, section: Section): boolean {
 }
 
 /**
- * CRM accounts keep the sales sign-in (no authenticator).
- * Warehouse accounts use the operations authenticator and cannot open the CRM with that cookie.
+ * CRM accounts keep the sales Google sign-in.
+ * Warehouse accounts use the operations Google sign-in and cannot open the CRM with that cookie.
  */
 export function keepsCrmSignIn(email: string): boolean {
   return Boolean(accountGrant(email)?.sections.includes("crm"));
@@ -95,12 +95,11 @@ function isFinancePath(pathname: string): boolean {
   );
 }
 
-/** Authenticator setup and sign-out. Backup-code and re-enroll APIs are settings, so they are not included. */
-function isAuthenticatorPath(pathname: string): boolean {
+/** Google sign-in and sign-out. Old authenticator routes are not included. */
+function isSignInPath(pathname: string): boolean {
   if (pathname === "/api/auth/demo" || pathname.startsWith("/api/crm/auth/demo")) return false;
-  if (pathname === "/api/auth/backup" || pathname === "/api/auth/reenroll" || pathname.startsWith("/api/auth/reenroll/")) return false;
-  if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify") return true;
-  if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) return true;
+  if (pathname === "/login") return true;
+  if (pathname === "/api/auth/google" || pathname === "/api/auth/callback" || pathname === "/api/auth/logout") return true;
   if (pathname === "/api/crm/auth" || pathname.startsWith("/api/crm/auth/")) return true;
   return false;
 }
@@ -112,32 +111,24 @@ export type LimitedDecision =
 
 /**
  * Server gate for a limited account. Pages redirect. APIs return 403.
- * Warehouse and Tasks are allowed only after the authenticator session is complete.
+ * Warehouse and Tasks are allowed only after Google sign-in has finished.
  */
 export function limitedMiddlewareDecision(pathname: string, stage: SessionStage, email: string): LimitedDecision {
   const home = homePath(email);
   const api = isApi(pathname);
-  const denied = (error: string): LimitedDecision =>
-    api ? { type: "json", status: 403, error } : { type: "redirect", path: stage === "verify" ? "/verify" : stage === "full" ? home : "/enroll" };
 
-  if (stage === "pending" || stage === "codes") {
-    if (pathname === "/enroll" || pathname.startsWith("/api/auth/enroll") || pathname === "/api/auth/logout") return { type: "next" };
-    if (pathname === "/login" || pathname === "/verify") return { type: "redirect", path: "/enroll" };
-    return denied("Finish authenticator setup first.");
+  if (stage !== "full") {
+    if (isSignInPath(pathname)) return { type: "next" };
+    if (api) return { type: "json", status: 403, error: "Sign in with Google first." };
+    return { type: "redirect", path: "/login" };
   }
 
-  if (stage === "verify") {
-    if (pathname === "/verify" || pathname === "/api/auth/verify" || pathname === "/api/auth/logout") return { type: "next" };
-    if (pathname === "/login" || pathname === "/enroll") return { type: "redirect", path: "/verify" };
-    return denied("Enter the authenticator code first.");
-  }
-
-  if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify" || pathname === "/crm/login") {
+  if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify" || pathname === "/security" || pathname === "/crm/login") {
     return { type: "redirect", path: home };
   }
   if (pathname === "/warehouse/login") return { type: "redirect", path: grantAllows(email, "warehouse") ? "/warehouse" : home };
   if (pathname === "/tasks/login") return { type: "redirect", path: grantAllows(email, "tasks") ? "/tasks" : home };
-  if (isAuthenticatorPath(pathname)) return { type: "next" };
+  if (isSignInPath(pathname)) return { type: "next" };
 
   if (isFinancePath(pathname) && !grantAllows(email, "finance")) {
     return api ? { type: "json", status: 403, error: "This account can't open financials." } : { type: "redirect", path: home };

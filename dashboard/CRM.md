@@ -1,6 +1,6 @@
 # FDC Event Technology sales CRM
 
-The CRM is the `/crm` section of the same Next.js app as the operations dashboard. It does not replace that dashboard. Sales reps sign in here with Google only. They are not asked for Gmail, Calendar, Sheets, or an authenticator code.
+The CRM is the `/crm` section of the same Next.js app as the operations dashboard. It does not replace that dashboard. Sales reps sign in here with Google only. They are not asked for Gmail, Calendar, or Sheets. The site does not add its own authenticator. Google's 2-step verification is the second factor.
 
 Open it at `https://dash.firstduecom.com/crm` after deploy, or `http://localhost:3000/crm` on your computer.
 

@@ -80,11 +80,3 @@ test("expired sessions can be peeked and other accounts are rejected", async () 
   delete process.env.ALLOWED_EMAILS;
 });
 
-test("backup codes are single use and ignore dashes", async () => {
-  process.env.SESSION_SECRET = "test-secret-test-secret-test-secret-1234";
-  const { generateBackupCodes, hashBackupCode, backupCodeMatches } = await import("./crypto.ts");
-  const [code] = generateBackupCodes(1);
-  const hash = hashBackupCode(code);
-  assert.equal(backupCodeMatches(code.toLowerCase().replace("-", " "), hash), true);
-  assert.equal(backupCodeMatches("ZZZZ-ZZZZ", hash), false);
-});

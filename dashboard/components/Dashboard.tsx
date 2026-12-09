@@ -120,11 +120,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>
-            {data.demo ? null : (
-              <a className="ghost" href="/security">
-                Security
-              </a>
-            )}
             <ThemeToggle />
             <form action="/api/auth/logout" method="post">
               <button className="ghost" type="submit">

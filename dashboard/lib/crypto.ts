@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 import { sessionSecret } from "./config";
 import { UserFacingError } from "./errors";
 
@@ -29,46 +29,3 @@ export function decryptString(payload: string): string {
   return plain.toString("utf8");
 }
 
-const BACKUP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-export function generateBackupCodes(count = 10): string[] {
-  const codes: string[] = [];
-  for (let i = 0; i < count; i++) {
-    const bytes = randomBytes(8);
-    let raw = "";
-    for (let j = 0; j < 8; j++) raw += BACKUP_ALPHABET[bytes[j] % BACKUP_ALPHABET.length];
-    codes.push(`${raw.slice(0, 4)}-${raw.slice(4)}`);
-  }
-  return codes;
-}
-
-export function normalizeBackupCode(code: string): string {
-  return code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-}
-
-function pepper(): Buffer {
-  return createHash("sha256").update(`fdc-backup:${sessionSecret() ?? ""}`).digest();
-}
-
-export function hashBackupCode(code: string): string {
-  const salt = randomBytes(16);
-  const hash = scryptSync(normalizeBackupCode(code), Buffer.concat([pepper(), salt]), 32, {
-    N: 16384,
-    r: 8,
-    p: 1,
-  });
-  return `${salt.toString("base64url")}.${hash.toString("base64url")}`;
-}
-
-export function backupCodeMatches(code: string, stored: string): boolean {
-  const [salt, hash] = stored.split(".");
-  if (!salt || !hash) return false;
-  const next = scryptSync(normalizeBackupCode(code), Buffer.concat([pepper(), Buffer.from(salt, "base64url")]), 32, {
-    N: 16384,
-    r: 8,
-    p: 1,
-  });
-  const previous = Buffer.from(hash, "base64url");
-  if (next.length !== previous.length) return false;
-  return timingSafeEqual(next, previous);
-}

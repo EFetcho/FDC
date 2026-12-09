@@ -8,23 +8,11 @@ import { UserFacingError } from "../errors";
 import { accountGrant, grantAllows, homePath } from "../permissions";
 import { canOpenWarehouse, isOwnerEmail, isWarehouseOnly } from "./access";
 
-/** Listed accounts must finish the operations authenticator. A CRM cookie alone is not enough. */
-async function requireGrantAuthenticator(email: string, mode: "page" | "api"): Promise<void> {
+/** Listed warehouse accounts need the operations Google session. A CRM cookie alone is not enough. */
+async function requireGrantSession(email: string, mode: "page" | "api"): Promise<void> {
   if (!accountGrant(email)) return;
   const ops = await currentSession();
-  if (!ops || ops.email.toLowerCase() !== email.toLowerCase()) {
-    if (mode === "api") throw new UserFacingError("Sign in required.", 401);
-    redirect("/login");
-  }
-  if (ops.stage === "pending" || ops.stage === "codes") {
-    if (mode === "api") throw new UserFacingError("Finish authenticator setup first.", 403);
-    redirect("/enroll");
-  }
-  if (ops.stage === "verify") {
-    if (mode === "api") throw new UserFacingError("Enter the authenticator code first.", 403);
-    redirect("/verify");
-  }
-  if (ops.stage !== "full") {
+  if (!ops || ops.email.toLowerCase() !== email.toLowerCase() || ops.stage !== "full") {
     if (mode === "api") throw new UserFacingError("Sign in required.", 401);
     redirect("/login");
   }
@@ -68,7 +56,7 @@ export async function readWarehouseViewer(): Promise<WarehouseViewer | null> {
 export async function requireWarehousePage(): Promise<WarehouseViewer> {
   const viewer = await readWarehouseViewer();
   if (!viewer) redirect("/warehouse/login");
-  await requireGrantAuthenticator(viewer.email, "page");
+  await requireGrantSession(viewer.email, "page");
   if (!canOpenWarehouse(viewer)) redirect(viewer.source === "crm" ? "/crm" : homePath(viewer.email));
   if (accountGrant(viewer.email) && !grantAllows(viewer.email, "warehouse")) redirect(homePath(viewer.email));
   return viewer;
@@ -77,7 +65,7 @@ export async function requireWarehousePage(): Promise<WarehouseViewer> {
 export async function requireWarehouseApi(): Promise<WarehouseViewer> {
   const viewer = await readWarehouseViewer();
   if (!viewer) throw new UserFacingError("Sign in required.", 401);
-  await requireGrantAuthenticator(viewer.email, "api");
+  await requireGrantSession(viewer.email, "api");
   if (!canOpenWarehouse(viewer)) throw new UserFacingError("Warehouse access is required.", 403);
   if (accountGrant(viewer.email) && !grantAllows(viewer.email, "warehouse")) {
     throw new UserFacingError("This account can't open the warehouse.", 403);
