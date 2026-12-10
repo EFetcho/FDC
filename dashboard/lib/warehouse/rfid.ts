@@ -41,21 +41,42 @@ export function resolveStencil(
   return { known: false, value: "", source: "unknown" };
 }
 
-export type StencilPlan = {
-  stencil: string;
+export type MfrPlan = {
+  manufacturerSerialNumber: string;
   adjusted: "empty" | "kept" | "prepended";
 };
 
 /**
- * New Stencil is the barcode when nothing is there.
- * Otherwise the barcode and a space are prepended, unless the text already starts with that barcode.
+ * Mfr Serial Number is the old barcode when nothing is there.
+ * Otherwise the barcode and one space are prepended, unless the text already is that barcode
+ * or already starts with that barcode and a space.
  */
-export function planStencil(barcode: string, existing: string): StencilPlan {
+export function planManufacturerSerial(barcode: string, existing: string | null | undefined): MfrPlan {
   const code = barcode.trim();
-  const current = existing.trim();
-  if (!current) return { stencil: code, adjusted: "empty" };
-  if (current.startsWith(code)) return { stencil: current, adjusted: "kept" };
-  return { stencil: `${code} ${current}`, adjusted: "prepended" };
+  const current = (existing ?? "").trim();
+  if (!current) return { manufacturerSerialNumber: code, adjusted: "empty" };
+  if (current === code || current.startsWith(`${code} `)) {
+    return { manufacturerSerialNumber: current, adjusted: "kept" };
+  }
+  return { manufacturerSerialNumber: `${code} ${current}`, adjusted: "prepended" };
+}
+
+export function manufacturerSerialFrom(record: unknown): string | null {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return null;
+  const row = record as Record<string, unknown>;
+  if (!("manufacturer_serial_number" in row) || row.manufacturer_serial_number == null) return null;
+  const text = String(row.manufacturer_serial_number).trim();
+  return text || null;
+}
+
+/** The first record that actually has the key wins, including a null value. */
+export function manufacturerSerialFromRecords(records: unknown[]): string | null {
+  for (const record of records) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) continue;
+    if (!("manufacturer_serial_number" in (record as Record<string, unknown>))) continue;
+    return manufacturerSerialFrom(record);
+  }
+  return null;
 }
 
 export function isEpc(value: string): boolean {
@@ -221,12 +242,11 @@ export type LookupStop = {
 export type LookupReady = {
   ok: true;
   asset: AssetView;
-  stencil: StencilRead;
-  plan: StencilPlan;
-  unchecked: boolean;
+  manufacturerSerial: string | null;
+  plan: MfrPlan;
 };
 
-export function assessAsset(asset: AssetView, stencil: StencilRead, scanned: string): LookupStop | LookupReady {
+export function assessAsset(asset: AssetView, manufacturerSerial: string | null, scanned: string): LookupStop | LookupReady {
   if (isEpc(asset.serial) || isEpc(scanned)) {
     return {
       ok: false,
@@ -250,27 +270,66 @@ export function assessAsset(asset: AssetView, stencil: StencilRead, scanned: str
     };
   }
   const barcode = asset.serial || scanned.trim();
-  const plan = planStencil(barcode, stencil.known ? stencil.value : "");
-  return { ok: true, asset: { ...asset, serial: barcode }, stencil, plan, unchecked: !stencil.known };
+  const plan = planManufacturerSerial(barcode, manufacturerSerial);
+  return { ok: true, asset: { ...asset, serial: barcode }, manufacturerSerial, plan };
 }
 
-export function conversionPayload(id: string, stencil: string, epc: string) {
-  return patchDescription(id, stencil, normalizeEpc(epc));
+export type SavedFields = {
+  assetSerialCode: string;
+  manufacturerSerialNumber: string | null;
+};
+
+export function savedFieldsFrom(record: Record<string, unknown>, serialKey = serialField()): SavedFields {
+  const serial = String(record[serialKey] ?? record.asset_serial_code ?? record.serial ?? "").trim();
+  return { assetSerialCode: serial, manufacturerSerialNumber: manufacturerSerialFrom(record) };
 }
 
-/** Known stencil is restored in the same PATCH as the old serial. Unknown stencil is left untouched. */
-export function undoPayload(id: string, before: { assetSerialCode: string; stencil: string | null }) {
+export function mismatchedFields(expected: { assetSerialCode: string; manufacturerSerialNumber?: string | null }, actual: SavedFields): string[] {
+  const missed: string[] = [];
+  if (actual.assetSerialCode.trim().toLowerCase() !== expected.assetSerialCode.trim().toLowerCase()) {
+    missed.push("asset serial code");
+  }
+  if (expected.manufacturerSerialNumber !== undefined) {
+    const wanted = expected.manufacturerSerialNumber?.trim() || null;
+    const got = actual.manufacturerSerialNumber?.trim() || null;
+    if (wanted !== got) missed.push("Mfr Serial Number");
+  }
+  return missed;
+}
+
+export function saveMismatchMessage(fields: string[]): string {
+  return `Lasso accepted the update, but ${fields.join(" and ")} did not save.`;
+}
+
+export function convertedMessage(barcode: string): string {
+  return `Converted. RFID tag saved. Old barcode ${barcode.trim()} saved to Mfr Serial Number.`;
+}
+
+export function conversionPayload(id: string, manufacturerSerial: string, epc: string) {
+  return patchDescription(id, manufacturerSerial, normalizeEpc(epc));
+}
+
+/**
+ * Restores the old asset serial and the previous Mfr Serial Number.
+ * Null is sent when the previous value was empty. A legacy log row with no manufacturer field leaves that field alone.
+ */
+export function undoPayload(
+  id: string,
+  before: { assetSerialCode: string; manufacturerSerialNumber?: string | null },
+) {
   if (!before.assetSerialCode.trim()) {
     throw new Error("Refusing to clear the asset serial.");
   }
-  if (before.stencil === null) {
-    return {
-      method: "PATCH" as const,
-      url: `${lassoBase()}/serialized_items/${encodeURIComponent(id)}`,
-      body: { [serialField()]: before.assetSerialCode },
-    };
+  const body: Record<string, string | null> = { [serialField()]: before.assetSerialCode.trim() };
+  if ("manufacturerSerialNumber" in before) {
+    const prior = before.manufacturerSerialNumber;
+    body.manufacturer_serial_number = prior === null || prior === undefined ? null : prior.trim() || null;
   }
-  return patchDescription(id, before.stencil, before.assetSerialCode);
+  return {
+    method: "PATCH" as const,
+    url: `${lassoBase()}/serialized_items/${encodeURIComponent(id)}`,
+    body,
+  };
 }
 
 export function matchRecords(body: unknown): Record<string, unknown>[] {
