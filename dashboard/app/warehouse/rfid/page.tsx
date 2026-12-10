@@ -6,7 +6,7 @@ import { RF_POWER } from "../../../lib/warehouse/rf-power";
 import { warehouseMenu } from "../../../lib/warehouse/access";
 import { loadChanges } from "../../../lib/warehouse/changelog";
 import { requireWarehousePage } from "../../../lib/warehouse/guard";
-import { lassoBase, lassoConfigured, lassoWritesEnabledFor, serialField, stencilField } from "../../../lib/warehouse/lasso";
+import { lassoBase, lassoConfigured, lassoWritesEnabledFor, manufacturerSerialField, serialField } from "../../../lib/warehouse/lasso";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export default async function RfidPage() {
       <RfidFlow
         writesEnabled={lassoConfigured() && liveWrites}
         apiBase={lassoBase()}
-        stencilField={stencilField()}
+        manufacturerSerialField={manufacturerSerialField()}
         serialField={serialField()}
         initialChanges={changes}
       />

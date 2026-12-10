@@ -14,14 +14,12 @@ type AssetHit = {
   unresolved: boolean;
   serial: string;
   status: string;
-  existingStencil: string | null;
-  proposedStencil: string;
+  existingManufacturerSerial: string | null;
+  proposedManufacturerSerial: string;
   adjusted: "empty" | "kept" | "prepended";
-  unchecked: boolean;
-  stencilSource: "api" | "seed" | "unknown";
 };
 
-type Payload = { method: "PATCH"; url: string; body: Record<string, string> };
+type Payload = { method: "PATCH"; url: string; body: Record<string, string | null> };
 
 function buzz(tone: Tone) {
   if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
@@ -31,13 +29,9 @@ function buzz(tone: Tone) {
 }
 
 function planNote(asset: AssetHit): string {
-  if (asset.unchecked) {
-    return "Existing Stencil text can't be checked. It isn't in the nickname list, and Lasso didn't return Stencil. The new Stencil will be only the barcode. If this asset has a nickname, it may be replaced. Spot-check it in Lasso.";
-  }
-  if (asset.adjusted === "empty") return "Stencil is empty, so the new value is the barcode.";
-  if (asset.adjusted === "kept") return "Stencil already starts with this barcode, so it stays as is.";
-  const via = asset.stencilSource === "seed" ? "the nickname list" : "Lasso";
-  return `The barcode is added in front of the stencil text from ${via}.`;
+  if (asset.adjusted === "empty") return "Mfr Serial Number is empty, so it will be the old barcode.";
+  if (asset.adjusted === "kept") return "Mfr Serial Number already starts with this barcode, so it stays as is.";
+  return "The old barcode is added in front of the current Mfr Serial Number.";
 }
 
 async function postJson(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -54,13 +48,13 @@ async function postJson(url: string, body: Record<string, unknown>): Promise<Rec
 export default function RfidFlow({
   writesEnabled,
   apiBase,
-  stencilField,
+  manufacturerSerialField,
   serialField,
   initialChanges,
 }: {
   writesEnabled: boolean;
   apiBase: string;
-  stencilField: string;
+  manufacturerSerialField: string;
   serialField: string;
   initialChanges: RfidChange[];
 }) {
@@ -113,11 +107,9 @@ export default function RfidFlow({
         unresolved: Boolean(row.unresolved),
         serial: String(row.serial || ""),
         status: String(row.status || ""),
-        existingStencil: data.existingStencil == null ? null : String(data.existingStencil),
-        proposedStencil: String(data.proposedStencil || ""),
+        existingManufacturerSerial: data.existingManufacturerSerial == null ? null : String(data.existingManufacturerSerial),
+        proposedManufacturerSerial: String(data.proposedManufacturerSerial || ""),
         adjusted: (data.adjusted as AssetHit["adjusted"]) || "empty",
-        unchecked: Boolean(data.unchecked),
-        stencilSource: (data.stencilSource as AssetHit["stencilSource"]) || "unknown",
       };
       setAsset(next);
       setBanner(null);
@@ -145,7 +137,7 @@ export default function RfidFlow({
       setPayload({
         method: "PATCH",
         url: `${apiBase}/serialized_items/${encodeURIComponent(asset.id)}`,
-        body: { [stencilField]: asset.proposedStencil, [serialField]: nextEpc },
+        body: { [manufacturerSerialField]: asset.proposedManufacturerSerial, [serialField]: nextEpc },
       });
       setBanner(null);
       setPhase("confirm");
@@ -167,9 +159,7 @@ export default function RfidFlow({
         await refreshChanges();
         return;
       }
-      const text = data.dryRun
-        ? String(data.message || "Dry run. Nothing was sent to Lasso.")
-        : `${String(data.message || "Converted.")} Stencil can't be checked from here. Spot-check it in Lasso. Peel off the old barcode label.`;
+      const text = String(data.message || (data.dryRun ? "Dry run. Nothing was sent to Lasso." : "Converted."));
       show("ok", text);
       setChanges((current) => [
         {
@@ -183,10 +173,10 @@ export default function RfidFlow({
           dryRun: Boolean(data.dryRun),
           lassoWrite: !data.dryRun,
           serialConfirmed: data.serialConfirmed === true ? true : data.serialConfirmed === false ? false : null,
-          stencilKnown: !asset.unchecked,
-          stencilSource: asset.stencilSource,
-          before: { assetSerialCode: asset.serial, stencil: asset.existingStencil },
-          after: { assetSerialCode: epc, stencil: asset.proposedStencil },
+          stencilKnown: true,
+          stencilSource: "api" as const,
+          before: { assetSerialCode: asset.serial, manufacturerSerialNumber: asset.existingManufacturerSerial },
+          after: { assetSerialCode: epc, manufacturerSerialNumber: asset.proposedManufacturerSerial },
           payload: (data.payload as Payload) || payload!,
         },
         ...current,
@@ -247,10 +237,10 @@ export default function RfidFlow({
           <h2 className="wh-item-name">{asset.productName}</h2>
           {asset.productDetail ? <p>{asset.productDetail}</p> : null}
           <p className="wh-item-barcode">Barcode {asset.serial}</p>
-          {asset.existingStencil ? <p className="wh-item-nick">Nickname {asset.existingStencil}</p> : null}
+          {asset.existingManufacturerSerial ? <p className="wh-item-nick">Mfr Serial Number {asset.existingManufacturerSerial}</p> : null}
           <p>Status {asset.status}</p>
-          {phase === "confirm" ? <p>Stencil will be {asset.proposedStencil}</p> : null}
-          <p className={asset.unchecked ? "wh-banner warn" : "quiet"}>{planNote(asset)}</p>
+          {phase === "confirm" ? <p>Mfr Serial Number will be {asset.proposedManufacturerSerial}</p> : null}
+          <p className="quiet">{planNote(asset)}</p>
         </section>
       ) : null}
       {phase === "tag" && asset ? (
@@ -272,8 +262,8 @@ export default function RfidFlow({
       {phase === "confirm" && asset && payload ? (
         <section className="wh-confirm" aria-label="Confirm conversion">
           <dl>
-            <dt>Old barcode to Stencil</dt>
-            <dd>{asset.proposedStencil}</dd>
+            <dt>Old barcode to Mfr Serial Number</dt>
+            <dd>{asset.proposedManufacturerSerial}</dd>
             <dt>New tag to asset serial code</dt>
             <dd>{epc}</dd>
           </dl>

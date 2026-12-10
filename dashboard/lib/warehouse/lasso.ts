@@ -36,6 +36,11 @@ export function stencilField(): string {
   return process.env.LASSO_STENCIL_FIELD?.trim() || "stencil";
 }
 
+/** Lasso nx/v1 stores this and returns it. `stencil` is silently dropped. */
+export function manufacturerSerialField(): string {
+  return "manufacturer_serial_number";
+}
+
 export function serialField(): string {
   return process.env.LASSO_SERIAL_FIELD?.trim() || "asset_serial_code";
 }
@@ -92,7 +97,7 @@ function backoffMs(attempt: number, retryAfter?: string | null): number {
 
 export async function lassoRequest(
   url: string,
-  init: { method: "GET" | "PATCH"; body?: Record<string, string> },
+  init: { method: "GET" | "PATCH"; body?: Record<string, string | null> },
   deps?: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> },
 ): Promise<LassoPage> {
   if (init.method === "PATCH" && !lassoWritesEnabled()) {
@@ -182,15 +187,17 @@ export async function lassoList(
   return rows;
 }
 
-export function patchBody(stencil: string, serial: string): Record<string, string> {
+export function patchBody(manufacturerSerial: string, serial: string): Record<string, string> {
   if (!serial.trim()) throw new UserFacingError("Refusing to clear the asset serial.", 400);
+  const mfr = manufacturerSerial.trim();
+  if (!mfr) throw new UserFacingError("Refusing to clear the manufacturer serial.", 400);
   return {
-    [stencilField()]: stencil,
+    [manufacturerSerialField()]: mfr,
     [serialField()]: serial,
   };
 }
 
-export function patchDescription(id: string, stencil: string, serial: string): {
+export function patchDescription(id: string, manufacturerSerial: string, serial: string): {
   method: "PATCH";
   url: string;
   body: Record<string, string>;
@@ -198,6 +205,6 @@ export function patchDescription(id: string, stencil: string, serial: string): {
   return {
     method: "PATCH",
     url: `${lassoBase()}/serialized_items/${encodeURIComponent(id)}`,
-    body: patchBody(stencil, serial),
+    body: patchBody(manufacturerSerial, serial),
   };
 }

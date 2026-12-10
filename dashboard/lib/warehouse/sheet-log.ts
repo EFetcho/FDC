@@ -45,6 +45,11 @@ function blank(value: string | null | undefined): string {
   return value?.trim() ?? "";
 }
 
+function mfrOf(side: { manufacturerSerialNumber?: string | null; stencil?: string | null }): string {
+  if ("manufacturerSerialNumber" in side) return blank(side.manufacturerSerialNumber);
+  return blank(side.stencil);
+}
+
 /** Barcode and RFID stay in those columns for an undo, which reverses them. */
 export function sheetLogFromChange(change: RfidChange, notes = "", at = new Date()): RfidSheetLog {
   const undo = change.action === "undo";
@@ -58,8 +63,8 @@ export function sheetLogFromChange(change: RfidChange, notes = "", at = new Date
     item_name: change.productName || "Unknown item",
     old_barcode: blank(barcodeSide.assetSerialCode),
     new_rfid: blank(rfidSide.assetSerialCode),
-    old_stencil: blank(barcodeSide.stencil),
-    new_stencil: blank(rfidSide.stencil),
+    old_stencil: mfrOf(barcodeSide),
+    new_stencil: mfrOf(rfidSide),
     lasso_write: change.lassoWrite && lassoWritesEnabledFor({ email: change.actorEmail }) ? "live" : "dry run",
     notes,
   };

@@ -28,7 +28,7 @@ Base: `https://fdcav.api.lasso.io/api/nx/v1`
 
 Header: `LASSO-APIKEY: <LASSO_API_KEY>`. `Authorization: Bearer` is rejected with 401. A leading `Bearer ` or `Token ` on the env value is stripped before the header is sent.
 
-This environment got HTTP 403 from the AWS load balancer for unauthenticated GETs of `/orders`, `/serialized_items`, `/products`, `/order_groups`, `/order_line_items`, `/schema`, and `/openapi.json`. No key is configured here, so a live response body was not available. The client still reads a stencil-like field when a GET body contains one (`stencil`, or any key whose name includes stencil or nickname, including one level nested, and on `GET serialized_items/{id}` as well as the filtered list).
+This environment got HTTP 403 from the AWS load balancer for unauthenticated GETs of `/orders`, `/serialized_items`, `/products`, `/order_groups`, `/order_line_items`, `/schema`, and `/openapi.json`. No key is configured here, so a live response body was not available. The RFID conversion reads `manufacturer_serial_number` from the serialized item. Lasso nx/v1 drops `stencil`.
 
 Set in Vercel, then redeploy:
 
@@ -42,25 +42,19 @@ Do not put the key in the browser. If it is missing, the pages use sample jobs a
 
 `/warehouse/rfid` converts one asset at a time.
 
-1. Scan or type the barcode. A keyboard-wedge scan submits by itself after the burst. Typing still needs Enter or the button. The same rule is on the new-tag field. `GET serialized_items?asset_serial_code=` must return one asset. The item name is shown large, with the barcode, before the new tag is scanned. If that payload only has a product id, the name comes from `GET products/{id}` (cached in Redis). Category and model are shown when the product has them. A known stencil nickname is shown under the name. If the name cannot be resolved, the screen says Unknown item and the product id, and the conversion still continues. The same name is on the confirm screen and in recent changes.
+1. Scan or type the barcode. A keyboard-wedge scan submits by itself after the burst. Typing still needs Enter or the button. The same rule is on the new-tag field. `GET serialized_items?asset_serial_code=` must return one asset. The item name is shown large, with the barcode, before the new tag is scanned. If that payload only has a product id, the name comes from `GET products/{id}` (cached in Redis). Category and model are shown when the product has them. The current Mfr Serial Number is shown under the name when it is set. If the name cannot be resolved, the screen says Unknown item and the product id, and the conversion still continues. The same name is on the confirm screen and in recent changes.
 2. Filled, Out, Returning, or an asset on an active order stops here. A serial that is already 24 hex characters is treated as already converted.
-3. The new Stencil is the barcode when the current text is empty. Otherwise it is `<barcode> <existing text>`, unless the existing text already starts with that barcode. The confirm screen shows the result.
+3. The new Mfr Serial Number is the old barcode when the current value is null or empty. Otherwise it is `<old barcode> <existing text>`. If the existing value already equals the barcode, or already starts with that barcode and a space, it is left as is. The confirm screen shows the result.
 4. The new tag must be 24 hex characters and must not already belong to another asset.
-5. Confirm sends one `PATCH serialized_items/{id}` with Stencil and asset serial code together. The serial is never cleared as its own step. After a real write, the asset is read again and the serial must match. Stencil is not verified here. Spot-check it in Lasso.
+5. Confirm sends one `PATCH serialized_items/{id}` with `manufacturer_serial_number` and `asset_serial_code` together. `stencil` is not sent. The serial is never cleared as its own step. After a real write, the asset is read again and both fields must match what was sent. The screen says Converted only when they did. If one did not stick, the error names that field.
 
-### Stencil text the API does not return
+### Mfr Serial Number
 
-No documented nx/v1 GET field is known to return Stencil, and the host could not be read from this environment. If a future response includes a stencil field, that value wins. Otherwise the app uses a nickname list keyed by serialized item id:
-
-- File: `dashboard/data/rfid-stencil-seed.json` (`byAssetId`)
-- Redis overlay: `warehouse:rfid:stencil-seed`, merged on top of the file
-- `GET` and `PUT /api/warehouse/rfid/stencils` with `{ "byAssetId": { "<id>": "<text>" } }`
-
-About 13 assets have real nicknames (for example Epson Mini PJs and AirTags F1–G2). Put those ids in the file or PUT them. An empty string removes a Redis entry. Warehouse crew can read the list. Updates require an admin session or the Lucy token below. If an asset is not in the list and the GET body has no stencil field, the confirm screen warns that existing Stencil text can't be checked. The proposed Stencil is then the barcode only.
+Lasso nx/v1 accepts and returns `manufacturer_serial_number` (a nullable string). It silently drops `stencil`, so the conversion does not write that field. The previous Mfr Serial Number is stored on each row in `warehouse:rfid:changelog`. Undo sends the old asset serial and that previous value, including `null` when it was empty.
 
 ### Writes
 
-`LASSO_WRITES_ENABLED` defaults off. A live confirm needs that flag and `warehouse.lasso.write` for the signed-in person. Otherwise confirm is a dry run: it shows the PATCH url and JSON body and does not call Lasso. The low-level PATCH still refuses when the flag is off. Field names default to `stencil` and `asset_serial_code`. Override with `LASSO_STENCIL_FIELD` and `LASSO_SERIAL_FIELD` if a test write shows different names.
+`LASSO_WRITES_ENABLED` defaults off. A live confirm needs that flag and `warehouse.lasso.write` for the signed-in person. Otherwise confirm is a dry run: it shows the PATCH url and JSON body and does not call Lasso. The low-level PATCH still refuses when the flag is off. The write fields are `manufacturer_serial_number` and `asset_serial_code`. Override the serial name with `LASSO_SERIAL_FIELD` if a test write shows a different name.
 
 `warehouse.lasso.write` is granted to owner emails and to nix@firstduecom.com. The warehouse role does not get it, so other warehouse accounts stay on dry run while the flag is on. The banner on `/warehouse/rfid` follows the signed-in person. The sheet log's `lasso_write` column is `live` only for a change that was actually sent by someone who may write. Development and tests do not set this flag.
 
@@ -77,7 +71,7 @@ GET /api/warehouse/rfid/changelog
 Authorization: Bearer <LASSO_LUCY_LOG_TOKEN>
 ```
 
-A signed-in warehouse or admin session can read it without the token. The body is `{ "version": 1, "source": "fdc-dashboard", "changes": [ ... ] }`. `dryRun: true` means Lasso was not changed. Undo of a dry run only updates this log. Undo of a real write sends one PATCH that puts the old serial back and, when the previous Stencil was known, the previous Stencil in the same body.
+A signed-in warehouse or admin session can read it without the token. The body is `{ "version": 1, "source": "fdc-dashboard", "changes": [ ... ] }`. `dryRun: true` means Lasso was not changed. Undo of a dry run only updates this log. Undo of a real write sends one PATCH that puts the old serial back and restores the previous Mfr Serial Number, including null.
 
 ```
 LASSO_LUCY_LOG_TOKEN=
@@ -121,9 +115,9 @@ Used when `LASSO_API_KEY` is unset:
 
 | Code | What it shows |
 | --- | --- |
-| `FD-QSC-1001` | No stencil on file. Warning, then barcode only. |
-| `FD-EPSON-2002` | Stencil `Epson Mini PJs` on the record. Result `FD-EPSON-2002 Epson Mini PJs`. |
-| `FD-TAG-F1` | Nickname list `AirTags F1`. Result `FD-TAG-F1 AirTags F1`. |
+| `FD-QSC-1001` | No Mfr Serial Number. The new value is the barcode only. |
+| `FD-EPSON-2002` | Mfr Serial Number `Epson Mini PJs`. Result `FD-EPSON-2002 Epson Mini PJs`. |
+| `FD-TAG-F1` | Mfr Serial Number `AirTags F1`. Result `FD-TAG-F1 AirTags F1`. |
 | `E280116060000209A1B2C3D4` | Already a 24-hex RFID code. |
 | `FD-OUT-9` / `FD-FILL-1` / `FD-RET-1` | Out, Filled, Returning. |
 | `FD-ORDER-1` | On an order. |
