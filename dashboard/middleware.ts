@@ -34,6 +34,7 @@ function skipsOperationsSession(pathname: string): boolean {
     isWarehousePath(pathname) ||
     pathname === "/api/cron/slack-reminders" ||
     pathname === "/api/cron/mark-won" ||
+    pathname === "/api/cron/task-digest" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
     pathname === "/api/finance/ingest"
   );
@@ -41,7 +42,9 @@ function skipsOperationsSession(pathname: string): boolean {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname.startsWith("/brand")) return NextResponse.next();
+  if (pathname.startsWith("/brand") || pathname === "/manifest.webmanifest" || pathname.startsWith("/icons/")) {
+    return NextResponse.next();
+  }
 
   const early = await readSession(request.cookies.get("fdc_session")?.value);
   if (early && accountGrant(early.email)) {

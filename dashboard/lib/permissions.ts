@@ -23,20 +23,27 @@ const UNRESTRICTED = new Set(["fetcho@fdcav.com", "fetcho@firstduecom.com"]);
 export const DEFAULT_OWNER_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com"] as const;
 
 /**
- * Named permissions. crm.pl.view is per-project profit and loss.
- * It is granted to the owner and to the Sales role, not to a list of people.
+ * Named permissions.
+ * crm.pl.view is per-project profit and loss, granted to the owner and the Sales role.
+ * tasks.native is the dashboard-owned task list. It starts with the owner only.
+ * To turn it on for one person, add their email to emails.
+ * To turn it on for a role, add that role to roles (ADMIN, SALES, or WAREHOUSE).
  */
 export const CRM_PL_VIEW = "crm.pl.view" as const;
+export const TASKS_NATIVE = "tasks.native" as const;
 
-export type NamedPermission = typeof CRM_PL_VIEW;
+export type NamedPermission = typeof CRM_PL_VIEW | typeof TASKS_NATIVE;
 
 export type PermissionGrant = {
-  owners: true;
+  owners: boolean;
   roles: readonly Role[];
+  /** Dashboard emails, lowercase. Leave empty until a person should have this. */
+  emails?: readonly string[];
 };
 
 export const PERMISSION_GRANTS: Record<NamedPermission, PermissionGrant> = {
   [CRM_PL_VIEW]: { owners: true, roles: ["SALES"] },
+  [TASKS_NATIVE]: { owners: true, roles: [], emails: [] },
 };
 
 export type PermissionSubject = {
@@ -60,20 +67,37 @@ export function isOwnerEmail(email: string): boolean {
 }
 
 /**
- * crm.pl.view: owner emails, and every Sales role.
- * A listed Warehouse and Tasks account cannot receive it, even if a caller passes Sales.
- * Admin, Warehouse, and an operations sign-in that is not an owner email do not receive it.
+ * True when this grant covers the person.
+ * blockCrewWithoutCrm keeps project P&L off warehouse accounts even if a caller passes Sales.
+ * tasks.native does not use that block, so a later email or role grant can include the crew.
  */
-export function hasPermission(subject: PermissionSubject | null, permission: NamedPermission): boolean {
+export function matchesPermissionGrant(
+  grant: PermissionGrant,
+  subject: PermissionSubject | null,
+  options?: { blockCrewWithoutCrm?: boolean },
+): boolean {
   if (!subject) return false;
   const email = subject.email.trim().toLowerCase();
   if (!email) return false;
-  const grant = PERMISSION_GRANTS[permission];
   if (grant.owners && isOwnerEmail(email)) return true;
-  const account = accountGrant(email);
-  if (account && !account.sections.includes("crm")) return false;
+  if (grant.emails?.some((item) => item.trim().toLowerCase() === email)) return true;
+  if (options?.blockCrewWithoutCrm) {
+    const account = accountGrant(email);
+    if (account && !account.sections.includes("crm")) return false;
+  }
   if (subject.role && subject.role !== "owner" && grant.roles.includes(subject.role)) return true;
   return false;
+}
+
+/**
+ * crm.pl.view: owner emails, and every Sales role.
+ * A listed Warehouse and Tasks account cannot receive it, even if a caller passes Sales.
+ * tasks.native: owner emails until an email or role is added on that grant.
+ */
+export function hasPermission(subject: PermissionSubject | null, permission: NamedPermission): boolean {
+  return matchesPermissionGrant(PERMISSION_GRANTS[permission], subject, {
+    blockCrewWithoutCrm: permission === CRM_PL_VIEW,
+  });
 }
 
 export function canViewProjectPl(subject: PermissionSubject | null): boolean {

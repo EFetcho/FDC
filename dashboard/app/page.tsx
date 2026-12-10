@@ -5,7 +5,7 @@ import { resolveRole } from "../lib/crm/access";
 import { loadCrm } from "../lib/crm/db";
 import { loadDashboard } from "../lib/dashboard";
 import { canViewFinancials } from "../lib/finance/access";
-import { accountGrant, homePath } from "../lib/permissions";
+import { accountGrant, hasPermission, homePath, TASKS_NATIVE } from "../lib/permissions";
 import { isWarehouseOnly } from "../lib/warehouse/access";
 
 export const dynamic = "force-dynamic";
@@ -24,5 +24,6 @@ export default async function HomePage() {
   if (warehouseOnly) redirect("/warehouse");
   const data = await loadDashboard(session);
   const showFinance = canViewFinancials({ email: session.email, role: "owner", demo: session.demo });
-  return <Dashboard initial={data} showFinance={showFinance} />;
+  const showNativeTasks = hasPermission({ email: session.email, role: "owner" }, TASKS_NATIVE);
+  return <Dashboard initial={data} showFinance={showFinance} showNativeTasks={showNativeTasks} />;
 }
