@@ -25,7 +25,7 @@ import {
   type LookupStop,
   type SavedFields,
 } from "./rfid";
-import { sampleLookup, sampleTagTaken } from "./sample";
+import { findSampleAssets, sampleLookup, sampleTagTaken } from "./sample";
 import { scheduleRfidSheetLog, sheetLogFromChange } from "./sheet-log";
 
 export type Actor = { email: string; name: string };
@@ -132,6 +132,53 @@ export async function lookupBarcode(code: string): Promise<LookupStop | LookupRe
   }
   const view = (await namedAsset(record, detail)) ?? preliminary;
   return assessAsset(view, manufacturerSerialFromRecords([detail, record]), trimmed);
+}
+
+export type PullIdentity =
+  | { ok: true; assetId: string; productId: string; productName: string; serial: string }
+  | { ok: false; message: string };
+
+/**
+ * Resolve a barcode or RFID tag to a serialized item and its product.
+ * Unlike RFID conversion, an already-converted 24-character serial is a normal pull scan.
+ */
+export async function identifyForPull(code: string): Promise<PullIdentity> {
+  const trimmed = code.trim();
+  if (!trimmed || trimmed.length > 80 || /[\r\n]/.test(trimmed)) {
+    return { ok: false, message: "That scan could not be read." };
+  }
+  const miss = (message: string): PullIdentity => {
+    if (isEpc(trimmed) && message === "No asset uses that barcode.") return { ok: false, message: "No asset uses that tag." };
+    return { ok: false, message };
+  };
+  if (!lassoConfigured()) {
+    const matches = findSampleAssets(trimmed);
+    if (matches.length === 0) return miss("No asset uses that barcode.");
+    if (matches.length > 1) return { ok: false, message: "More than one asset uses that barcode. Stop and check it in Lasso." };
+    const view = assetView(matches[0]);
+    if (!view) return { ok: false, message: "That asset record is missing an id." };
+    return { ok: true, assetId: view.id, productId: view.productId, productName: view.productName, serial: view.serial || trimmed };
+  }
+  const matches = await liveMatches(trimmed);
+  if (matches.length === 0) return miss("No asset uses that barcode.");
+  if (matches.length > 1) {
+    return { ok: false, message: "More than one asset uses that barcode. Stop and check it in Lasso." };
+  }
+  const record = matches[0];
+  const preliminary = assetView(record);
+  if (!preliminary) return { ok: false, message: "That asset record is missing an id." };
+  let detail: unknown = null;
+  try {
+    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(preliminary.id)}`, { method: "GET" });
+    if (page.status >= 200 && page.status < 300) {
+      const rows = matchRecords(page.body);
+      detail = rows[0] ?? page.body;
+    }
+  } catch {
+    detail = null;
+  }
+  const view = (await namedAsset(record, detail)) ?? preliminary;
+  return { ok: true, assetId: view.id, productId: view.productId, productName: view.productName, serial: view.serial || trimmed };
 }
 
 export async function checkTag(epc: string, assetId: string): Promise<LookupStop | { ok: true; epc: string }> {

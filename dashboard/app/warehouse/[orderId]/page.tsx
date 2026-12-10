@@ -4,8 +4,8 @@ import RfPower from "../../../components/warehouse/RfPower";
 import StartJob from "../../../components/warehouse/StartJob";
 import WarehouseChrome from "../../../components/warehouse/WarehouseChrome";
 import { RF_POWER } from "../../../lib/warehouse/rf-power";
-import type { JobStart } from "../../../lib/warehouse/starts";
-import { dateKey, formatWhen } from "../../../lib/time";
+import { dateKey } from "../../../lib/time";
+import { readSheet } from "../../../lib/warehouse/pull-store";
 import { warehouseMenu } from "../../../lib/warehouse/access";
 import { requireWarehousePage } from "../../../lib/warehouse/guard";
 import { loadJob } from "../../../lib/warehouse/jobs";
@@ -13,11 +13,6 @@ import { lassoConfigured } from "../../../lib/warehouse/lasso";
 import { includeStatus, statusLabel, whenLabel } from "../../../lib/warehouse/orders";
 
 export const dynamic = "force-dynamic";
-
-function started(start: JobStart | undefined, kind: string): string | null {
-  if (!start) return null;
-  return `${kind} started by ${start.name} · ${formatWhen(new Date(start.at))}`;
-}
 
 export default async function WarehouseJobPage({
   params,
@@ -30,7 +25,11 @@ export default async function WarehouseJobPage({
   const menu = warehouseMenu(viewer);
   const { orderId } = await params;
   const query = await searchParams;
-  const job = await loadJob(orderId);
+  const [job, pullSheet, returnSheet] = await Promise.all([
+    loadJob(orderId),
+    readSheet(orderId, "pull"),
+    readSheet(orderId, "return"),
+  ]);
   if (!job) notFound();
   if (!menu.quotes && !includeStatus(job.order.statusId, false)) notFound();
   const today = dateKey(new Date());
@@ -66,8 +65,8 @@ export default async function WarehouseJobPage({
       </section>
       <StartJob
         orderId={job.order.id}
-        pullLabel={started(job.starts.pull, "Pull")}
-        returnLabel={started(job.starts.return, "Return")}
+        pullProgress={pullSheet?.status ?? null}
+        returnProgress={returnSheet?.status ?? null}
       />
       <div className="wh-lines">
         {job.groups.length === 0 ? <p className="empty">No line items on this order.</p> : null}
@@ -83,11 +82,6 @@ export default async function WarehouseJobPage({
           </section>
         ))}
       </div>
-      <section className="wh-placeholder" aria-label="Scan screen placeholder">
-        <p className="wh-kicker">Placeholder</p>
-        <h2>Scan screen</h2>
-        <p>Scanning gear onto this pull or return comes in a later update. This block is reserved for that screen. RFID tag conversion is on the job list, not here.</p>
-      </section>
     </WarehouseChrome>
   );
 }

@@ -97,10 +97,10 @@ function backoffMs(attempt: number, retryAfter?: string | null): number {
 
 export async function lassoRequest(
   url: string,
-  init: { method: "GET" | "PATCH"; body?: Record<string, string | null> },
+  init: { method: "GET" | "PATCH" | "POST"; body?: Record<string, string | number | boolean | null> },
   deps?: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> },
 ): Promise<LassoPage> {
-  if (init.method === "PATCH" && !lassoWritesEnabled()) {
+  if (init.method !== "GET" && !lassoWritesEnabled()) {
     throw new UserFacingError("Lasso writes are turned off. Set LASSO_WRITES_ENABLED only after a test write is approved.", 409);
   }
   const fetchImpl = deps?.fetchImpl ?? fetch;

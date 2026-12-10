@@ -71,9 +71,20 @@ export default async function WarehousePage({
           <section className="wh-group" key={group.id}>
             <h2>{group.label}</h2>
             {group.jobs.map((job) => (
-              <Link className="wh-card" key={`${job.orderId}-${job.kind}`} href={`/warehouse/${job.orderId}?kind=${job.kind}`}>
+              <Link
+                className="wh-card"
+                key={`${job.orderId}-${job.kind}`}
+                href={
+                  job.progress === "paused" || job.progress === "active"
+                    ? `/warehouse/${job.orderId}/sheet?kind=${job.kind}`
+                    : `/warehouse/${job.orderId}?kind=${job.kind}`
+                }
+              >
                 <span className="wh-status">{job.statusLabel}</span>
-                {job.started ? <span className="wh-started">{job.kind === "pull" ? "Pull started" : "Return started"}</span> : null}
+                {job.progress === "paused" ? <span className="wh-paused">Paused</span> : null}
+                {job.progress === "active" ? <span className="wh-started">{job.kind === "pull" ? "Pull in progress" : "Return in progress"}</span> : null}
+                {job.progress === "complete" ? <span className="wh-started">{job.kind === "pull" ? "Pull complete" : "Return complete"}</span> : null}
+                {!job.progress && job.started ? <span className="wh-started">{job.kind === "pull" ? "Pull started" : "Return started"}</span> : null}
                 <strong>{job.name}</strong>
                 {job.subtitle ? <span className="subtitle">{job.subtitle}</span> : null}
                 <span className="client">{job.client}</span>
