@@ -1,3 +1,4 @@
+import type { Role } from "./crm/types";
 import type { SessionStage } from "./types";
 
 /**
@@ -17,6 +18,76 @@ export type AccountGrant = {
 };
 
 const UNRESTRICTED = new Set(["fetcho@fdcav.com", "fetcho@firstduecom.com"]);
+
+/** Owner emails when CRM_ADMIN_EMAILS is unset. Same people as the CRM admin default. */
+export const DEFAULT_OWNER_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com"] as const;
+
+/**
+ * Named permissions. crm.pl.view is per-project profit and loss.
+ * It is granted to the owner and to the Sales role, not to a list of people.
+ */
+export const CRM_PL_VIEW = "crm.pl.view" as const;
+
+export type NamedPermission = typeof CRM_PL_VIEW;
+
+export type PermissionGrant = {
+  owners: true;
+  roles: readonly Role[];
+};
+
+export const PERMISSION_GRANTS: Record<NamedPermission, PermissionGrant> = {
+  [CRM_PL_VIEW]: { owners: true, roles: ["SALES"] },
+};
+
+export type PermissionSubject = {
+  email: string;
+  /** CRM role, or "owner" for an operations sign-in, which is not itself a grant. */
+  role: Role | "owner" | null;
+};
+
+export function ownerEmails(): string[] {
+  const raw = process.env.CRM_ADMIN_EMAILS;
+  if (!raw?.trim()) return [...DEFAULT_OWNER_EMAILS];
+  const configured = raw
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return configured.length > 0 ? configured : [...DEFAULT_OWNER_EMAILS];
+}
+
+export function isOwnerEmail(email: string): boolean {
+  return ownerEmails().includes(email.trim().toLowerCase());
+}
+
+/**
+ * crm.pl.view: owner emails, and every Sales role.
+ * A listed Warehouse and Tasks account cannot receive it, even if a caller passes Sales.
+ * Admin, Warehouse, and an operations sign-in that is not an owner email do not receive it.
+ */
+export function hasPermission(subject: PermissionSubject | null, permission: NamedPermission): boolean {
+  if (!subject) return false;
+  const email = subject.email.trim().toLowerCase();
+  if (!email) return false;
+  const grant = PERMISSION_GRANTS[permission];
+  if (grant.owners && isOwnerEmail(email)) return true;
+  const account = accountGrant(email);
+  if (account && !account.sections.includes("crm")) return false;
+  if (subject.role && subject.role !== "owner" && grant.roles.includes(subject.role)) return true;
+  return false;
+}
+
+export function canViewProjectPl(subject: PermissionSubject | null): boolean {
+  return hasPermission(subject, CRM_PL_VIEW);
+}
+
+export function permissionHttpStatus(subject: PermissionSubject | null, permission: NamedPermission): 200 | 401 | 403 {
+  if (!subject || !subject.email.trim()) return 401;
+  return hasPermission(subject, permission) ? 200 : 403;
+}
+
+export function projectPlHttpStatus(subject: PermissionSubject | null): 200 | 401 | 403 {
+  return permissionHttpStatus(subject, CRM_PL_VIEW);
+}
 
 export const ACCOUNT_GRANTS: readonly AccountGrant[] = [
   {
@@ -84,6 +155,10 @@ function isCrmSurface(pathname: string): boolean {
   return pathname === "/crm" || pathname.startsWith("/crm/") || pathname === "/api/crm" || pathname.startsWith("/api/crm/");
 }
 
+/**
+ * Company books. Project P&L is not included: Sales opens /crm/pl, and that
+ * page and its API check crm.pl.view. Warehouse still cannot open /crm.
+ */
 function isFinancePath(pathname: string): boolean {
   return (
     pathname === "/financials" ||

@@ -1,0 +1,141 @@
+{
+  "lassoEventId": "1021467",
+  "lassoCode": "FDCAV-E669982",
+  "eventName": "Parkview Leadership Summit",
+  "client": "Parkview Health",
+  "startDate": "2026-04-16",
+  "endDate": "2026-04-17",
+  "quoteNumbers": ["Q-1044"],
+  "qboInvoiceNumbers": ["10421"],
+  "revenue": { "contracted": 41200, "invoiced": 20600, "collected": 10000 },
+  "expenses": [
+    {
+      "date": "2026-04-10",
+      "vendor": "Hilton Fort Wayne",
+      "amount": 2400,
+      "category": "lodging",
+      "source": "bill",
+      "confidence": "high",
+      "ref": "BILL-100",
+      "notes": "Two nights",
+      "estimated": false
+    },
+    {
+      "date": "2026-04-16",
+      "vendor": "United",
+      "amount": 860.5,
+      "category": "flights",
+      "source": "airfare",
+      "confidence": "high",
+      "ref": "AMEX-4492",
+      "notes": ""
+    },
+    {
+      "date": "2026-04-16",
+      "vendor": "Uber",
+      "amount": 64.25,
+      "category": "rideshare",
+      "source": "AMEX",
+      "confidence": "medium",
+      "ref": "AMEX-4498",
+      "notes": "Airport"
+    },
+    {
+      "date": "2026-04-15",
+      "vendor": "Shell",
+      "amount": 128.4,
+      "category": "fuel",
+      "source": "fuel",
+      "confidence": "high",
+      "ref": "AMEX-4501",
+      "notes": ""
+    },
+    {
+      "date": "2026-04-16",
+      "person": "Riley Chen",
+      "vendor": "Crew per diem",
+      "amount": 1800,
+      "category": "per diem",
+      "source": "per diem",
+      "confidence": "high",
+      "ref": "PD-16",
+      "notes": "Four techs",
+      "estimated": true
+    },
+    {
+      "date": "2026-04-14",
+      "vendor": "Stagehand Local",
+      "amount": 3200,
+      "category": "contract labor",
+      "source": "freelancer",
+      "confidence": "high",
+      "ref": "CL-88",
+      "notes": ""
+    },
+    {
+      "date": "2026-04-12",
+      "vendor": "Penske",
+      "amount": 975,
+      "category": "trucking/truck rental",
+      "source": "subrental",
+      "confidence": "high",
+      "ref": "BILL-118",
+      "notes": "Truck for the room"
+    },
+    {
+      "date": "2026-04-16",
+      "vendor": "Crew meal",
+      "amount": 410.75,
+      "category": "food",
+      "source": "AMEX",
+      "confidence": "low",
+      "ref": "AMEX-4510",
+      "notes": "",
+      "estimated": true
+    },
+    {
+      "date": "2026-03-02",
+      "vendor": "Sweetwater",
+      "amount": 1540,
+      "category": "AMEX",
+      "source": "AMEX",
+      "confidence": "high",
+      "ref": "AMEX-4300",
+      "notes": "Wireless handhelds"
+    },
+    {
+      "date": "2026-04-11",
+      "person": "Casey Brooks",
+      "amount": 55.1,
+      "category": "mileage",
+      "source": "mileage",
+      "confidence": "medium",
+      "ref": "MILE-19",
+      "notes": "Reimbursement",
+      "estimated": true
+    }
+  ],
+  "inHousePayroll": {
+    "amount": 6400,
+    "status": "ESTIMATED",
+    "lines": [
+      { "name": "Alex Rivera", "amount": 3200 },
+      { "name": "Sam Cole", "amount": 3200 }
+    ]
+  },
+  "payrollPeople": ["Alex Rivera", "Sam Cole"],
+  "costCoverage": "full",
+  "totals": {
+    "directCosts": 11434,
+    "grossProfit": 29766,
+    "marginPct": 72.25,
+    "netAfterPayroll": 23366
+  },
+  "notes": [
+    "Sheet labor is $500 higher than QuickBooks invoice 10421.",
+    "Mileage waits on the reimbursement sheet."
+  ],
+  "status": "In progress",
+  "updatedAt": "2026-12-09T15:04:00.000Z",
+  "sourceNote": "Box sync from the billing export."
+}

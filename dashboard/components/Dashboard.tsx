@@ -117,6 +117,11 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
                 Financials
               </Link>
             ) : null}
+            {showFinance ? (
+              <Link className="ghost" href="/crm/pl">
+                Project P&L
+              </Link>
+            ) : null}
             <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>

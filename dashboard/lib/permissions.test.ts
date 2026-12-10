@@ -99,7 +99,7 @@ test("a finished Nix session is blocked from every other page and API", () => {
   }
   assert.deepEqual(limitedMiddlewareDecision("/warehouse/login", "full", NIX), { type: "redirect", path: "/warehouse" });
   assert.deepEqual(limitedMiddlewareDecision("/tasks/login", "full", NIX), { type: "redirect", path: "/tasks" });
-  const pages = ["/", "/security", "/financials", "/crm", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll", "/verify"];
+  const pages = ["/", "/security", "/financials", "/crm", "/crm/pl", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll", "/verify"];
   for (const path of pages) {
     assert.deepEqual(limitedMiddlewareDecision(path, "full", NIX), { type: "redirect", path: "/warehouse" }, path);
   }
@@ -107,6 +107,8 @@ test("a finished Nix session is blocked from every other page and API", () => {
     "/api/dashboard",
     "/api/action",
     "/api/crm/deals",
+    "/api/crm/pl",
+    "/api/crm/pl/1021467",
     "/api/crm/finance",
     "/api/crm/settings",
     "/api/finance/ingest",
@@ -183,6 +185,9 @@ test("John Dajnowski keeps the sales CRM and gains Tasks without warehouse or op
   assert.equal(limitedMiddlewareDecision("/api/action", "full", DAJNOWSKI).type, "json");
   assert.equal(limitedMiddlewareDecision("/api/warehouse/refresh", "full", DAJNOWSKI).type, "json");
   assert.equal(limitedMiddlewareDecision("/api/crm/finance", "full", DAJNOWSKI).type, "json");
+  assert.equal(limitedMiddlewareDecision("/crm/pl", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/crm/pl", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/crm/pl/1021467", "full", DAJNOWSKI).type, "next");
   assert.equal(limitedMiddlewareDecision("/api/crm/settings", "full", DAJNOWSKI).type, "next");
 });
 
