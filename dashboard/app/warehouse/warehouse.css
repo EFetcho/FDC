@@ -398,8 +398,77 @@
 .wh-queue-list {
   display: grid;
   gap: 8px;
-  max-height: 46vh;
-  overflow: auto;
+  margin-top: 8px;
+}
+
+.wh-scan-screen { display: grid; gap: 0; }
+
+.wh-pin {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  overflow: hidden;
+  padding: 8px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.wh-pin .wh-field { gap: 2px; font-size: 13px; }
+
+.wh-pin .wh-field input {
+  min-height: 48px;
+  font-size: 20px;
+  padding: 6px 12px;
+}
+
+.wh-pin-result {
+  margin: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
+  max-height: 2.6em;
+  overflow: hidden;
+}
+
+.wh-pin-result.ok { background: #e5f6ea; color: #14532d; }
+.wh-pin-result.bad { background: var(--error-bg); color: var(--error-ink); }
+.wh-pin-result.dup,
+.wh-pin-result.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.wh-pin-result.idle { background: var(--card); color: var(--ink); }
+
+:root[data-theme="dark"] .wh-pin-result.ok { background: #1d3a28; color: #b6ebc6; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .wh-pin-result.ok { background: #1d3a28; color: #b6ebc6; }
+}
+
+.wh-pin-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wh-pin-progress {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.wh-pin-row .wh-go,
+.wh-pin-row .wh-secondary {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 48px;
+  min-width: 72px;
+  padding: 8px 12px;
+  font-size: 16px;
 }
 
 .wh-queue-row {

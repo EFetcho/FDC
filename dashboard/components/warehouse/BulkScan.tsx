@@ -7,6 +7,7 @@ import {
   emptyQueue,
   outcomeFromLookup,
   retryFailed,
+  type ReadOutcome,
   type ScanQueue,
 } from "../../lib/warehouse/scan-queue";
 import { ScanField, type ScanFieldHandle } from "./ScanField";
@@ -18,7 +19,9 @@ const STATUS_LABEL = {
   error: "Error",
 } as const;
 
-async function lookupTag(code: string) {
+type ResultTone = "idle" | "ok" | "bad" | "dup";
+
+async function lookupTag(code: string): Promise<ReadOutcome> {
   let response: Response;
   try {
     response = await fetch("/api/warehouse/rfid/lookup", {
@@ -46,12 +49,20 @@ export default function BulkScan() {
   const fieldRef = useRef<ScanFieldHandle>(null);
   const queueRef = useRef<ScanQueue>(emptyQueue());
   const [queue, setQueue] = useState<ScanQueue>(emptyQueue());
+  const [last, setLast] = useState<{ tone: ResultTone; text: string }>({ tone: "idle", text: "Ready to scan." });
   const runId = useRef(0);
   const pumping = useRef(false);
 
   function publish(next: ScanQueue) {
     queueRef.current = next;
     setQueue(next);
+  }
+
+  async function readTag(code: string): Promise<ReadOutcome> {
+    const outcome = await lookupTag(code);
+    if (outcome.ok) setLast({ tone: "ok", text: outcome.message });
+    else if (!outcome.transient) setLast({ tone: "bad", text: outcome.message });
+    return outcome;
   }
 
   async function pump() {
@@ -64,10 +75,11 @@ export default function BulkScan() {
         replace: publish,
         stopped: () => runId.current !== token,
         delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        process: lookupTag,
+        process: readTag,
       });
     } finally {
       pumping.current = false;
+      fieldRef.current?.focus();
     }
     if (runId.current === token && queueRef.current.items.some((item) => item.status === "queued")) {
       void pump();
@@ -75,7 +87,10 @@ export default function BulkScan() {
   }
 
   function onScan(raw: string) {
-    publish(acceptReads(queueRef.current, raw));
+    const before = queueRef.current.duplicateCount;
+    const next = acceptReads(queueRef.current, raw);
+    publish(next);
+    if (next.duplicateCount > before) setLast({ tone: "dup", text: "Already scanned." });
     fieldRef.current?.focus();
     void pump();
   }
@@ -83,6 +98,7 @@ export default function BulkScan() {
   function onClear() {
     runId.current += 1;
     publish(emptyQueue());
+    setLast({ tone: "idle", text: "Ready to scan." });
     fieldRef.current?.focus();
   }
 
@@ -92,40 +108,39 @@ export default function BulkScan() {
     void pump();
   }
 
-  const failed = queue.items.some((item) => item.status === "error");
+  const failed = queue.items.filter((item) => item.status === "error").length;
+  const finished = queue.items.filter((item) => item.status === "done" || item.status === "error").length;
+  const checking = queue.items.some((item) => item.status === "queued" || item.status === "working");
+  const progress = queue.items.length === 0
+    ? "No tags yet"
+    : `${checking ? "Checking" : "Checked"} ${finished} of ${queue.items.length}${failed > 0 ? ` · ${failed} ${failed === 1 ? "error" : "errors"}` : ""}`;
 
   return (
-    <div className="wh-stack">
-      <p className="wh-lead">
-        Pull the trigger and keep scanning. Each tag is checked in Lasso one at a time. The box stays ready for the next read.
-      </p>
-      <form
-        className="wh-stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          fieldRef.current?.submit();
-        }}
-      >
-        <label className="wh-field">
-          RFID tags
-          <ScanField ref={fieldRef} name="tags" autoFocus aria-label="RFID tags" onScan={onScan} />
-        </label>
-        <button className="wh-go" type="submit">Add tag</button>
-      </form>
-      <p className="wh-queue-count" role="status">
-        <strong>{queue.items.length}</strong> {queue.items.length === 1 ? "tag" : "tags"}
-        {queue.duplicateCount > 0 ? ` · ${queue.duplicateCount} ${queue.duplicateCount === 1 ? "duplicate" : "duplicates"} skipped` : ""}
-      </p>
-      <div className="wh-queue-actions">
-        <button className="wh-secondary" type="button" onClick={onClear} disabled={queue.items.length === 0 && queue.duplicateCount === 0}>
-          Clear
-        </button>
-        <button className="wh-secondary" type="button" onClick={onRetry} disabled={!failed}>
-          Retry failed
-        </button>
+    <div className="wh-scan-screen">
+      <div className="wh-pin">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            fieldRef.current?.submit();
+          }}
+        >
+          <label className="wh-field">
+            RFID tag
+            <ScanField ref={fieldRef} name="tags" autoFocus aria-label="RFID tag" onScan={onScan} />
+          </label>
+        </form>
+        <p className={`wh-pin-result ${last.tone}`} role="status">{last.text}</p>
+        <div className="wh-pin-row">
+          <p className="wh-pin-progress">{progress}</p>
+          <button className="wh-secondary" type="button" onClick={() => fieldRef.current?.submit()}>Add</button>
+          <button className="wh-secondary" type="button" onClick={onClear} disabled={queue.items.length === 0 && queue.duplicateCount === 0}>Clear</button>
+        </div>
       </div>
       <div className="wh-queue-list">
-        {queue.items.length === 0 ? <p className="quiet">No tags yet.</p> : null}
+        {failed > 0 ? (
+          <button className="wh-secondary" type="button" onClick={onRetry}>Retry failed</button>
+        ) : null}
+        {queue.items.length === 0 ? <p className="quiet">No tags yet. The list scrolls under the scan box.</p> : null}
         {queue.items.map((item) => (
           <article className={`wh-queue-row ${item.status}`} key={item.id}>
             <p className="wh-queue-code">{item.code}</p>
