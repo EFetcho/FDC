@@ -12,6 +12,7 @@ import {
   type ScanQueue,
 } from "../../lib/warehouse/scan-queue";
 import { ScanField, type ScanFieldHandle } from "./ScanField";
+import { useScanFocus } from "./useScanFocus";
 
 type Mode = "sheet" | "errors" | "complete";
 type ResultTone = "idle" | "ok" | "bad" | "dup" | "warn";
@@ -34,6 +35,10 @@ export default function PullSheet({
   const [mode, setMode] = useState<Mode>("sheet");
   const [result, setResult] = useState<{ tone: ResultTone; text: string }>({ tone: "idle", text: "Ready to scan." });
   const [busy, setBusy] = useState("");
+  useScanFocus(fieldRef, {
+    enabled: view.status === "active",
+    onBlockedScan: () => setResult({ tone: "warn", text: "Paused. Tap Resume to scan." }),
+  });
 
   const word = kind === "pull" ? "Pull" : "Return";
   const scanning = queue.items.some((item) => item.status === "queued" || item.status === "working");
@@ -125,7 +130,10 @@ export default function PullSheet({
   }
 
   function onScan(raw: string) {
-    if (view.status !== "active") return;
+    if (view.status !== "active") {
+      setResult({ tone: "warn", text: "Paused. Tap Resume to scan." });
+      return;
+    }
     const before = queueRef.current.duplicateCount;
     const next = acceptReads(queueRef.current, raw);
     publish(next);
