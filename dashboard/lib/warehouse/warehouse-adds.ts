@@ -11,25 +11,27 @@ export const WAREHOUSE_ADDS_GROUP = "Warehouse Adds";
 export const OBSERVED_WAREHOUSE_ID = "947";
 
 /**
- * Warehouse Adds writes are unconfirmed.
+ * Confirmed by a live test write on a throwaway order:
+ * - POST /order_groups { order, name: "Warehouse Adds" } returns { id, name, order, ... }.
+ * - POST /order_line_items requires charge_quantity. The body that worked is
+ *   { order, order_group, product, quantity: 1, charge_quantity: 1, warehouse,
+ *   discount_percent: 100, internal_only: true }. The response is an array.
+ *   rate fills from the product's day rate. Discount fields in that POST body
+ *   are unreliable, so this function reads the line back before treating it as sent.
+ * - internal_only: true hides the line from the client quote.
+ * - GET /order_line_items/{id} is the read-back. DELETE on a line or group returns 204.
+ *   This app does not delete them.
  *
- * Confirmed by a read of the live NX API (no write was sent):
- * - GET /order_groups?order= returns id, name, order, db_date_created, db_date_updated.
- *   OPTIONS Allow includes POST.
- * - GET /order_line_items?order= returns discount_percent, discount_amount, hide_price,
- *   internal_only, quote_only, warehouse, product, quantity, and the other totals.
- *   OPTIONS Allow includes POST.
- *
- * Not confirmed, because no write has been tested:
- * - POST /order_groups { order, name: "Warehouse Adds" }
- * - POST /order_line_items { order, order_group, product, quantity: 1, warehouse,
- *   discount_percent: 100, internal_only: true }
- *
- * internal_only is the best guess for hidden-from-quote. hide_price only hides the price.
- * There is no group-level hide or discount.
+ * Pricing is WAREHOUSE_ADD_PRICING. "discount-100" is the tested default.
+ * "rate-0" sends rate 0 instead of discount_percent 100.
  * This function does not call Lasso unless LASSO_WRITES_ENABLED and
  * LASSO_WAREHOUSE_ADDS_ENABLED are both on.
  */
+
+/** One switch for how a warehouse add is priced. Keep discount-100 unless that decision changes. */
+export type LinePricing = "discount-100" | "rate-0";
+export const WAREHOUSE_ADD_PRICING: LinePricing = "discount-100";
+export const WAREHOUSE_ADD_QUANTITY = 1;
 
 export type AddSendResult = {
   sent: boolean;
@@ -62,21 +64,91 @@ export function orderGroupBody(orderId: string): JsonBody {
   return { order: idValue(orderId), name: WAREHOUSE_ADDS_GROUP };
 }
 
-export function orderLineBody(input: {
-  orderId: string;
-  groupId: string;
-  productId: string;
-  warehouseId: string;
-}): JsonBody {
+export function linePricingFields(pricing: LinePricing = WAREHOUSE_ADD_PRICING): JsonBody {
+  if (pricing === "rate-0") return { rate: 0 };
+  return { discount_percent: 100 };
+}
+
+export function orderLineBody(
+  input: {
+    orderId: string;
+    groupId: string;
+    productId: string;
+    warehouseId: string;
+    quantity?: number;
+  },
+  pricing: LinePricing = WAREHOUSE_ADD_PRICING,
+): JsonBody {
+  const quantity = input.quantity ?? WAREHOUSE_ADD_QUANTITY;
   return {
     order: idValue(input.orderId),
     order_group: idValue(input.groupId),
     product: idValue(input.productId),
-    quantity: 1,
+    quantity,
+    charge_quantity: quantity,
     warehouse: idValue(input.warehouseId),
-    discount_percent: 100,
     internal_only: true,
+    ...linePricingFields(pricing),
   };
+}
+
+function recordFrom(body: unknown): Record<string, unknown> | null {
+  if (Array.isArray(body)) return recordFrom(body[0]);
+  if (!body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  if (Array.isArray(record.results) && record.results.length > 0) return recordFrom(record.results[0]);
+  return record;
+}
+
+function looseId(value: unknown): string {
+  if (typeof value === "number" && Number.isFinite(value)) return String(Math.trunc(value));
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const nested = value as Record<string, unknown>;
+    return looseId(nested.id ?? nested.pk);
+  }
+  return "";
+}
+
+function looseNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function looseBool(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  if (value === 1 || value === "1" || value === "true" || value === "True") return true;
+  if (value === 0 || value === "0" || value === "false" || value === "False") return false;
+  return null;
+}
+
+/** The POST response's discount fields are not trustworthy. This checks the GET read-back. */
+export function lineReadBackMatches(
+  body: unknown,
+  expected: {
+    lineId: string;
+    orderId: string;
+    groupId: string;
+    productId: string;
+    warehouseId: string;
+    quantity: number;
+    pricing?: LinePricing;
+  },
+): boolean {
+  const record = recordFrom(body);
+  if (!record) return false;
+  const pricing = expected.pricing ?? WAREHOUSE_ADD_PRICING;
+  if (looseId(record.id ?? record.pk) !== expected.lineId) return false;
+  if (looseId(record.order ?? record.order_id) !== expected.orderId) return false;
+  if (looseId(record.order_group ?? record.order_group_id) !== expected.groupId) return false;
+  if (looseId(record.product ?? record.product_id) !== expected.productId) return false;
+  if (looseId(record.warehouse ?? record.warehouse_id) !== expected.warehouseId) return false;
+  if (looseNumber(record.quantity) !== expected.quantity) return false;
+  if (looseNumber(record.charge_quantity) !== expected.quantity) return false;
+  if (looseBool(record.internal_only) !== true) return false;
+  if (pricing === "rate-0") return looseNumber(record.rate) === 0;
+  return looseNumber(record.discount_percent) === 100;
 }
 
 export function createdId(body: unknown): string {
@@ -100,15 +172,21 @@ export function groupName(row: unknown): { id: string; name: string } | null {
 }
 
 type Post = (path: string, body: JsonBody) => Promise<{ status: number; body: unknown }>;
+type GetLine = (path: string) => Promise<{ status: number; body: unknown }>;
 
 async function defaultPost(path: string, body: JsonBody): Promise<{ status: number; body: unknown }> {
   const page = await lassoRequest(`${lassoBase()}${path}`, { method: "POST", body });
   return { status: page.status, body: page.body };
 }
 
+async function defaultGet(path: string): Promise<{ status: number; body: unknown }> {
+  const page = await lassoRequest(`${lassoBase()}${path}`, { method: "GET" });
+  return { status: page.status, body: page.body };
+}
+
 export async function sendWarehouseAdd(
   input: { orderId: string; productId: string; warehouseId: string },
-  deps?: { listGroups?: () => Promise<unknown[]>; post?: Post },
+  deps?: { listGroups?: () => Promise<unknown[]>; post?: Post; get?: GetLine },
 ): Promise<AddSendResult> {
   if (!warehouseAddsEnabled()) return { sent: false, failed: false, message: NOT_SENT_TO_LASSO };
   const productId = input.productId.trim();
@@ -117,6 +195,8 @@ export async function sendWarehouseAdd(
   }
   const listGroups = deps?.listGroups ?? (() => lassoList("/order_groups", { order: input.orderId }));
   const post = deps?.post ?? defaultPost;
+  const get = deps?.get ?? defaultGet;
+  const pricing = WAREHOUSE_ADD_PRICING;
   try {
     const listed = (await listGroups()).map(groupName).filter((group): group is { id: string; name: string } => Boolean(group));
     let group = listed.find((item) => item.name === WAREHOUSE_ADDS_GROUP);
@@ -133,21 +213,40 @@ export async function sendWarehouseAdd(
       if (!id) return { sent: false, failed: true, message: "Lasso did not return the Warehouse Adds group." };
       group = { id, name: WAREHOUSE_ADDS_GROUP };
     }
+    const warehouseId = input.warehouseId.trim() || OBSERVED_WAREHOUSE_ID;
     const line = await post("/order_line_items", orderLineBody({
       orderId: input.orderId,
       groupId: group.id,
       productId,
-      warehouseId: input.warehouseId.trim() || OBSERVED_WAREHOUSE_ID,
-    }));
+      warehouseId,
+      quantity: WAREHOUSE_ADD_QUANTITY,
+    }, pricing));
     if (line.status < 200 || line.status >= 300) {
       return { sent: false, failed: true, message: "Lasso did not add that line." };
     }
     const lineId = createdId(line.body);
+    if (!lineId) return { sent: false, failed: true, message: "Lasso did not return the new line." };
+    const read = await get(`/order_line_items/${encodeURIComponent(lineId)}`);
+    if (read.status < 200 || read.status >= 300) {
+      return { sent: false, failed: true, lineId, message: "Lasso added the line, but reading it back failed." };
+    }
+    const confirmed = lineReadBackMatches(read.body, {
+      lineId,
+      orderId: input.orderId,
+      groupId: group.id,
+      productId,
+      warehouseId,
+      quantity: WAREHOUSE_ADD_QUANTITY,
+      pricing,
+    });
+    if (!confirmed) {
+      return { sent: false, failed: true, lineId, message: "Lasso added the line, but the read-back did not confirm it." };
+    }
     return {
       sent: true,
       failed: false,
       message: "Added to Lasso in Warehouse Adds.",
-      lineId: lineId || undefined,
+      lineId,
     };
   } catch (error) {
     return { sent: false, failed: true, message: friendlyError(error, "Lasso did not add that line.") };

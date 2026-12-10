@@ -28,16 +28,16 @@ A scan that matches no line stays under **Not on pull sheet**. **Add to order** 
 
 **Pause** saves the scans and returns to the job list. The card says **Paused** and opens the same sheet with the scans intact. **See errors** lists lookup failures, unmatched scans, and adds Lasso refused. **Complete** lists what is still short, those errors, and adds that were not sent. Each one can be overridden with who, when, and an optional note. **Save** goes back to the sheet. Complete is allowed only when every issue is resolved or overridden, and it stores who finished it and when.
 
-### Warehouse Adds (write not confirmed)
+### Warehouse Adds
 
-`GET /order_groups?order=` and `GET /order_line_items?order=` work. OPTIONS on both allows POST. Line fields seen on GET include `discount_percent`, `internal_only`, `hide_price`, and `warehouse`. No write has been tested from this app.
+A live test write on a throwaway order confirmed these calls. Both flags still default off, so the dashboard does not send them until those flags are turned on.
 
-If `LASSO_WRITES_ENABLED` and `LASSO_WAREHOUSE_ADDS_ENABLED` are both true, an approved add tries, server-side only:
+- Reuse an order group named exactly `Warehouse Adds`, or `POST /order_groups` with `{order, name: "Warehouse Adds"}`. That POST returns `{id, name, order, ...}`.
+- `POST /order_line_items` requires `charge_quantity`. The body that worked is `{order, order_group, product, quantity: 1, charge_quantity: 1, warehouse, discount_percent: 100, internal_only: true}`. `charge_quantity` is the same number as `quantity`. The response is an array. `rate` fills from the product's day rate. Discount fields in that POST response are unreliable, and order totals right after the write are not trusted. The app then `GET /order_line_items/{id}` and marks the add sent only when that read-back matches.
+- `internal_only: true` hides the line from the client quote. `hide_price` only hides the price. There is no group-level hide or discount.
+- Detail URLs allow GET, HEAD, PUT, PATCH, and DELETE. `DELETE /order_line_items/{id}` and `DELETE /order_groups/{id}` return 204. This app does not delete them.
 
-- Reuse an order group named exactly `Warehouse Adds`, or `POST /order_groups` with `{order, name: "Warehouse Adds"}`.
-- `POST /order_line_items` with `{order, order_group, product, quantity: 1, warehouse, discount_percent: 100, internal_only: true}`.
-
-`warehouse` is copied from another line on the order. If none of the lines have it, the body uses `947`, which is the id seen on current orders, not a documented constant. `internal_only` is the best guess for hidden-from-quote. `hide_price` only hides the price. There is no group-level hide or discount. Both flags default off. Leave them off until a test write is approved.
+`warehouse` is copied from another line on the order. If none of the lines have it, the body uses `947`, which is the id seen on current orders. Pricing is the one constant `WAREHOUSE_ADD_PRICING` in `dashboard/lib/warehouse/warehouse-adds.ts`. It is `discount-100` now. Set it to `rate-0` to send `rate: 0` instead of `discount_percent: 100`.
 
 ```
 LASSO_WRITES_ENABLED=true
