@@ -1,4 +1,5 @@
 import { civilWeekday, dateKey, diffDays, formatClock, formatDayLabel, zonedDateTime } from "../time";
+import { productIdFrom } from "./rfid";
 
 export const ORDER_STATUS = {
   quoting: 2406,
@@ -9,6 +10,7 @@ export const ORDER_STATUS = {
 
 export type JobKind = "pull" | "return";
 export type JobBucket = "today" | "tomorrow" | "week" | "later";
+export type SheetProgress = "active" | "paused" | "complete";
 
 export type WarehouseOrder = {
   id: string;
@@ -33,6 +35,8 @@ export type JobCard = {
   statusLabel: string;
   kind: JobKind;
   started: boolean;
+  /** Pull-sheet progress. Null until someone opens the sheet. */
+  progress: SheetProgress | null;
   bucket: JobBucket;
   whenIso: string;
   whenLabel: string;
@@ -221,6 +225,7 @@ export function jobCards(orders: WarehouseOrder[], kind: JobKind, includeQuoting
       statusLabel: statusLabel(order.statusId),
       kind,
       started: false,
+      progress: null,
       bucket,
       whenIso: instant.toISOString(),
       whenLabel: `${prefix} · ${labelBase}`,
@@ -241,8 +246,18 @@ export function groupJobs(cards: JobCard[]): JobGroup[] {
   })).filter((group) => group.jobs.length > 0);
 }
 
-export type LineItem = { product: string; quantity: string };
+export type LineItem = { product: string; quantity: string; productId: string; warehouse: string };
 export type LineGroup = { id: string; name: string; lines: LineItem[] };
+
+function warehouseFrom(record: Record<string, unknown>): string {
+  const value = record.warehouse ?? record.warehouse_id;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return String(Math.trunc(value));
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return pickString(value as Record<string, unknown>, ["id", "pk"]);
+  }
+  return "";
+}
 
 export function groupLineItems(items: unknown[], groups: unknown[], products: unknown[]): LineGroup[] {
   const productNames = new Map<string, string>();
@@ -280,7 +295,12 @@ export function groupLineItems(items: unknown[], groups: unknown[], products: un
     }
     const quantity = pickString(record, ["quantity", "qty", "count"]) || "1";
     const list = grouped.get(resolvedGroup) ?? [];
-    list.push({ product: product || "Item", quantity });
+    list.push({
+      product: product || "Item",
+      quantity,
+      productId: productIdFrom(record),
+      warehouse: warehouseFrom(record),
+    });
     grouped.set(resolvedGroup, list);
   }
   const result: LineGroup[] = [];

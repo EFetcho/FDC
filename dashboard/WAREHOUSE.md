@@ -20,7 +20,29 @@ The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders
 
 **RFID transition** is an outline button under the list. RF power (Low, Medium, High) is on the job page and on `/warehouse/rfid`, not on the job list.
 
-`/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** are toggles for warehouse crew and admins. Tap to start, tap again to clear it. Redis (`warehouse:job-starts`) stores who turned it on and when. The job list shows a **Pull started** or **Return started** badge. The scan screen on the job page is a placeholder.
+`/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** open a scan sheet for that order. Pulls and returns are stored separately in Redis (`warehouse:pull-sheets`). The older start toggle (`warehouse:job-starts`) is still read for a **Pull started** or **Return started** badge when no sheet exists.
+
+Each line shows needed, scanned, and left. The scan box takes a barcode or an RFID tag. DataWedge can send Enter after each tag. A glued burst is split and de-duplicated the same way as bulk RFID, then each read is looked up one at a time. A serialized item counts once, including a tag that is already a 24-character RFID serial. The left count drops as matches come in. RFID conversion still refuses those serials. The pull sheet does not.
+
+A scan that matches no line stays under **Not on pull sheet**. **Add to order** requires a tap on that item. The scan does not add it. The approved add is saved on the sheet as **Not sent to Lasso yet** unless both write flags below are on.
+
+**Pause** saves the scans and returns to the job list. The card says **Paused** and opens the same sheet with the scans intact. **See errors** lists lookup failures, unmatched scans, and adds Lasso refused. **Complete** lists what is still short, those errors, and adds that were not sent. Each one can be overridden with who, when, and an optional note. **Save** goes back to the sheet. Complete is allowed only when every issue is resolved or overridden, and it stores who finished it and when.
+
+### Warehouse Adds (write not confirmed)
+
+`GET /order_groups?order=` and `GET /order_line_items?order=` work. OPTIONS on both allows POST. Line fields seen on GET include `discount_percent`, `internal_only`, `hide_price`, and `warehouse`. No write has been tested from this app.
+
+If `LASSO_WRITES_ENABLED` and `LASSO_WAREHOUSE_ADDS_ENABLED` are both true, an approved add tries, server-side only:
+
+- Reuse an order group named exactly `Warehouse Adds`, or `POST /order_groups` with `{order, name: "Warehouse Adds"}`.
+- `POST /order_line_items` with `{order, order_group, product, quantity: 1, warehouse, discount_percent: 100, internal_only: true}`.
+
+`warehouse` is copied from another line on the order. If none of the lines have it, the body uses `947`, which is the id seen on current orders, not a documented constant. `internal_only` is the best guess for hidden-from-quote. `hide_price` only hides the price. There is no group-level hide or discount. Both flags default off. Leave them off until a test write is approved.
+
+```
+LASSO_WRITES_ENABLED=true
+LASSO_WAREHOUSE_ADDS_ENABLED=true
+```
 
 ## Lasso reads
 
