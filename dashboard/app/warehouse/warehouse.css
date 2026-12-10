@@ -587,6 +587,9 @@ a.wh-go, a.wh-secondary {
   line-height: 1.2;
 }
 
+.wh-badges.compact { gap: 4px; }
+.wh-badges.compact .wh-badge { font-size: 11px; padding: 2px 1px; }
+
 .wh-line-meta {
   margin: 0;
   font-size: 15px;

@@ -196,7 +196,7 @@ export default function PullSheet({
         <CountBadges
           items={[
             { label: "Need", value: totals.needed, always: true },
-            { label: "Got", value: totals.pulled, always: true },
+            { label: "Pulled", value: totals.pulled, always: true },
             { label: "Left", value: totals.left, always: true },
             { label: "Extra", value: totals.extra },
             { label: "Err", value: totals.errors },
@@ -232,7 +232,14 @@ export default function PullSheet({
                 {group.lines.map((line) => (
                   <div className={line.remaining === 0 ? "wh-pull-line done" : "wh-pull-line"} key={line.key}>
                     <strong>{line.productName}</strong>
-                    <p className="wh-line-meta">Need {line.needed} · Pulled {Math.min(line.scanned, line.needed)} · Left {line.remaining}</p>
+                    <CountBadges
+                      compact
+                      items={[
+                        { label: "Need", value: line.needed, always: true },
+                        { label: "Pulled", value: Math.min(line.scanned, line.needed), always: true },
+                        { label: "Left", value: line.remaining, always: true },
+                      ]}
+                    />
                   </div>
                 ))}
               </section>

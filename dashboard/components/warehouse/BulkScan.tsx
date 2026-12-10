@@ -132,7 +132,7 @@ export default function BulkScan() {
         <CountBadges
           items={[
             { label: "Tags", value: queue.items.length, always: true },
-            { label: "Got", value: finished, always: true },
+            { label: "Pulled", value: finished, always: true },
             { label: "Left", value: Math.max(0, queue.items.length - finished), always: true },
             { label: "Err", value: failed },
             { label: "Dupes", value: queue.duplicateCount },
