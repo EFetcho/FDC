@@ -58,11 +58,11 @@ No documented nx/v1 GET field is known to return Stencil, and the host could not
 
 About 13 assets have real nicknames (for example Epson Mini PJs and AirTags F1–G2). Put those ids in the file or PUT them. An empty string removes a Redis entry. Warehouse crew can read the list. Updates require an admin session or the Lucy token below. If an asset is not in the list and the GET body has no stencil field, the confirm screen warns that existing Stencil text can't be checked. The proposed Stencil is then the barcode only.
 
-### Writes stay off
+### Writes
 
-`LASSO_WRITES_ENABLED` defaults off. The confirm button is a dry run: it shows the PATCH url and JSON body and does not call Lasso. Field names default to `stencil` and `asset_serial_code`. Override with `LASSO_STENCIL_FIELD` and `LASSO_SERIAL_FIELD` if a test write shows different names.
+`LASSO_WRITES_ENABLED` defaults off. A live confirm needs that flag and `warehouse.lasso.write` for the signed-in person. Otherwise confirm is a dry run: it shows the PATCH url and JSON body and does not call Lasso. The low-level PATCH still refuses when the flag is off. Field names default to `stencil` and `asset_serial_code`. Override with `LASSO_STENCIL_FIELD` and `LASSO_SERIAL_FIELD` if a test write shows different names.
 
-Turn writes on only after Eric approves one PATCH on a spare asset and the field names are confirmed. Development and tests do not set this flag.
+`warehouse.lasso.write` is granted to owner emails and to nix@firstduecom.com. The warehouse role does not get it, so other warehouse accounts stay on dry run while the flag is on. The banner on `/warehouse/rfid` follows the signed-in person. The sheet log's `lasso_write` column is `live` only for a change that was actually sent by someone who may write. Development and tests do not set this flag.
 
 ```
 LASSO_WRITES_ENABLED=true

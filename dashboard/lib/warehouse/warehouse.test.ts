@@ -4,7 +4,8 @@ import { buildSeed } from "../crm/seed.ts";
 import { saveTeam } from "../crm/mutate.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath } from "./access.ts";
 import { crmNavLinks } from "../finance/nav.ts";
-import { lassoAuthorization, lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
+import { lassoAuthorization, lassoRequest, lassoWritesEnabled, lassoWritesEnabledFor, patchBody, safeLassoUrl } from "./lasso.ts";
+import { PERMISSION_GRANTS, WAREHOUSE_LASSO_WRITE, hasPermission, CRM_PL_VIEW } from "../permissions.ts";
 import { attachEvents, readClientName, readEventInfo } from "./events.ts";
 import { applyStartToggle } from "./starts.ts";
 import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
@@ -114,6 +115,33 @@ test("blocked assets and duplicate barcodes stop before a tag scan", () => {
   const bare = sampleLookup("FD-QSC-1001");
   assert.equal(bare.ok, true);
   if (bare.ok) assert.equal(bare.unchecked, true);
+});
+
+test("live RFID writes need the flag, and only owners and John Nix", () => {
+  const previous = process.env.LASSO_WRITES_ENABLED;
+  const eric = { email: "fetcho@fdcav.com", role: "ADMIN" as const };
+  const nix = { email: "nix@firstduecom.com", role: "WAREHOUSE" as const };
+  const ochoa = { email: "ochoa@fdcav.com", role: "WAREHOUSE" as const };
+  assert.deepEqual(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE], {
+    owners: true,
+    roles: [],
+    emails: ["nix@firstduecom.com"],
+  });
+  assert.equal(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE].roles.includes("WAREHOUSE"), false);
+  assert.equal(hasPermission({ email: nix.email, role: "SALES" }, CRM_PL_VIEW), false);
+
+  process.env.LASSO_WRITES_ENABLED = "true";
+  assert.equal(lassoWritesEnabledFor(eric), true);
+  assert.equal(lassoWritesEnabledFor({ email: "Nix@FirstDueCom.com", role: "WAREHOUSE" }), true);
+  assert.equal(lassoWritesEnabledFor(ochoa), false);
+  assert.equal(lassoWritesEnabledFor({ email: "alex.ruiz@fdcav.com", role: "WAREHOUSE" }), false);
+
+  delete process.env.LASSO_WRITES_ENABLED;
+  assert.equal(lassoWritesEnabledFor(eric), false);
+  assert.equal(lassoWritesEnabledFor(nix), false);
+  process.env.LASSO_WRITES_ENABLED = "false";
+  assert.equal(lassoWritesEnabledFor(eric), false);
+  restore("LASSO_WRITES_ENABLED", previous);
 });
 
 test("one patch sets stencil and serial, and writes stay off", async () => {

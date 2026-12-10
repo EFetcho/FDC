@@ -1,4 +1,5 @@
 import { UserFacingError } from "../errors";
+import { hasPermission, WAREHOUSE_LASSO_WRITE, type PermissionSubject } from "../permissions";
 
 const DEFAULT_BASE = "https://fdcav.api.lasso.io/api/nx/v1";
 
@@ -20,6 +21,15 @@ export function lassoConfigured(): boolean {
 export function lassoWritesEnabled(): boolean {
   const value = process.env.LASSO_WRITES_ENABLED?.trim().toLowerCase();
   return value === "true" || value === "1" || value === "yes";
+}
+
+/**
+ * A live RFID write needs the global flag and warehouse.lasso.write.
+ * That permission is owners plus nix@firstduecom.com, not the warehouse role.
+ */
+export function lassoWritesEnabledFor(actor: { email: string; role?: PermissionSubject["role"] } | null | undefined): boolean {
+  if (!lassoWritesEnabled() || !actor?.email.trim()) return false;
+  return hasPermission({ email: actor.email, role: actor.role ?? null }, WAREHOUSE_LASSO_WRITE);
 }
 
 export function stencilField(): string {

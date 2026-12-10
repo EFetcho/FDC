@@ -40,8 +40,8 @@ const HIRE = "new.hire@fdcav.com";
 test("crm.pl.view is the owner and the Sales role, not a person list", () => {
   assert.equal(CRM_PL_VIEW, "crm.pl.view");
   assert.deepEqual(PERMISSION_GRANTS[CRM_PL_VIEW], { owners: true, roles: ["SALES"] });
-  assert.equal(JSON.stringify(PERMISSION_GRANTS).includes("@"), false);
-  assert.equal(JSON.stringify(PERMISSION_GRANTS).includes("dajnowski"), false);
+  assert.equal(JSON.stringify(PERMISSION_GRANTS[CRM_PL_VIEW]).includes("@"), false);
+  assert.equal(JSON.stringify(PERMISSION_GRANTS[CRM_PL_VIEW]).includes("dajnowski"), false);
 
   assert.equal(projectPlHttpStatus({ email: ERIC, role: "ADMIN" }), 200);
   assert.equal(projectPlHttpStatus({ email: ERIC, role: "SALES" }), 200);
