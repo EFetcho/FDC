@@ -2,11 +2,14 @@ import { formatMoney, formatEventWhen } from "../../lib/crm/format";
 import {
   COSTS_UNTRACKED_WARNING,
   ESTIMATE_TAG,
+  NET_AFTER_HOUSE_PENDING_LABEL,
   PAYROLL_PENDING_LABEL,
   PAYROLL_PENDING_NOTE,
   expenseWho,
   formatMarginPct,
   groupExpenses,
+  houseAllocation,
+  houseOverheadLabel,
   marginIsOverstated,
   sourceLabel,
   type ProjectPlRecord,
@@ -52,7 +55,7 @@ export default function ProjectPlCard({
             <span className="quiet">Updated {formatPlUpdated(state.record.updatedAt)}</span>
           </p>
         ) : (
-          <p className="quiet">Direct costs, margin, and in-house payroll for this Lasso event.</p>
+          <p className="quiet">Direct costs, margin, in-house payroll, and house overhead for this Lasso event.</p>
         )}
       </header>
       {state.status === "empty" ? <p>No P&L data yet</p> : null}
@@ -66,6 +69,11 @@ function RecordBody({ record }: { record: ProjectPlRecord }) {
   const groups = groupExpenses(record.expenses);
   const overstated = marginIsOverstated(record.costCoverage);
   const payrollPending = record.inHousePayroll.amount == null;
+  const house = houseAllocation({
+    contracted: record.revenue.contracted,
+    grossProfit: record.totals.grossProfit,
+    inHousePayroll: record.inHousePayroll.amount,
+  });
   const quotes = record.quoteNumbers.join(", ");
   const invoices = record.qboInvoiceNumbers.join(", ");
 
@@ -136,6 +144,16 @@ function RecordBody({ record }: { record: ProjectPlRecord }) {
         </dd>
         <dt>Net after payroll</dt>
         <dd>{record.totals.netAfterPayroll == null ? "Pending" : <Money value={record.totals.netAfterPayroll} />}</dd>
+        <dt>{houseOverheadLabel()}</dt>
+        <dd><Money value={house.houseOverhead} /></dd>
+        <dt>
+          Net after house
+          {house.beforePayroll ? <span className="quiet"> {NET_AFTER_HOUSE_PENDING_LABEL}</span> : null}
+        </dt>
+        <dd>
+          <Money value={house.netAfterHouse} />
+          <span className="quiet"> {formatMarginPct(house.pctOfRevenue)} of revenue</span>
+        </dd>
       </dl>
       {payrollPending ? <p className="note">{PAYROLL_PENDING_NOTE}</p> : null}
       {record.notes.length > 0 ? (

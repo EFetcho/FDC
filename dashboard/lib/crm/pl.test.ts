@@ -7,10 +7,16 @@ import { limitedMiddlewareDecision, PERMISSION_GRANTS, projectPlHttpStatus, CRM_
 import {
   COSTS_UNTRACKED_WARNING,
   ESTIMATE_TAG,
+  HOUSE_OVERHEAD_RATE,
+  NET_AFTER_HOUSE_PENDING_LABEL,
   PAYROLL_PENDING_LABEL,
   PAYROLL_PENDING_NOTE,
   expenseWho,
   groupExpenses,
+  houseAllocation,
+  houseOverhead,
+  houseOverheadLabel,
+  houseRollupDisplay,
   lassoEventIdFromUrl,
   marginIsOverstated,
   parseProjectPl,
@@ -22,6 +28,7 @@ import {
   projectPlTotals,
   rollupTotals,
   sourceLabel,
+  type ProjectPlSummary,
 } from "./pl.ts";
 
 const ERIC = "fetcho@fdcav.com";
@@ -282,4 +289,133 @@ test("a bad note is shortened or skipped and the rest of the event stays", () =>
   const skipped = parseProjectPl(notesNotAList);
   assert.deepEqual(skipped.notes, []);
   assert.equal(skipped.eventName, "Parkview Leadership Summit");
+});
+
+function summary(partial: Partial<ProjectPlSummary> & Pick<ProjectPlSummary, "lassoEventId" | "revenue" | "grossProfit" | "inHousePayroll" | "netAfterPayroll">): ProjectPlSummary {
+  return {
+    lassoCode: "C",
+    eventName: partial.lassoEventId,
+    client: "Client",
+    startDate: "2026-01-01",
+    endDate: "2026-01-01",
+    directCosts: 0,
+    marginPct: 0,
+    costCoverage: "full",
+    status: "Final",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...partial,
+  };
+}
+
+test("house overhead is 20.5% of contracted revenue and stays out of stored fields", () => {
+  assert.equal(HOUSE_OVERHEAD_RATE, 0.205);
+  assert.equal(houseOverheadLabel(), "House overhead (20.5% of revenue)");
+  assert.equal(NET_AFTER_HOUSE_PENDING_LABEL, "before in-house payroll (pending)");
+
+  assert.equal(houseOverhead(41200), 8446);
+  assert.equal(houseOverhead(24500), 5022.5);
+  assert.equal(houseOverhead(3), 0.62);
+  assert.equal(houseOverhead(0), 0);
+  assert.equal(houseOverhead(0.001), 0);
+
+  const parkview = houseAllocation({ contracted: 41200, grossProfit: 29766, inHousePayroll: 6400 });
+  assert.equal(parkview.houseOverhead, 8446);
+  assert.equal(parkview.netAfterHouse, 14920);
+  assert.equal(parkview.pctOfRevenue, 36.21);
+  assert.equal(parkview.beforePayroll, false);
+  assert.equal(parkview.netAfterHouse, 23366 - 8446);
+
+  const zeroRevenue = houseAllocation({ contracted: 0, grossProfit: -40, inHousePayroll: 15 });
+  assert.equal(zeroRevenue.houseOverhead, 0);
+  assert.equal(zeroRevenue.netAfterHouse, -55);
+  assert.equal(zeroRevenue.pctOfRevenue, 0);
+  assert.equal(zeroRevenue.beforePayroll, false);
+
+  const zeroAndPending = houseAllocation({ contracted: 0, grossProfit: 0, inHousePayroll: null });
+  assert.equal(zeroAndPending.houseOverhead, 0);
+  assert.equal(zeroAndPending.netAfterHouse, 0);
+  assert.equal(zeroAndPending.pctOfRevenue, 0);
+  assert.equal(zeroAndPending.beforePayroll, true);
+
+  const pending = houseAllocation({ contracted: 24500, grossProfit: 24500, inHousePayroll: null });
+  assert.equal(pending.houseOverhead, 5022.5);
+  assert.equal(pending.netAfterHouse, 19477.5);
+  assert.equal(pending.pctOfRevenue, 79.5);
+  assert.equal(pending.beforePayroll, true);
+
+  const knownZeroPayroll = houseAllocation({ contracted: 24500, grossProfit: 24500, inHousePayroll: 0 });
+  assert.equal(knownZeroPayroll.netAfterHouse, 19477.5);
+  assert.equal(knownZeroPayroll.beforePayroll, false);
+
+  const record = parseProjectPl(eventFixture);
+  assert.equal(JSON.stringify(record).includes("houseOverhead"), false);
+  assert.deepEqual(Object.keys(record.totals).sort(), ["directCosts", "grossProfit", "marginPct", "netAfterPayroll"]);
+  const indexWithField = structuredClone(indexFixture) as { events: Record<string, unknown>[] };
+  indexWithField.events[0].houseOverhead = 8446;
+  assert.throws(() => parseProjectPlIndex(indexWithField), /unknown field/);
+
+  const index = parseProjectPlIndex(indexFixture);
+  const rollup = rollupTotals(index.events);
+  assert.equal(rollup.houseOverhead, 13468.5);
+  assert.equal(rollup.netAfterHouse, 14920);
+  assert.equal(rollup.netAfterHouseBeforePayroll, 19477.5);
+  assert.equal(rollup.payrollKnown.count, 1);
+  assert.equal(rollup.payrollKnown.houseOverhead, 8446);
+  assert.equal(rollup.payrollKnown.netAfterHouse, 14920);
+  assert.equal(rollup.payrollKnown.revenue, 41200);
+  assert.equal(rollup.fullyTracked.houseOverhead, 8446);
+  assert.equal(rollup.fullyTracked.netAfterHouse, 14920);
+  assert.equal(rollup.fullyTracked.netAfterHouseBeforePayroll, null);
+  assert.equal(houseRollupDisplay(rollup), null);
+  assert.deepEqual(houseRollupDisplay(rollup.fullyTracked), {
+    amount: 14920,
+    pctOfRevenue: 36.21,
+    beforePayroll: false,
+  });
+
+  const pennies = rollupTotals([
+    summary({ lassoEventId: "1", revenue: 0.03, grossProfit: 0.03, inHousePayroll: 0, netAfterPayroll: 0.03 }),
+    summary({ lassoEventId: "2", revenue: 0.03, grossProfit: 0.03, inHousePayroll: 0, netAfterPayroll: 0.03 }),
+  ]);
+  assert.equal(houseOverhead(0.03), 0.01);
+  assert.equal(pennies.houseOverhead, 0.02);
+  assert.notEqual(pennies.houseOverhead, houseOverhead(0.06));
+  assert.equal(pennies.pendingPayrollCount, 0);
+  assert.equal(pennies.netAfterHouseBeforePayroll, null);
+  assert.deepEqual(houseRollupDisplay(pennies), {
+    amount: 0.04,
+    pctOfRevenue: 66.67,
+    beforePayroll: false,
+  });
+
+  const allPending = rollupTotals([
+    summary({ lassoEventId: "3", revenue: 1000, directCosts: 100, grossProfit: 900, inHousePayroll: null, netAfterPayroll: null, costCoverage: "none" }),
+    summary({ lassoEventId: "4", revenue: 0, directCosts: 10, grossProfit: -10, inHousePayroll: null, netAfterPayroll: null }),
+  ]);
+  assert.equal(allPending.houseOverhead, 205);
+  assert.equal(allPending.netAfterHouse, null);
+  assert.equal(allPending.netAfterHouseBeforePayroll, 685);
+  assert.equal(allPending.payrollKnown.count, 0);
+  assert.equal(allPending.payrollKnown.houseOverhead, 0);
+  assert.equal(allPending.payrollKnown.netAfterHouse, null);
+  assert.deepEqual(houseRollupDisplay(allPending), {
+    amount: 685,
+    pctOfRevenue: 68.5,
+    beforePayroll: true,
+  });
+
+  const known = rollupTotals([
+    summary({ lassoEventId: "5", revenue: 1000, directCosts: 100, grossProfit: 900, inHousePayroll: 50, netAfterPayroll: 850 }),
+    summary({ lassoEventId: "6", revenue: 200, grossProfit: 200, inHousePayroll: 0, netAfterPayroll: 200 }),
+  ]);
+  assert.equal(known.houseOverhead, 246);
+  assert.equal(known.netAfterHouse, 804);
+  assert.equal(known.netAfterHouseBeforePayroll, null);
+  assert.equal(known.payrollKnown.count, 2);
+  assert.deepEqual(houseRollupDisplay(known), {
+    amount: 804,
+    pctOfRevenue: 67,
+    beforePayroll: false,
+  });
+  assert.equal(houseRollupDisplay(rollupTotals([])), null);
 });
