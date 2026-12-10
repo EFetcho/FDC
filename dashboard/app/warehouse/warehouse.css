@@ -546,57 +546,45 @@ a.wh-go, a.wh-secondary {
 }
 
 .wh-scroll-actions {
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
 }
+
+.wh-scroll-actions-two { grid-template-columns: 1fr 1fr; }
 
 .wh-scroll-actions .wh-go,
 .wh-scroll-actions .wh-secondary {
-  flex: 1;
-  min-height: 48px;
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 14px;
 }
 
 .wh-pull-line .wh-field input { min-height: 52px; font-size: 18px; }
 
-.wh-badge-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
 .wh-badges {
   display: flex;
-  flex: 1 1 auto;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
+  width: 100%;
+  gap: 4px;
   flex-wrap: nowrap;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  justify-content: space-between;
 }
-
-.wh-badge-row .wh-go,
-.wh-badge-row .wh-secondary {
-  width: auto;
-  flex: 0 0 auto;
-  min-height: 48px;
-  min-width: 72px;
-  padding: 8px 12px;
-  font-size: 16px;
-}
-
-.wh-badges::-webkit-scrollbar { display: none; }
 
 .wh-badge {
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
   white-space: nowrap;
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--line);
-  padding: 6px 10px;
-  font-size: 14px;
+  padding: 3px 2px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.2;
 }
 
 .wh-line-meta {

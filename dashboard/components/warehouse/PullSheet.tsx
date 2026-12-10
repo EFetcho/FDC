@@ -195,37 +195,33 @@ export default function PullSheet({
         <p className={`wh-pin-result ${shown.tone}`} role="status">{shown.text}</p>
         <CountBadges
           items={[
-            { label: "Needed", value: totals.needed },
-            { label: "Pulled", value: totals.pulled },
-            { label: "Left", value: totals.left },
+            { label: "Need", value: totals.needed, always: true },
+            { label: "Got", value: totals.pulled, always: true },
+            { label: "Left", value: totals.left, always: true },
             { label: "Extra", value: totals.extra },
-            { label: "Errors", value: totals.errors },
+            { label: "Err", value: totals.errors },
           ]}
-        >
-          {view.status !== "complete" ? (
-            <button className="wh-secondary" type="button" disabled={view.status !== "active"} onClick={() => fieldRef.current?.submit()}>Count</button>
-          ) : null}
-          {view.status === "active" ? (
-            <button className="wh-secondary" type="button" disabled={busy !== "" || scanning} onClick={() => void run("pause")}>
-              {busy === "pause" ? "…" : "Pause"}
-            </button>
-          ) : null}
-          {view.status === "paused" ? (
-            <button className="wh-go" type="button" disabled={busy !== ""} onClick={() => void run("resume")}>
-              {busy === "resume" ? "…" : "Resume"}
-            </button>
-          ) : null}
-        </CountBadges>
+        />
       </div>
 
       {mode === "sheet" ? (
         <>
           {view.status !== "complete" ? (
-            <div className="wh-pin-row wh-scroll-actions">
-              <button className="wh-secondary" type="button" onClick={() => setMode("errors")}>
-                {errorCount > 0 ? `Errors ${errorCount}` : "See errors"}
+            <div className="wh-scroll-actions">
+              <button className="wh-secondary" type="button" disabled={view.status !== "active"} onClick={() => fieldRef.current?.submit()}>Count</button>
+              {view.status === "paused" ? (
+                <button className="wh-go" type="button" disabled={busy !== ""} onClick={() => void run("resume")}>
+                  {busy === "resume" ? "…" : "Resume"}
+                </button>
+              ) : (
+                <button className="wh-secondary" type="button" disabled={busy !== "" || scanning} onClick={() => void run("pause")}>
+                  {busy === "pause" ? "…" : "Pause"}
+                </button>
+              )}
+              <button className="wh-secondary" type="button" aria-label="See errors" onClick={() => setMode("errors")}>
+                {errorCount > 0 ? `Err ${errorCount}` : "Errors"}
               </button>
-              <button className="wh-go" type="button" disabled={view.status === "paused"} onClick={() => setMode("complete")}>Complete</button>
+              <button className="wh-go" type="button" disabled={view.status === "paused"} onClick={() => setMode("complete")}>Done</button>
             </div>
           ) : null}
           <div className="wh-lines" aria-live="polite">

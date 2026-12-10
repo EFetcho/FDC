@@ -131,16 +131,17 @@ export default function BulkScan() {
         <p className={`wh-pin-result ${last.tone}`} role="status">{last.text}</p>
         <CountBadges
           items={[
-            { label: "Tags", value: queue.items.length },
-            { label: "Checked", value: finished },
-            { label: "Left", value: Math.max(0, queue.items.length - finished) },
-            { label: "Errors", value: failed },
+            { label: "Tags", value: queue.items.length, always: true },
+            { label: "Got", value: finished, always: true },
+            { label: "Left", value: Math.max(0, queue.items.length - finished), always: true },
+            { label: "Err", value: failed },
             { label: "Dupes", value: queue.duplicateCount },
           ]}
-        >
-          <button className="wh-secondary" type="button" onClick={() => fieldRef.current?.submit()}>Add</button>
-          <button className="wh-secondary" type="button" onClick={onClear} disabled={queue.items.length === 0 && queue.duplicateCount === 0}>Clear</button>
-        </CountBadges>
+        />
+      </div>
+      <div className="wh-scroll-actions wh-scroll-actions-two">
+        <button className="wh-secondary" type="button" onClick={() => fieldRef.current?.submit()}>Add</button>
+        <button className="wh-secondary" type="button" onClick={onClear} disabled={queue.items.length === 0 && queue.duplicateCount === 0}>Clear</button>
       </div>
       <div className="wh-queue-list">
         {failed > 0 ? (
