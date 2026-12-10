@@ -4,7 +4,7 @@ import { googleAuthUrl } from "./auth-flow.ts";
 import { GOOGLE_SCOPES, IDENTITY_SCOPES, isAllowedEmail } from "./config.ts";
 import { crmEmailAllowed, resolveRole } from "./crm/access.ts";
 import { canViewFinancials } from "./finance/access.ts";
-import { accountGrant, grantAllows, homePath, limitedMiddlewareDecision } from "./permissions.ts";
+import { accountGrant, grantAllows, hasPermission, homePath, limitedMiddlewareDecision, matchesPermissionGrant, PERMISSION_GRANTS, TASKS_NATIVE } from "./permissions.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath, warehouseMenu } from "./warehouse/access.ts";
 
 const NIX = "nix@firstduecom.com";
@@ -215,4 +215,23 @@ test("limited sign-in does not ask for Gmail, Calendar, or Sheets, and Eric's sc
   assert.equal(nix.searchParams.get("scope"), "openid email profile");
   assert.equal(nix.searchParams.get("scope")?.includes("gmail"), false);
   assert.equal(eric.searchParams.get("scope"), GOOGLE_SCOPES.join(" "));
+});
+
+test("tasks.native is the owner only, and a later email or role grant is enough to add someone", () => {
+  assert.deepEqual(PERMISSION_GRANTS[TASKS_NATIVE], { owners: true, roles: [], emails: [] });
+  assert.equal(hasPermission({ email: ERIC, role: "ADMIN" }, TASKS_NATIVE), true);
+  assert.equal(hasPermission({ email: "Fetcho@FirstDueCom.com", role: "owner" }, TASKS_NATIVE), true);
+  assert.equal(hasPermission({ email: NIX, role: "WAREHOUSE" }, TASKS_NATIVE), false);
+  assert.equal(hasPermission({ email: OCHOA, role: "WAREHOUSE" }, TASKS_NATIVE), false);
+  assert.equal(hasPermission({ email: DAJNOWSKI, role: "SALES" }, TASKS_NATIVE), false);
+  assert.equal(hasPermission(null, TASKS_NATIVE), false);
+
+  const byEmail = { owners: true, roles: [], emails: [NIX] };
+  assert.equal(matchesPermissionGrant(byEmail, { email: NIX, role: "WAREHOUSE" }), true);
+  assert.equal(matchesPermissionGrant(byEmail, { email: OCHOA, role: "WAREHOUSE" }), false);
+  const byRole = { owners: true, roles: ["SALES" as const], emails: [] };
+  assert.equal(matchesPermissionGrant(byRole, { email: DAJNOWSKI, role: "SALES" }), true);
+  assert.equal(matchesPermissionGrant(byRole, { email: NIX, role: "WAREHOUSE" }), false);
+  assert.equal(matchesPermissionGrant(byRole, { email: NIX, role: "WAREHOUSE" }, { blockCrewWithoutCrm: true }), false);
+  assert.equal(matchesPermissionGrant({ owners: true, roles: ["WAREHOUSE"] }, { email: NIX, role: "WAREHOUSE" }), true);
 });

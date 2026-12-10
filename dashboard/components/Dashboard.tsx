@@ -25,7 +25,15 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
   return data;
 }
 
-export default function Dashboard({ initial, showFinance = false }: { initial: DashboardData; showFinance?: boolean }) {
+export default function Dashboard({
+  initial,
+  showFinance = false,
+  showNativeTasks = false,
+}: {
+  initial: DashboardData;
+  showFinance?: boolean;
+  showNativeTasks?: boolean;
+}) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -112,6 +120,11 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             <Link className="ghost" href="/tasks">
               Tasks
             </Link>
+            {showNativeTasks ? (
+              <Link className="ghost" href="/tasks/mine">
+                My tasks
+              </Link>
+            ) : null}
             {showFinance ? (
               <Link className="ghost" href="/financials">
                 Financials
