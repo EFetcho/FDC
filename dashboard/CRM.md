@@ -217,7 +217,7 @@ crm:pl:index
 
 ### Record
 
-Amounts are USD, pre-tax, in cents (two decimal places). `totals` must match the math below. A checked-in example is `dashboard/fixtures/crm-pl-event.json`. The index example is `dashboard/fixtures/crm-pl-index.json`.
+Amounts are US dollars, pre-tax, with up to two decimal places. `41200` is $41,200.00, not 41200 cents. `totals` must match the math below. A checked-in example is `dashboard/fixtures/crm-pl-event.json`. The index example is `dashboard/fixtures/crm-pl-index.json`.
 
 ```
 directCosts = sum of expenses[].amount
@@ -236,13 +236,36 @@ Expense lines are different. A per diem or mileage reimbursement can name the pe
 
 `source` is a short label. Common values are `AMEX`, `bill`, `contract labor`, `per diem`, `payroll`, `freelancer`, `subrental`, `fuel`, `airfare`, `mileage`, and `other`. Other short labels are kept. An expense whose source is `payroll` is still a direct cost. It is not the in-house wage total.
 
-`category` is one of: `AMEX`, `per diem`, `contract labor`, `fuel`, `trucking/truck rental`, `food`, `flights`, `rideshare`, `lodging`, `mileage`, `other`. `airfare` as a category is stored as `flights`.
+`category` is one of these keys. The card shows the label.
+
+| Key | Label |
+| --- | --- |
+| `AMEX` | AMEX |
+| `per diem` | Per diem |
+| `contract labor` | Contract labor |
+| `fuel` | Fuel |
+| `trucking/truck rental` | Trucking / truck rental |
+| `food` | Food |
+| `flights` | Flights |
+| `rideshare` | Rideshare |
+| `lodging` | Lodging |
+| `mileage` | Mileage |
+| `parking/tolls` | Parking / tolls |
+| `ground transport` | Ground transport |
+| `equipment subrental` | Equipment subrental |
+| `supplies` | Supplies |
+| `shipping` | Shipping |
+| `venue fees` | Venue fees |
+| `client entertainment` | Client entertainment |
+| `other` | Other |
+
+`airfare` as a category is stored as `flights`. `parking` and `tolls` are stored as `parking/tolls`. `freight` is stored as `shipping`. `entertainment` is stored as `client entertainment`. Use the key in the table when you can, so the charge is not left in `other`.
 
 `estimated: true` marks a line whose amount is not final. The card shows `est.` on that line. Omit it, or send `false`, when the amount is final. Estimated lines still count in the totals.
 
 `costCoverage` is `none`, `partial`, or `full`. `none` and `partial` mean some costs were not tracked. A zero direct cost with coverage `none` is not a free event. The card and the rollup show "Costs not fully tracked, so margin is overstated" and do not present that margin as final profit. The rollup also totals margin for `full` projects on their own. `costsTracked: true` is accepted as `full`, and `costsTracked: false` as `none`, when `costCoverage` is omitted. Prefer `costCoverage`.
 
-`notes` is an optional list of short strings, for example a sheet versus QuickBooks discrepancy. The card shows them. They are not expense-line notes.
+`notes` is an optional list of strings, for example a sheet versus QuickBooks discrepancy. The card shows them. They are not expense-line notes. Each note can be 2000 characters. A longer note is shortened to 2000. A note that is not text is skipped. A single bad field is shortened or left out. It does not drop the rest of the event. Expense-line notes use the same 2000-character limit.
 
 `status` is `Estimate`, `In progress`, or `Final`. `inHousePayroll.status` is `PENDING`, `ESTIMATED`, or `FINAL`.
 

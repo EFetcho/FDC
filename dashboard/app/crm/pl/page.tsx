@@ -5,7 +5,7 @@ import ProjectPlTable, { type ProjectPlTableRow } from "../../../components/crm/
 import { financeDenialPath } from "../../../lib/finance/access";
 import { financePrincipal } from "../../../lib/finance/guard";
 import { formatEventWhen } from "../../../lib/crm/format";
-import { loadDealIdsByLassoEvent, loadProjectPlIndex } from "../../../lib/crm/pl-store";
+import { loadDealIdsByLassoEvent, loadProjectPlIndex, type PlDealLink } from "../../../lib/crm/pl-store";
 import { canViewProjectPl, accountGrant, homePath } from "../../../lib/permissions";
 import { rollupTotals } from "../../../lib/crm/pl";
 import { isWarehouseOnly } from "../../../lib/warehouse/access";
@@ -55,7 +55,7 @@ function Board({
   links,
 }: {
   loaded: Awaited<ReturnType<typeof loadProjectPlIndex>>;
-  links: Map<string, string>;
+  links: Map<string, PlDealLink[]>;
 }) {
   if (loaded.status === "error") {
     return (
@@ -78,25 +78,22 @@ function Board({
     );
   }
 
-  const rows: ProjectPlTableRow[] = loaded.index.events.map((row) => {
-    const dealId = links.get(row.lassoEventId);
-    return {
-      lassoEventId: row.lassoEventId,
-      eventName: row.eventName,
-      lassoCode: row.lassoCode,
-      client: row.client,
-      startDate: row.startDate,
-      dateLabel: formatEventWhen(row.startDate, row.endDate),
-      revenue: row.revenue,
-      directCosts: row.directCosts,
-      grossProfit: row.grossProfit,
-      marginPct: row.marginPct,
-      netAfterPayroll: row.netAfterPayroll,
-      costCoverage: row.costCoverage,
-      status: row.status,
-      dealHref: dealId ? `/crm/deals/${dealId}` : null,
-    };
-  });
+  const rows: ProjectPlTableRow[] = loaded.index.events.map((row) => ({
+    lassoEventId: row.lassoEventId,
+    eventName: row.eventName,
+    lassoCode: row.lassoCode,
+    client: row.client,
+    startDate: row.startDate,
+    dateLabel: formatEventWhen(row.startDate, row.endDate),
+    revenue: row.revenue,
+    directCosts: row.directCosts,
+    grossProfit: row.grossProfit,
+    marginPct: row.marginPct,
+    netAfterPayroll: row.netAfterPayroll,
+    costCoverage: row.costCoverage,
+    status: row.status,
+    deals: links.get(row.lassoEventId) ?? [],
+  }));
 
   return (
     <section className="card">

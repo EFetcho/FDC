@@ -70,8 +70,10 @@ export async function loadProjectPlForDeal(lassoUrl: string): Promise<ProjectPlD
   }
 }
 
-/** First CRM deal whose lassoUrl points at the event. Read-only. */
-export async function loadDealIdsByLassoEvent(): Promise<Map<string, string>> {
+export type PlDealLink = { id: string; eventName: string };
+
+/** Every CRM deal whose lassoUrl points at the event, in stored order. Read-only. */
+export async function loadDealIdsByLassoEvent(): Promise<Map<string, PlDealLink[]>> {
   let raw: string | null;
   try {
     raw = await store.get("crm:database");
@@ -82,14 +84,18 @@ export async function loadDealIdsByLassoEvent(): Promise<Map<string, string>> {
   try {
     const parsed = JSON.parse(raw) as { deals?: unknown };
     if (!Array.isArray(parsed.deals)) return new Map();
-    const links = new Map<string, string>();
+    const links = new Map<string, PlDealLink[]>();
     for (const deal of parsed.deals) {
       if (!deal || typeof deal !== "object") continue;
-      const row = deal as { id?: unknown; lassoUrl?: unknown };
+      const row = deal as { id?: unknown; lassoUrl?: unknown; eventName?: unknown };
       if (typeof row.id !== "string" || typeof row.lassoUrl !== "string") continue;
       const eventId = lassoEventIdFromUrl(row.lassoUrl);
-      if (!eventId || links.has(eventId)) continue;
-      links.set(eventId, row.id);
+      if (!eventId) continue;
+      const list = links.get(eventId) ?? [];
+      if (list.some((item) => item.id === row.id)) continue;
+      const eventName = typeof row.eventName === "string" && row.eventName.trim() ? row.eventName.trim() : row.id;
+      list.push({ id: row.id, eventName });
+      links.set(eventId, list);
     }
     return links;
   } catch {

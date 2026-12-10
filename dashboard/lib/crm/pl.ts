@@ -30,6 +30,13 @@ export const EXPENSE_CATEGORIES = [
   "rideshare",
   "lodging",
   "mileage",
+  "parking/tolls",
+  "ground transport",
+  "equipment subrental",
+  "supplies",
+  "shipping",
+  "venue fees",
+  "client entertainment",
   "other",
 ] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
@@ -68,6 +75,13 @@ export const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   rideshare: "Rideshare",
   lodging: "Lodging",
   mileage: "Mileage",
+  "parking/tolls": "Parking / tolls",
+  "ground transport": "Ground transport",
+  "equipment subrental": "Equipment subrental",
+  supplies: "Supplies",
+  shipping: "Shipping",
+  "venue fees": "Venue fees",
+  "client entertainment": "Client entertainment",
   other: "Other",
 };
 
@@ -104,6 +118,21 @@ const CATEGORY_ALIASES: Record<string, ExpenseCategory> = {
   lodging: "lodging",
   mileage: "mileage",
   miles: "mileage",
+  "parking/tolls": "parking/tolls",
+  parking: "parking/tolls",
+  tolls: "parking/tolls",
+  "parking and tolls": "parking/tolls",
+  "ground transport": "ground transport",
+  "ground-transport": "ground transport",
+  "equipment subrental": "equipment subrental",
+  "equipment sub-rental": "equipment subrental",
+  supplies: "supplies",
+  shipping: "shipping",
+  freight: "shipping",
+  "venue fees": "venue fees",
+  "venue fee": "venue fees",
+  "client entertainment": "client entertainment",
+  entertainment: "client entertainment",
   other: "other",
 };
 
@@ -207,6 +236,15 @@ export type ProjectPlIndex = {
   events: ProjectPlSummary[];
 };
 
+/** Projects whose in-house payroll is a number, not pending. Net belongs next to this gross profit. */
+export type PayrollKnown = {
+  count: number;
+  revenue: number;
+  directCosts: number;
+  grossProfit: number;
+  netAfterPayroll: number | null;
+};
+
 export type RollupSlice = {
   count: number;
   revenue: number;
@@ -215,7 +253,10 @@ export type RollupSlice = {
   marginPct: number;
   netAfterPayroll: number | null;
   pendingPayrollCount: number;
+  payrollKnown: PayrollKnown;
 };
+
+const NOTE_LIMIT = 2000;
 
 export type RollupTotals = RollupSlice & {
   untrackedCount: number;
@@ -296,19 +337,25 @@ function readPayrollAmount(value: unknown, label: string): number | null {
   return readMoney(value, label);
 }
 
-function readText(value: unknown, label: string, min: number, max: number): string {
-  if (typeof value !== "string") throw new UserFacingError(`${label} must be text.`);
-  const trimmed = value.trim();
-  if (trimmed.length < min || trimmed.length > max) {
-    throw new UserFacingError(`${label} must be ${min === 0 ? `at most ${max}` : `${min}–${max}`} characters.`);
-  }
-  if (/[\u0000-\u001f]/.test(trimmed)) throw new UserFacingError(`${label} has an invalid character.`);
-  return trimmed;
+function clipText(value: string, max: number): string {
+  const cleaned = value.replace(/[\u0000-\u001f]/g, "").trim();
+  return cleaned.length > max ? cleaned.slice(0, max) : cleaned;
 }
 
-function readOptionalText(record: Record<string, unknown>, field: string, label: string, max: number): string {
+function readText(value: unknown, label: string, min: number, max: number): string {
+  if (typeof value !== "string") throw new UserFacingError(`${label} must be text.`);
+  const clipped = clipText(value, max);
+  if (clipped.length < min) {
+    throw new UserFacingError(`${label} must be ${min === 0 ? `at most ${max}` : `${min}–${max}`} characters.`);
+  }
+  return clipped;
+}
+
+/** A bad optional string is left blank. A long one is shortened. The rest of the event stays. */
+function readOptionalText(record: Record<string, unknown>, field: string, _label: string, max: number): string {
   if (!(field in record) || record[field] == null) return "";
-  return readText(record[field], label, 0, max);
+  if (typeof record[field] !== "string") return "";
+  return clipText(record[field], max);
 }
 
 function readDate(value: unknown, label: string): string {
@@ -330,16 +377,16 @@ function readTimestamp(value: unknown, label: string): string {
   return value.trim();
 }
 
-function readStringList(value: unknown, label: string, maxItems: number): string[] {
-  if (!Array.isArray(value)) throw new UserFacingError(`${label} must be a list.`);
-  if (value.length > maxItems) throw new UserFacingError(`${label} has too many entries.`);
-  return value.map((item, index) => readText(item, `${label} ${index + 1}`, 1, 400));
-}
-
 function readIdList(value: unknown, label: string): string[] {
   if (!Array.isArray(value)) throw new UserFacingError(`${label} must be a list.`);
-  if (value.length > 40) throw new UserFacingError(`${label} has too many entries.`);
-  return value.map((item, index) => readText(item, `${label} ${index + 1}`, 1, 40));
+  const ids: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const clipped = clipText(item, 40);
+    if (clipped) ids.push(clipped);
+    if (ids.length >= 40) break;
+  }
+  return ids;
 }
 
 function readCategory(value: unknown): ExpenseCategory {
@@ -414,15 +461,8 @@ function parseExpense(value: unknown, index: number): ProjectPlExpense {
   const vendor = readOptionalText(value, "vendor", `Expense ${index + 1} vendor`, 160);
   const person = readOptionalText(value, "person", `Expense ${index + 1} person`, 120);
   if (!vendor && !person) throw new UserFacingError(`Expense ${index + 1} needs a vendor or a person.`);
-  const confidence = value.confidence;
-  if (confidence !== "high" && confidence !== "medium" && confidence !== "low") {
-    throw new UserFacingError(`Expense ${index + 1} confidence must be high, medium, or low.`);
-  }
-  let estimated = false;
-  if ("estimated" in value && value.estimated != null) {
-    if (typeof value.estimated !== "boolean") throw new UserFacingError(`Expense ${index + 1} estimated must be true or false.`);
-    estimated = value.estimated;
-  }
+  const confidence = value.confidence === "high" || value.confidence === "medium" || value.confidence === "low" ? value.confidence : "low";
+  const estimated = value.estimated === true;
   return {
     date: readDate(value.date, `Expense ${index + 1} date`),
     vendor,
@@ -432,7 +472,7 @@ function parseExpense(value: unknown, index: number): ProjectPlExpense {
     source: readSource(value.source),
     confidence,
     ref: readOptionalText(value, "ref", `Expense ${index + 1} ref`, 80),
-    notes: readOptionalText(value, "notes", `Expense ${index + 1} notes`, 400),
+    notes: readOptionalText(value, "notes", `Expense ${index + 1} notes`, NOTE_LIMIT),
     estimated,
   };
 }
@@ -459,8 +499,16 @@ function parseRevenue(value: unknown): ProjectPlRevenue {
 }
 
 function parseNotes(value: unknown): string[] {
-  if (value == null) return [];
-  return readStringList(value, "notes", 40);
+  if (!Array.isArray(value)) return [];
+  const notes: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const clipped = clipText(item, NOTE_LIMIT);
+    if (!clipped) continue;
+    notes.push(clipped);
+    if (notes.length >= 40) break;
+  }
+  return notes;
 }
 
 export function parseProjectPl(input: unknown): ProjectPlRecord {
@@ -526,7 +574,7 @@ export function parseProjectPl(input: unknown): ProjectPlRecord {
     notes: parseNotes(input.notes),
     status,
     updatedAt: readTimestamp(input.updatedAt, "updatedAt"),
-    sourceNote: readText(input.sourceNote, "sourceNote", 0, 400),
+    sourceNote: typeof input.sourceNote === "string" ? clipText(input.sourceNote, NOTE_LIMIT) : "",
   };
 }
 
@@ -622,16 +670,29 @@ function sliceOf(rows: ProjectPlSummary[]): RollupSlice {
   const revenue = sumMoney(rows.map((row) => row.revenue));
   const directCosts = sumMoney(rows.map((row) => row.directCosts));
   const grossProfit = sumMoney(rows.map((row) => row.grossProfit));
-  const known = rows.flatMap((row) => (row.netAfterPayroll == null ? [] : [row.netAfterPayroll]));
+  const knownRows = rows.filter((row) => row.netAfterPayroll != null);
+  const knownNets = knownRows.map((row) => row.netAfterPayroll as number);
   return {
     count: rows.length,
     revenue,
     directCosts,
     grossProfit,
     marginPct: marginPercent(revenue, grossProfit),
-    netAfterPayroll: known.length === 0 ? null : sumMoney(known),
+    netAfterPayroll: knownNets.length === 0 ? null : sumMoney(knownNets),
     pendingPayrollCount: rows.filter((row) => row.inHousePayroll == null).length,
+    payrollKnown: {
+      count: knownRows.length,
+      revenue: sumMoney(knownRows.map((row) => row.revenue)),
+      directCosts: sumMoney(knownRows.map((row) => row.directCosts)),
+      grossProfit: sumMoney(knownRows.map((row) => row.grossProfit)),
+      netAfterPayroll: knownNets.length === 0 ? null : sumMoney(knownNets),
+    },
   };
+}
+
+/** The net figure covers only this many projects. Put it next to their gross profit, not every project's. */
+export function payrollNetLabel(known: number, total: number): string {
+  return `Net after payroll (${known} of ${total} projects with payroll known)`;
 }
 
 /** Pending payroll is left out of net. It is not added as zero. */

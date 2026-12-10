@@ -15,6 +15,7 @@ import {
   marginIsOverstated,
   parseProjectPl,
   parseProjectPlIndex,
+  payrollNetLabel,
   plEventKey,
   PL_INDEX_KEY,
   projectPlSummary,
@@ -165,6 +166,13 @@ test("the sample record keeps expense people and drops in-house wage names", () 
   assert.equal(rollup.fullyTracked.netAfterPayroll, 23366);
   assert.equal(rollup.netAfterPayroll, 23366);
   assert.equal(rollup.revenue, 65700);
+  assert.equal(rollup.payrollKnown.count, 1);
+  assert.equal(rollup.payrollKnown.grossProfit, 29766);
+  assert.equal(rollup.grossProfit, 54266);
+  assert.notEqual(rollup.payrollKnown.grossProfit, rollup.grossProfit);
+  assert.equal(rollup.payrollKnown.netAfterPayroll, 23366);
+  assert.equal(payrollNetLabel(1, 2), "Net after payroll (1 of 2 projects with payroll known)");
+  assert.equal(payrollNetLabel(5, 29), "Net after payroll (5 of 29 projects with payroll known)");
   assert.equal(COSTS_UNTRACKED_WARNING, "Costs not fully tracked, so margin is overstated");
   assert.equal(PAYROLL_PENDING_LABEL, "Payroll pending");
   assert.equal(PAYROLL_PENDING_NOTE, "Payroll is pending and is left out of net.");
@@ -228,4 +236,50 @@ test("coverage, estimates, and pending payroll follow the export", () => {
   zeroAsPending.inHousePayroll.amount = null;
   zeroAsPending.totals.netAfterPayroll = 29766;
   assert.throws(() => parseProjectPl(zeroAsPending), /null while payroll is pending/);
+
+  const categories = structuredClone(eventFixture) as { expenses: { category: string }[] };
+  categories.expenses[0].category = "parking/tolls";
+  categories.expenses[1].category = "freight";
+  categories.expenses[2].category = "entertainment";
+  categories.expenses[3].category = "ground transport";
+  categories.expenses[4].category = "equipment subrental";
+  categories.expenses[5].category = "supplies";
+  categories.expenses[6].category = "venue fees";
+  const categorized = parseProjectPl(categories);
+  assert.equal(categorized.expenses[0].category, "parking/tolls");
+  assert.equal(categorized.expenses[1].category, "shipping");
+  assert.equal(categorized.expenses[2].category, "client entertainment");
+  assert.equal(categorized.expenses[3].category, "ground transport");
+  assert.equal(categorized.expenses[4].category, "equipment subrental");
+  assert.equal(categorized.expenses[5].category, "supplies");
+  assert.equal(categorized.expenses[6].category, "venue fees");
+});
+
+test("a bad note is shortened or skipped and the rest of the event stays", () => {
+  const long = structuredClone(eventFixture) as {
+    notes: unknown[];
+    sourceNote: string;
+    expenses: { notes: string; vendor: string }[];
+    revenue: { contracted: number };
+  };
+  const kept = "Sheet still disagrees with QuickBooks.";
+  long.notes = ["n".repeat(1500), "x".repeat(2500), 12, kept];
+  long.sourceNote = "s".repeat(3000);
+  long.expenses[0].notes = "e".repeat(2500);
+  const parsed = parseProjectPl(long);
+  assert.equal(parsed.notes[0].length, 1500);
+  assert.equal(parsed.notes[1].length, 2000);
+  assert.equal(parsed.notes[1], "x".repeat(2000));
+  assert.equal(parsed.notes[2], kept);
+  assert.equal(parsed.notes.includes("12"), false);
+  assert.equal(parsed.sourceNote.length, 2000);
+  assert.equal(parsed.expenses[0].notes.length, 2000);
+  assert.equal(parsed.revenue.contracted, 41200);
+  assert.equal(parsed.totals.netAfterPayroll, 23366);
+
+  const notesNotAList = structuredClone(eventFixture) as { notes: unknown };
+  notesNotAList.notes = "one long string instead of a list";
+  const skipped = parseProjectPl(notesNotAList);
+  assert.deepEqual(skipped.notes, []);
+  assert.equal(skipped.eventName, "Parkview Leadership Summit");
 });

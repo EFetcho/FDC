@@ -11,7 +11,9 @@ import {
   PAYROLL_PENDING_NOTE,
   formatMarginPct,
   marginIsOverstated,
+  payrollNetLabel,
   type CostCoverage,
+  type PayrollKnown,
   type ProjectPlStatus,
   type RollupTotals,
 } from "../../lib/crm/pl";
@@ -31,7 +33,7 @@ export type ProjectPlTableRow = {
   netAfterPayroll: number | null;
   costCoverage: CostCoverage;
   status: ProjectPlStatus;
-  dealHref: string | null;
+  deals: { id: string; eventName: string }[];
 };
 
 const COLUMNS = [
@@ -89,6 +91,40 @@ function NetCell({ value }: { value: number | null }) {
   return <span className={value < 0 ? "neg" : undefined}>{formatMoney(value)}</span>;
 }
 
+function DealLinks({ name, deals }: { name: string; deals: { id: string; eventName: string }[] }) {
+  if (deals.length === 0) return <strong>{name}</strong>;
+  return (
+    <>
+      <Link href={`/crm/deals/${deals[0].id}`}>{name}</Link>
+      {deals.length > 1 ? (
+        <p className="quiet">
+          +{deals.length - 1}{" "}
+          {deals.slice(1).map((deal) => (
+            <Link key={deal.id} href={`/crm/deals/${deal.id}`}>{deal.eventName}</Link>
+          ))}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function KnownPayrollRow({ total, known }: { total: number; known: PayrollKnown }) {
+  if (known.count === 0 || known.count === total) return null;
+  return (
+    <tr>
+      <td data-label="Event">{payrollNetLabel(known.count, total)}</td>
+      <td data-label="Client">{known.count}</td>
+      <td data-label="Date" />
+      <td data-label="Revenue">{formatMoney(known.revenue)}</td>
+      <td data-label="Direct costs">{formatMoney(known.directCosts)}</td>
+      <td data-label="Gross profit">{formatMoney(known.grossProfit)}</td>
+      <td data-label="Margin" />
+      <td data-label="Net after payroll"><NetCell value={known.netAfterPayroll} /></td>
+      <td data-label="Status" />
+    </tr>
+  );
+}
+
 export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableRow[]; totals: RollupTotals }) {
   const [sort, setSort] = useState<SortState<ColumnKey>>({ key: "date", dir: "desc" });
   const ordered = useMemo(() => {
@@ -130,7 +166,7 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
               return (
                 <tr key={row.lassoEventId}>
                   <td data-label="Event">
-                    {row.dealHref ? <Link href={row.dealHref}>{row.eventName}</Link> : <strong>{row.eventName}</strong>}
+                    <DealLinks name={row.eventName} deals={row.deals} />
                     <p className="quiet">{row.lassoCode}</p>
                   </td>
                   <td data-label="Client">{row.client}</td>
@@ -160,9 +196,14 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
                 <td data-label="Direct costs">{formatMoney(totals.fullyTracked.directCosts)}</td>
                 <td data-label="Gross profit">{formatMoney(totals.fullyTracked.grossProfit)}</td>
                 <td data-label="Margin">{formatMarginPct(totals.fullyTracked.marginPct)}</td>
-                <td data-label="Net after payroll"><NetCell value={totals.fullyTracked.netAfterPayroll} /></td>
+                <td data-label="Net after payroll">
+                  {totals.fullyTracked.pendingPayrollCount > 0 ? "—" : <NetCell value={totals.fullyTracked.netAfterPayroll} />}
+                </td>
                 <td data-label="Status" />
               </tr>
+            ) : null}
+            {mixed && totals.fullyTracked.pendingPayrollCount > 0 ? (
+              <KnownPayrollRow total={totals.fullyTracked.count} known={totals.fullyTracked.payrollKnown} />
             ) : null}
             <tr>
               <td data-label="Event">{mixed ? "All projects" : "Total"}</td>
@@ -172,9 +213,12 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
               <td data-label="Direct costs">{formatMoney(totals.directCosts)}</td>
               <td data-label="Gross profit">{formatMoney(totals.grossProfit)}</td>
               <td data-label="Margin">{mixed ? "Overstated" : formatMarginPct(totals.marginPct)}</td>
-              <td data-label="Net after payroll"><NetCell value={totals.netAfterPayroll} /></td>
+              <td data-label="Net after payroll">
+                {totals.pendingPayrollCount > 0 ? "—" : <NetCell value={totals.netAfterPayroll} />}
+              </td>
               <td data-label="Status" />
             </tr>
+            {totals.pendingPayrollCount > 0 ? <KnownPayrollRow total={totals.count} known={totals.payrollKnown} /> : null}
           </tfoot>
         </table>
       </div>
