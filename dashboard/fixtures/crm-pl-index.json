@@ -1,0 +1,39 @@
+{
+  "updatedAt": "2026-12-09T15:04:00.000Z",
+  "events": [
+    {
+      "lassoEventId": "1021467",
+      "lassoCode": "FDCAV-E669982",
+      "eventName": "Parkview Leadership Summit",
+      "client": "Parkview Health",
+      "startDate": "2026-04-16",
+      "endDate": "2026-04-17",
+      "revenue": 41200,
+      "directCosts": 11434,
+      "grossProfit": 29766,
+      "marginPct": 72.25,
+      "inHousePayroll": 6400,
+      "netAfterPayroll": 23366,
+      "costCoverage": "full",
+      "status": "In progress",
+      "updatedAt": "2026-12-09T15:04:00.000Z"
+    },
+    {
+      "lassoEventId": "1022001",
+      "lassoCode": "FDCAV-E670104",
+      "eventName": "Embassy Theatre Gala",
+      "client": "Embassy Theatre",
+      "startDate": "2026-05-02",
+      "endDate": "2026-05-02",
+      "revenue": 24500,
+      "directCosts": 0,
+      "grossProfit": 24500,
+      "marginPct": 100,
+      "inHousePayroll": null,
+      "netAfterPayroll": null,
+      "costCoverage": "none",
+      "status": "Estimate",
+      "updatedAt": "2026-12-08T18:00:00.000Z"
+    }
+  ]
+}

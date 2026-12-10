@@ -30,6 +30,8 @@ Roles:
 
 **Financials** (`/financials`) is the company books, not the sales pipeline. Only the owner emails can open it (Eric, unless `CRM_ADMIN_EMAILS` is set). A salesperson does not see the link, including someone marked Admin on Settings. See [FINANCE.md](FINANCE.md).
 
+**Project P&L** (`/crm/pl`) is profit on each Lasso event. The owner and every Sales role can open it, including the next Sales hire. Warehouse, Tasks-only accounts, and any other role cannot. See [Project P&L](#project-pl).
+
 **Reports** (`/crm/reports`) shows win rate, weighted coverage, average deal size, sales cycle, and repeat-client share, plus charts for the funnel, event month, lead source, rep, and lost reason. Filter by the last 30 days, last 90 days, this year, or all time, and by sales rep.
 
 The header theme control is Light, Dark, or System. System is the default and follows the phone or computer. The choice is saved in this browser. On a phone, Menu opens the same pages, and the pipeline shows one stage at a time.
@@ -182,6 +184,147 @@ A successful response looks like:
 ```
 
 `posted` is false when Slack is not configured or `DEMO_MODE` is on. A Slack error comes back as HTTP 503 after the deal is saved. Sending the same call again posts another note.
+
+## Project P&L
+
+Project P&L is per-event profit for the sales team. It is not the company books on `/financials`.
+
+The permission is `crm.pl.view` in `dashboard/lib/permissions.ts`. It is granted to the owner emails and to the Sales role. It is not a list of people. John Dajnowski has it because his role is Sales. A future Sales hire has it the day their role is Sales. An Admin who is not an owner does not. Warehouse and Tasks-only accounts (John Nix, Nate Ochoa) do not, even if someone passes a Sales role into the check.
+
+The deal page shows a **Project P&L** card only when that permission is allowed. The API enforces the same check. No session is 401. A signed-in user without the permission is 403.
+
+```
+GET /api/crm/pl
+GET /api/crm/pl/<lassoEventId>
+```
+
+Both are read-only. The dashboard does not write these keys, and this feature does not write `crm:database`.
+
+A deal matches a record at read time. The numeric id is the `/events/<digits>` segment of the deal's `lassoUrl`. `https://fdcav.lasso.io/events/1021467` matches `1021467`. A quote URL such as `https://app.lasso.io/quotes/parkview-summit` does not match. Nothing is copied onto the deal.
+
+### Keys
+
+Same Upstash database as the rest of the dashboard. The box-side sync is the only writer.
+
+```
+crm:pl:event:<lassoEventId>
+crm:pl:index
+```
+
+`<lassoEventId>` is the digit string from Lasso, 1 to 12 digits. Example: `crm:pl:event:1021467`.
+
+`crm:pl:index` is the rollup. Its `revenue` is contracted revenue, pre-tax. `inHousePayroll` and `netAfterPayroll` are a number or `null`.
+
+### Record
+
+Amounts are USD, pre-tax, in cents (two decimal places). `totals` must match the math below. A checked-in example is `dashboard/fixtures/crm-pl-event.json`. The index example is `dashboard/fixtures/crm-pl-index.json`.
+
+```
+directCosts = sum of expenses[].amount
+grossProfit = revenue.contracted - directCosts
+marginPct = contracted == 0 ? 0 : round(grossProfit / contracted * 100, 2)
+netAfterPayroll = inHousePayroll.amount == null ? null : grossProfit - inHousePayroll.amount
+```
+
+`marginPct` uses JavaScript `Math.round` to two decimal places. In-house payroll is not a direct cost.
+
+`inHousePayroll.amount` is `null` while payroll is pending. Null is not zero. Do not send `0` for wages that are not in yet. `0` means the wages are known and are zero, and that zero is subtracted. When `amount` is `null`, `totals.netAfterPayroll` must be `null`. The page shows **Payroll pending** and the note "Payroll is pending and is left out of net."
+
+Send one wage total. Do not send per-person wage lines. If `inHousePayroll.lines`, `people`, `employees`, `names`, `crew`, or `staff` are present, or a top-level `payrollPeople` / `payrollLines` / `employees` / `people` array is present, those keys are discarded. They are not stored in the response and they are not shown. The page never lists who earned the wages.
+
+Expense lines are different. A per diem or mileage reimbursement can name the person. Every line needs a `vendor`, a `person`, or both. The card shows that name and the `source`.
+
+`source` is a short label. Common values are `AMEX`, `bill`, `contract labor`, `per diem`, `payroll`, `freelancer`, `subrental`, `fuel`, `airfare`, `mileage`, and `other`. Other short labels are kept. An expense whose source is `payroll` is still a direct cost. It is not the in-house wage total.
+
+`category` is one of: `AMEX`, `per diem`, `contract labor`, `fuel`, `trucking/truck rental`, `food`, `flights`, `rideshare`, `lodging`, `mileage`, `other`. `airfare` as a category is stored as `flights`.
+
+`estimated: true` marks a line whose amount is not final. The card shows `est.` on that line. Omit it, or send `false`, when the amount is final. Estimated lines still count in the totals.
+
+`costCoverage` is `none`, `partial`, or `full`. `none` and `partial` mean some costs were not tracked. A zero direct cost with coverage `none` is not a free event. The card and the rollup show "Costs not fully tracked, so margin is overstated" and do not present that margin as final profit. The rollup also totals margin for `full` projects on their own. `costsTracked: true` is accepted as `full`, and `costsTracked: false` as `none`, when `costCoverage` is omitted. Prefer `costCoverage`.
+
+`notes` is an optional list of short strings, for example a sheet versus QuickBooks discrepancy. The card shows them. They are not expense-line notes.
+
+`status` is `Estimate`, `In progress`, or `Final`. `inHousePayroll.status` is `PENDING`, `ESTIMATED`, or `FINAL`.
+
+There is no house-overhead field. An unknown field is rejected, except the payroll-person keys above, which are dropped.
+
+The record below has one expense line, so its totals are only for that line. The index after it matches the full fixture, which is what the tests check.
+
+```json
+{
+  "lassoEventId": "1021467",
+  "lassoCode": "FDCAV-E669982",
+  "eventName": "Parkview Leadership Summit",
+  "client": "Parkview Health",
+  "startDate": "2026-04-16",
+  "endDate": "2026-04-17",
+  "quoteNumbers": ["Q-1044"],
+  "qboInvoiceNumbers": ["10421"],
+  "revenue": { "contracted": 41200, "invoiced": 20600, "collected": 10000 },
+  "expenses": [
+    {
+      "date": "2026-04-16",
+      "person": "Riley Chen",
+      "vendor": "Crew per diem",
+      "amount": 1800,
+      "category": "per diem",
+      "source": "per diem",
+      "confidence": "high",
+      "ref": "PD-16",
+      "notes": "Four techs",
+      "estimated": true
+    }
+  ],
+  "inHousePayroll": { "amount": 6400, "status": "ESTIMATED" },
+  "costCoverage": "full",
+  "totals": { "directCosts": 1800, "grossProfit": 39400, "marginPct": 95.63, "netAfterPayroll": 33000 },
+  "notes": ["Sheet labor is $500 higher than QuickBooks invoice 10421."],
+  "status": "In progress",
+  "updatedAt": "2026-12-09T15:04:00.000Z",
+  "sourceNote": "Box sync from the billing export."
+}
+```
+
+The index is the same identifying fields plus the summary numbers. `revenue` there is `revenue.contracted`. Include `costCoverage`, and use `null` for pending payroll:
+
+```json
+{
+  "updatedAt": "2026-12-09T15:04:00.000Z",
+  "events": [
+    {
+      "lassoEventId": "1021467",
+      "lassoCode": "FDCAV-E669982",
+      "eventName": "Parkview Leadership Summit",
+      "client": "Parkview Health",
+      "startDate": "2026-04-16",
+      "endDate": "2026-04-17",
+      "revenue": 41200,
+      "directCosts": 11434,
+      "grossProfit": 29766,
+      "marginPct": 72.25,
+      "inHousePayroll": 6400,
+      "netAfterPayroll": 23366,
+      "costCoverage": "full",
+      "status": "In progress",
+      "updatedAt": "2026-12-09T15:04:00.000Z"
+    }
+  ]
+}
+```
+
+Pending payroll on an untracked event:
+
+```json
+{
+  "lassoEventId": "1022001",
+  "inHousePayroll": null,
+  "netAfterPayroll": null,
+  "directCosts": 0,
+  "costCoverage": "none"
+}
+```
+
+Write both keys in the same sync so the rollup and the deal card agree. The full example in the fixtures is the one the tests check.
 
 ## Deploy
 
