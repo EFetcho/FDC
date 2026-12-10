@@ -1,4 +1,5 @@
 import { UserFacingError } from "../errors";
+import { hasPermission, WAREHOUSE_LASSO_WRITE, type PermissionSubject } from "../permissions";
 
 const DEFAULT_BASE = "https://fdcav.api.lasso.io/api/nx/v1";
 
@@ -22,8 +23,22 @@ export function lassoWritesEnabled(): boolean {
   return value === "true" || value === "1" || value === "yes";
 }
 
+/**
+ * A live RFID write needs the global flag and warehouse.lasso.write.
+ * That permission is owners plus nix@firstduecom.com, not the warehouse role.
+ */
+export function lassoWritesEnabledFor(actor: { email: string; role?: PermissionSubject["role"] } | null | undefined): boolean {
+  if (!lassoWritesEnabled() || !actor?.email.trim()) return false;
+  return hasPermission({ email: actor.email, role: actor.role ?? null }, WAREHOUSE_LASSO_WRITE);
+}
+
 export function stencilField(): string {
   return process.env.LASSO_STENCIL_FIELD?.trim() || "stencil";
+}
+
+/** Lasso nx/v1 stores this and returns it. `stencil` is silently dropped. */
+export function manufacturerSerialField(): string {
+  return "manufacturer_serial_number";
 }
 
 export function serialField(): string {
@@ -82,7 +97,7 @@ function backoffMs(attempt: number, retryAfter?: string | null): number {
 
 export async function lassoRequest(
   url: string,
-  init: { method: "GET" | "PATCH" | "POST"; body?: Record<string, string | number | boolean> },
+  init: { method: "GET" | "PATCH" | "POST"; body?: Record<string, string | number | boolean | null> },
   deps?: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> },
 ): Promise<LassoPage> {
   if (init.method !== "GET" && !lassoWritesEnabled()) {
@@ -172,15 +187,17 @@ export async function lassoList(
   return rows;
 }
 
-export function patchBody(stencil: string, serial: string): Record<string, string> {
+export function patchBody(manufacturerSerial: string, serial: string): Record<string, string> {
   if (!serial.trim()) throw new UserFacingError("Refusing to clear the asset serial.", 400);
+  const mfr = manufacturerSerial.trim();
+  if (!mfr) throw new UserFacingError("Refusing to clear the manufacturer serial.", 400);
   return {
-    [stencilField()]: stencil,
+    [manufacturerSerialField()]: mfr,
     [serialField()]: serial,
   };
 }
 
-export function patchDescription(id: string, stencil: string, serial: string): {
+export function patchDescription(id: string, manufacturerSerial: string, serial: string): {
   method: "PATCH";
   url: string;
   body: Record<string, string>;
@@ -188,6 +205,6 @@ export function patchDescription(id: string, stencil: string, serial: string): {
   return {
     method: "PATCH",
     url: `${lassoBase()}/serialized_items/${encodeURIComponent(id)}`,
-    body: patchBody(stencil, serial),
+    body: patchBody(manufacturerSerial, serial),
   };
 }

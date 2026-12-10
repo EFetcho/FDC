@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const byAssetId = await loadStencilSeed();
     return json({
       byAssetId,
-      note: "Keys are Lasso serialized item ids. Values are the current Stencil text used when the API does not return Stencil.",
+      note: "Nickname list keyed by serialized item id. RFID conversion does not use it. The old barcode is saved to Mfr Serial Number.",
     }, 200, PRIVATE);
   } catch (error) {
     return errorResponse(error);

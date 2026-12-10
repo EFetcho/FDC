@@ -4,7 +4,8 @@ import { buildSeed } from "../crm/seed.ts";
 import { saveTeam } from "../crm/mutate.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath } from "./access.ts";
 import { crmNavLinks } from "../finance/nav.ts";
-import { lassoAuthorization, lassoRequest, lassoWritesEnabled, patchBody, safeLassoUrl } from "./lasso.ts";
+import { lassoAuthorization, lassoRequest, lassoWritesEnabled, lassoWritesEnabledFor, patchBody, safeLassoUrl } from "./lasso.ts";
+import { PERMISSION_GRANTS, WAREHOUSE_LASSO_WRITE, hasPermission, CRM_PL_VIEW } from "../permissions.ts";
 import { attachEvents, readClientName, readEventInfo } from "./events.ts";
 import { applyStartToggle } from "./starts.ts";
 import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
@@ -15,8 +16,11 @@ import {
   describeProduct,
   findStencilField,
   isEpc,
-  planStencil,
+  planManufacturerSerial,
   resolveStencil,
+  mismatchedFields,
+  convertedMessage,
+  saveMismatchMessage,
   undoPayload,
   type AssetView,
 } from "./rfid.ts";
@@ -59,15 +63,26 @@ test("settings can save the warehouse role", () => {
   assert.equal(db.team.find((member) => member.email === "alex.ruiz@fdcav.com")?.role, "WAREHOUSE");
 });
 
-test("stencil prepends the barcode and does not duplicate a prefix", () => {
-  assert.deepEqual(planStencil("FD-QSC-1001", ""), { stencil: "FD-QSC-1001", adjusted: "empty" });
-  assert.deepEqual(planStencil("FD-EPSON-2002", "Epson Mini PJs"), {
-    stencil: "FD-EPSON-2002 Epson Mini PJs",
+test("Mfr Serial Number prepends the old barcode, including null and an existing value", () => {
+  assert.deepEqual(planManufacturerSerial("1650", null), { manufacturerSerialNumber: "1650", adjusted: "empty" });
+  assert.deepEqual(planManufacturerSerial("1650", ""), { manufacturerSerialNumber: "1650", adjusted: "empty" });
+  assert.deepEqual(planManufacturerSerial("  1650  ", "   "), { manufacturerSerialNumber: "1650", adjusted: "empty" });
+  assert.deepEqual(planManufacturerSerial("FD-EPSON-2002", "Epson Mini PJs"), {
+    manufacturerSerialNumber: "FD-EPSON-2002 Epson Mini PJs",
     adjusted: "prepended",
   });
-  assert.deepEqual(planStencil("FD-TAG-F1", "FD-TAG-F1 AirTags F1"), {
-    stencil: "FD-TAG-F1 AirTags F1",
+  assert.deepEqual(planManufacturerSerial("FD-TAG-F1", "  AirTags F1  "), {
+    manufacturerSerialNumber: "FD-TAG-F1 AirTags F1",
+    adjusted: "prepended",
+  });
+  assert.deepEqual(planManufacturerSerial("1650", "1650"), { manufacturerSerialNumber: "1650", adjusted: "kept" });
+  assert.deepEqual(planManufacturerSerial("1650", "1650 already here"), {
+    manufacturerSerialNumber: "1650 already here",
     adjusted: "kept",
+  });
+  assert.deepEqual(planManufacturerSerial("1650", "1650Epson"), {
+    manufacturerSerialNumber: "1650 1650Epson",
+    adjusted: "prepended",
   });
   assert.equal(findStencilField({ product_name: "QSC" }), null);
   assert.deepEqual(findStencilField({ custom: { stencil: "Epson Mini PJs" } }), { key: "stencil", value: "Epson Mini PJs" });
@@ -88,13 +103,12 @@ test("blocked assets and duplicate barcodes stop before a tag scan", () => {
     status: "Available",
     onOrderId: null,
   };
-  const known = { known: true, value: "", source: "api" as const };
-  assert.equal(assessAsset(base, known, base.serial).ok, true);
-  assert.equal(assessAsset({ ...base, status: "Out" }, known, base.serial).ok, false);
-  assert.equal(assessAsset({ ...base, status: "Filled" }, known, base.serial).ok, false);
-  assert.equal(assessAsset({ ...base, status: "Returning" }, known, base.serial).ok, false);
-  assert.match(String(assessAsset({ ...base, onOrderId: "99" }, known, base.serial).ok === false && "order"), /order/);
-  const converted = assessAsset({ ...base, serial: "E280116060000209A1B2C3D4" }, known, "E280116060000209A1B2C3D4");
+  assert.equal(assessAsset(base, null, base.serial).ok, true);
+  assert.equal(assessAsset({ ...base, status: "Out" }, null, base.serial).ok, false);
+  assert.equal(assessAsset({ ...base, status: "Filled" }, null, base.serial).ok, false);
+  assert.equal(assessAsset({ ...base, status: "Returning" }, null, base.serial).ok, false);
+  assert.match(String(assessAsset({ ...base, onOrderId: "99" }, null, base.serial).ok === false && "order"), /order/);
+  const converted = assessAsset({ ...base, serial: "E280116060000209A1B2C3D4" }, null, "E280116060000209A1B2C3D4");
   assert.equal(converted.ok, false);
   if (!converted.ok) assert.match(converted.message, /already converted/);
   assert.equal(isEpc("E280116060000209A1B2C3D4"), true);
@@ -107,16 +121,46 @@ test("blocked assets and duplicate barcodes stop before a tag scan", () => {
   const nick = sampleLookup("FD-TAG-F1");
   assert.equal(nick.ok, true);
   if (nick.ok) {
-    assert.equal(nick.plan.stencil, "FD-TAG-F1 AirTags F1");
-    assert.equal(nick.stencil.source, "seed");
-    assert.equal(nick.unchecked, false);
+    assert.equal(nick.manufacturerSerial, "AirTags F1");
+    assert.equal(nick.plan.manufacturerSerialNumber, "FD-TAG-F1 AirTags F1");
+    assert.equal(nick.plan.adjusted, "prepended");
   }
   const bare = sampleLookup("FD-QSC-1001");
   assert.equal(bare.ok, true);
-  if (bare.ok) assert.equal(bare.unchecked, true);
+  if (bare.ok) {
+    assert.equal(bare.manufacturerSerial, null);
+    assert.equal(bare.plan.manufacturerSerialNumber, "FD-QSC-1001");
+  }
 });
 
-test("one patch sets stencil and serial, and writes stay off", async () => {
+test("live RFID writes need the flag, and only owners and John Nix", () => {
+  const previous = process.env.LASSO_WRITES_ENABLED;
+  const eric = { email: "fetcho@fdcav.com", role: "ADMIN" as const };
+  const nix = { email: "nix@firstduecom.com", role: "WAREHOUSE" as const };
+  const ochoa = { email: "ochoa@fdcav.com", role: "WAREHOUSE" as const };
+  assert.deepEqual(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE], {
+    owners: true,
+    roles: [],
+    emails: ["nix@firstduecom.com"],
+  });
+  assert.equal(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE].roles.includes("WAREHOUSE"), false);
+  assert.equal(hasPermission({ email: nix.email, role: "SALES" }, CRM_PL_VIEW), false);
+
+  process.env.LASSO_WRITES_ENABLED = "true";
+  assert.equal(lassoWritesEnabledFor(eric), true);
+  assert.equal(lassoWritesEnabledFor({ email: "Nix@FirstDueCom.com", role: "WAREHOUSE" }), true);
+  assert.equal(lassoWritesEnabledFor(ochoa), false);
+  assert.equal(lassoWritesEnabledFor({ email: "alex.ruiz@fdcav.com", role: "WAREHOUSE" }), false);
+
+  delete process.env.LASSO_WRITES_ENABLED;
+  assert.equal(lassoWritesEnabledFor(eric), false);
+  assert.equal(lassoWritesEnabledFor(nix), false);
+  process.env.LASSO_WRITES_ENABLED = "false";
+  assert.equal(lassoWritesEnabledFor(eric), false);
+  restore("LASSO_WRITES_ENABLED", previous);
+});
+
+test("one patch sets Mfr Serial Number and the RFID tag, and writes stay off", async () => {
   const previousWrites = process.env.LASSO_WRITES_ENABLED;
   const previousKey = process.env.LASSO_API_KEY;
   delete process.env.LASSO_WRITES_ENABLED;
@@ -124,13 +168,35 @@ test("one patch sets stencil and serial, and writes stay off", async () => {
   assert.equal(lassoWritesEnabled(), false);
   const body = patchBody("FD-EPSON-2002 Epson Mini PJs", "E280116060000209A1B2C3D5");
   assert.deepEqual(body, {
-    stencil: "FD-EPSON-2002 Epson Mini PJs",
+    manufacturer_serial_number: "FD-EPSON-2002 Epson Mini PJs",
     asset_serial_code: "E280116060000209A1B2C3D5",
   });
+  assert.equal("stencil" in body, false);
   assert.throws(() => patchBody("x", ""), /serial/);
-  const undo = undoPayload("42", { assetSerialCode: "FD-QSC-1001", stencil: null });
-  assert.deepEqual(undo.body, { asset_serial_code: "FD-QSC-1001" });
-  assert.equal("stencil" in undo.body, false);
+  const cleared = undoPayload("42", { assetSerialCode: "1650", manufacturerSerialNumber: null });
+  assert.deepEqual(cleared.body, { asset_serial_code: "1650", manufacturer_serial_number: null });
+  const restored = undoPayload("42", { assetSerialCode: "1650", manufacturerSerialNumber: "1650 Epson Mini PJs" });
+  assert.deepEqual(restored.body, {
+    asset_serial_code: "1650",
+    manufacturer_serial_number: "1650 Epson Mini PJs",
+  });
+  const expected = { assetSerialCode: "E280116060000209A1B2C3D5", manufacturerSerialNumber: "1650" };
+  assert.deepEqual(mismatchedFields(expected, { assetSerialCode: "E280116060000209A1B2C3D5", manufacturerSerialNumber: "1650" }), []);
+  assert.deepEqual(
+    mismatchedFields(expected, { assetSerialCode: "E280116060000209A1B2C3D5", manufacturerSerialNumber: null }),
+    ["Mfr Serial Number"],
+  );
+  assert.deepEqual(
+    mismatchedFields(expected, { assetSerialCode: "OLD", manufacturerSerialNumber: "1650" }),
+    ["asset serial code"],
+  );
+  assert.deepEqual(mismatchedFields(expected, { assetSerialCode: "OLD", manufacturerSerialNumber: null }), [
+    "asset serial code",
+    "Mfr Serial Number",
+  ]);
+  assert.equal(convertedMessage("1650"), "Converted. RFID tag saved. Old barcode 1650 saved to Mfr Serial Number.");
+  assert.match(saveMismatchMessage(["Mfr Serial Number"]), /Mfr Serial Number/);
+  assert.match(saveMismatchMessage(["asset serial code"]), /asset serial code/);
   let called = false;
   await assert.rejects(
     () =>

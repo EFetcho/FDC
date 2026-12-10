@@ -14,11 +14,9 @@ export async function POST(request: Request) {
     return json({
       ok: true,
       asset: result.asset,
-      stencilSource: result.stencil.source,
-      existingStencil: result.stencil.known ? result.stencil.value : null,
-      proposedStencil: result.plan.stencil,
+      existingManufacturerSerial: result.manufacturerSerial,
+      proposedManufacturerSerial: result.plan.manufacturerSerialNumber,
       adjusted: result.plan.adjusted,
-      unchecked: result.unchecked,
     });
   } catch (error) {
     return errorResponse(error);

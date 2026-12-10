@@ -11,6 +11,7 @@ export default function CrmChrome({
   session,
   current,
   showFinance = false,
+  showProjectPl = false,
   heading,
   demoNote,
   signOutNext,
@@ -21,6 +22,7 @@ export default function CrmChrome({
   session: { name: string; role: Role; demo: boolean };
   current: CrmNavLink["id"] | "deal";
   showFinance?: boolean;
+  showProjectPl?: boolean;
   heading?: { eyebrow: string; title: string; sub: string };
   demoNote?: string;
   signOutNext?: "/tasks";
@@ -34,7 +36,7 @@ export default function CrmChrome({
         { id: "warehouse" as const, href: "/warehouse", label: "Warehouse" },
         { id: "tasks" as const, href: "/tasks", label: "Tasks" },
       ]
-    : crmNavLinks({ role: session.role, showFinance });
+    : crmNavLinks({ role: session.role, showFinance, showProjectPl });
   const who = accountTitle ? `${session.name} · ${accountTitle}` : `${session.name} · ${roleLabel(session.role)}`;
   const eyebrow = heading?.eyebrow ?? "Event Technology · Sales";
   const title = heading?.title ?? "Sales CRM";
