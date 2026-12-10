@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { formatWhen } from "../../lib/time";
 import type { PullView } from "../../lib/warehouse/pull-sheet";
 import {
@@ -15,6 +14,7 @@ import {
 import { ScanField, type ScanFieldHandle } from "./ScanField";
 
 type Mode = "sheet" | "errors" | "complete";
+type ResultTone = "idle" | "ok" | "bad" | "dup" | "warn";
 
 export default function PullSheet({
   orderId,
@@ -25,7 +25,6 @@ export default function PullSheet({
   kind: "pull" | "return";
   initial: PullView;
 }) {
-  const router = useRouter();
   const fieldRef = useRef<ScanFieldHandle>(null);
   const queueRef = useRef<ScanQueue>(emptyQueue());
   const runId = useRef(0);
@@ -33,15 +32,17 @@ export default function PullSheet({
   const [queue, setQueue] = useState<ScanQueue>(emptyQueue());
   const [view, setView] = useState(initial);
   const [mode, setMode] = useState<Mode>("sheet");
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ tone: ResultTone; text: string }>({ tone: "idle", text: "Ready to scan." });
   const [busy, setBusy] = useState("");
 
   const word = kind === "pull" ? "Pull" : "Return";
   const scanning = queue.items.some((item) => item.status === "queued" || item.status === "working");
   const failed = queue.items.some((item) => item.status === "error");
   const errorCount = view.errors.length + view.unmatched.length + view.adds.filter((add) => add.status === "failed").length;
-  const listHref = kind === "return" ? "/warehouse?tab=returns" : "/warehouse";
+  const lines = view.groups.flatMap((group) => group.lines);
+  const needed = lines.reduce((sum, line) => sum + line.needed, 0);
+  const scanned = lines.reduce((sum, line) => sum + line.scanned, 0);
+  const left = lines.reduce((sum, line) => sum + line.remaining, 0);
 
   function publish(next: ScanQueue) {
     queueRef.current = next;
@@ -63,13 +64,11 @@ export default function PullSheet({
     };
     if (data.view) setView(data.view);
     if (data.transient || response.status === 429 || response.status >= 500) {
-      setError(data.message || data.error || "Lasso is busy. Trying again.");
+      const message = data.message || data.error || "Lasso is busy. Trying again.";
+      setResult({ tone: "bad", text: message });
       return null;
     }
     if (!response.ok) throw new Error(data.error || data.message || "That did not save.");
-    if (data.message) setNotice(data.message);
-    if (data.effect === "error") setError(data.message || "That scan did not count.");
-    else setError("");
     return data.view ?? null;
   }
 
@@ -88,16 +87,18 @@ export default function PullSheet({
         effect?: string;
       };
       if (data.view) setView(data.view);
+      const message = data.message || data.error || "That scan did not count.";
       if (data.transient || response.status === 429 || response.status >= 500) {
-        return { ok: false, transient: true, message: data.message || data.error || "Lasso is busy. Trying again." };
+        setResult({ tone: "bad", text: message });
+        return { ok: false, transient: true, message };
       }
-      if (!response.ok) return { ok: false, transient: false, message: data.error || "That scan did not count." };
-      if (data.message) setNotice(data.message);
-      if (data.effect === "error") {
-        setError(data.message || "That scan did not count.");
-        return { ok: false, transient: false, message: data.message || "That scan did not count." };
+      if (!response.ok) {
+        setResult({ tone: "bad", text: message });
+        return { ok: false, transient: false, message };
       }
-      setError("");
+      const tone: ResultTone = data.effect === "duplicate" ? "dup" : data.effect === "unmatched" ? "warn" : data.effect === "error" ? "bad" : "ok";
+      setResult({ tone, text: data.message || (tone === "dup" ? "Already scanned." : tone === "warn" ? "Not on pull sheet." : "Counted.") });
+      if (data.effect === "error") return { ok: false, transient: false, message };
       return { ok: true, transient: false, message: data.message || "Counted." };
     } catch (caught) {
       return { ok: false, transient: true, message: caught instanceof Error ? caught.message : "That scan did not count." };
@@ -128,56 +129,84 @@ export default function PullSheet({
     const before = queueRef.current.duplicateCount;
     const next = acceptReads(queueRef.current, raw);
     publish(next);
-    if (next.duplicateCount > before) setNotice("Already scanned.");
+    if (next.duplicateCount > before) setResult({ tone: "dup", text: "Already scanned." });
     fieldRef.current?.focus();
     void pump();
   }
 
   async function run(action: string, extra: Record<string, string> = {}) {
     setBusy(action);
-    setError("");
     try {
       const next = await post({ action, ...extra });
-      if (action === "complete" && next?.status === "complete") setMode("sheet");
-      if (action === "pause" && next?.status === "paused") router.push(listHref);
+      if (action === "pause" && next?.status === "paused") setResult({ tone: "warn", text: "Paused. Tap Resume to keep scanning." });
+      if (action === "resume" && next?.status === "active") {
+        setResult({ tone: "idle", text: "Ready to scan." });
+        fieldRef.current?.focus();
+      }
+      if (action === "complete" && next?.status === "complete") {
+        setResult({ tone: "ok", text: `${word} complete.` });
+        setMode("sheet");
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "That did not save.");
+      setResult({ tone: "bad", text: caught instanceof Error ? caught.message : "That did not save." });
     } finally {
       setBusy("");
     }
   }
 
+  const shown = view.status === "complete" && result.tone === "idle"
+    ? { tone: "ok" as const, text: `${word} complete${view.completedByName ? ` · ${view.completedByName}` : ""}${view.completedAt ? ` · ${formatWhen(new Date(view.completedAt))}` : ""}` }
+    : result;
+
   return (
-    <div className="wh-stack">
-      {view.status === "complete" ? (
-        <p className="wh-banner ok" role="status">
-          {word} complete{view.completedByName ? ` · ${view.completedByName}` : ""}
-          {view.completedAt ? ` · ${formatWhen(new Date(view.completedAt))}` : ""}
-        </p>
-      ) : null}
-      {notice ? <p className="wh-banner ok" role="status">{notice}</p> : null}
-      {error ? <p className="wh-banner bad" role="alert">{error}</p> : null}
-      {scanning ? <p className="wh-queue-count" role="status">Checking scans…</p> : null}
+    <div className="wh-scan-screen">
+      <div className="wh-pin">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            fieldRef.current?.submit();
+          }}
+        >
+          <label className="wh-field">
+            Barcode or RFID
+            <ScanField
+              ref={fieldRef}
+              name="scan"
+              autoFocus={view.status === "active"}
+              disabled={view.status !== "active"}
+              aria-label="Barcode or RFID"
+              onScan={onScan}
+            />
+          </label>
+        </form>
+        <p className={`wh-pin-result ${shown.tone}`} role="status">{shown.text}</p>
+        <div className="wh-pin-row">
+          <p className="wh-pin-progress">{scanning ? "Checking…" : `${scanned} of ${needed}`} · {left} left</p>
+          {view.status !== "complete" ? (
+            <button className="wh-secondary" type="button" disabled={view.status !== "active"} onClick={() => fieldRef.current?.submit()}>Count</button>
+          ) : null}
+          {view.status === "active" ? (
+            <button className="wh-secondary" type="button" disabled={busy !== "" || scanning} onClick={() => void run("pause")}>
+              {busy === "pause" ? "…" : "Pause"}
+            </button>
+          ) : null}
+          {view.status === "paused" ? (
+            <button className="wh-go" type="button" disabled={busy !== ""} onClick={() => void run("resume")}>
+              {busy === "resume" ? "…" : "Resume"}
+            </button>
+          ) : null}
+        </div>
+      </div>
 
       {mode === "sheet" ? (
         <>
-          {view.status === "active" ? (
-            <form
-              className="wh-stack"
-              onSubmit={(event) => {
-                event.preventDefault();
-                fieldRef.current?.submit();
-              }}
-            >
-              <label className="wh-field">
-                Barcode or RFID
-                <ScanField ref={fieldRef} name="scan" autoFocus aria-label="Barcode or RFID" onScan={onScan} />
-              </label>
-              <button className="wh-go" type="submit">Count scan</button>
-            </form>
-          ) : null}
-          {view.duplicateCount > 0 ? (
-            <p className="wh-started-note">{view.duplicateCount} already scanned. A serialized item counts once.</p>
+          {view.status !== "complete" ? (
+            <div className="wh-pin-row wh-scroll-actions">
+              <button className="wh-secondary" type="button" onClick={() => setMode("errors")}>
+                {errorCount > 0 ? `Errors ${errorCount}` : "See errors"}
+              </button>
+              <button className="wh-go" type="button" disabled={view.status === "paused"} onClick={() => setMode("complete")}>Complete</button>
+            </div>
           ) : null}
           <div className="wh-lines" aria-live="polite">
             {view.groups.length === 0 ? <p className="empty">No line items on this order.</p> : null}
@@ -299,22 +328,10 @@ export default function PullSheet({
             </div>
           ) : null}
           <button className="wh-secondary" type="button" onClick={() => setMode("sheet")}>Save</button>
-          <button className="wh-go" type="button" disabled={!view.canComplete || busy !== "" || scanning} onClick={() => void run("complete")}>
+          <button className="wh-go" type="button" disabled={!view.canComplete || busy !== "" || scanning || view.status !== "active"} onClick={() => void run("complete")}>
             {busy === "complete" ? "Saving…" : `Complete ${kind}`}
           </button>
         </section>
-      ) : null}
-
-      {mode === "sheet" && view.status !== "complete" ? (
-        <div className="wh-sheet-actions">
-          <button className="wh-secondary" type="button" disabled={busy !== "" || scanning} onClick={() => void run("pause")}>
-            {busy === "pause" ? "Saving…" : "Pause"}
-          </button>
-          <button className="wh-secondary" type="button" onClick={() => setMode("errors")}>
-            {errorCount > 0 ? `See errors (${errorCount})` : "See errors"}
-          </button>
-          <button className="wh-go" type="button" onClick={() => setMode("complete")}>Complete</button>
-        </div>
       ) : null}
     </div>
   );

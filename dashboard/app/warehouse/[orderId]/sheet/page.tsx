@@ -9,7 +9,7 @@ import { requireWarehousePage } from "../../../../lib/warehouse/guard";
 import { loadJob } from "../../../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../../../lib/warehouse/lasso";
 import { includeStatus } from "../../../../lib/warehouse/orders";
-import { buildPullView, createSheet, resumeSheet, sheetLinesFromGroups } from "../../../../lib/warehouse/pull-sheet";
+import { buildPullView, createSheet, sheetLinesFromGroups } from "../../../../lib/warehouse/pull-sheet";
 import { readSheet, saveSheet } from "../../../../lib/warehouse/pull-store";
 
 export const dynamic = "force-dynamic";
@@ -33,9 +33,6 @@ export default async function WarehouseSheetPage({
   let sheet = existing;
   if (!sheet) {
     sheet = createSheet(orderId, kind);
-    await saveSheet(sheet);
-  } else if (sheet.status === "paused") {
-    sheet = resumeSheet(sheet);
     await saveSheet(sheet);
   }
   const view = buildPullView(sheet, sheetLinesFromGroups(job.groups));

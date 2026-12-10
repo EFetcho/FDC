@@ -10,6 +10,7 @@ import {
   finishSheet,
   openIssues,
   pauseSheet,
+  resumeSheet,
   setAddResult,
   sheetLinesFromGroups,
   type PullSheet,
@@ -117,6 +118,13 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       const paused = pauseSheet(existing, actor.at);
       await saveSheet(paused);
       return json({ ok: true, view: buildPullView(paused, lines) });
+    }
+
+    if (action === "resume") {
+      if (existing.status === "complete") return json({ error: "This sheet is already complete." }, 409);
+      const resumed = resumeSheet(existing);
+      await saveSheet(resumed);
+      return json({ ok: true, view: buildPullView(resumed, lines) });
     }
 
     if (action === "override") {

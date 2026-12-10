@@ -545,22 +545,14 @@ a.wh-go, a.wh-secondary {
   font-variant-numeric: tabular-nums;
 }
 
-.wh-sheet-actions {
-  position: sticky;
-  bottom: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 8px;
-  padding: 10px 0 12px;
-  background: var(--bg);
-  z-index: 2;
+.wh-scroll-actions {
+  margin-top: 10px;
 }
 
-.wh-sheet-actions .wh-go,
-.wh-sheet-actions .wh-secondary {
-  min-height: 56px;
-  font-size: 16px;
-  padding: 8px;
+.wh-scroll-actions .wh-go,
+.wh-scroll-actions .wh-secondary {
+  flex: 1;
+  min-height: 48px;
 }
 
 .wh-pull-line .wh-field input { min-height: 52px; font-size: 18px; }

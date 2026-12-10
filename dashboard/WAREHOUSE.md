@@ -26,7 +26,7 @@ Each line shows needed, scanned, and left. The scan box takes a barcode or an RF
 
 A scan that matches no line stays under **Not on pull sheet**. **Add to order** requires a tap on that item. The scan does not add it. The approved add is saved on the sheet as **Not sent to Lasso yet** unless both write flags below are on.
 
-**Pause** saves the scans and returns to the job list. The card says **Paused** and opens the same sheet with the scans intact. **See errors** lists lookup failures, unmatched scans, and adds Lasso refused. **Complete** lists what is still short, those errors, and adds that were not sent. Each one can be overridden with who, when, and an optional note. **Save** goes back to the sheet. Complete is allowed only when every issue is resolved or overridden, and it stores who finished it and when.
+The scan box, the last result, the count (scanned of needed, and how many are left), and **Pause** or **Resume** stay pinned at the top and do not scroll away. The lines, **Not on pull sheet**, **See errors**, and **Complete** scroll underneath. **Pause** saves the scans and stays on this screen. **Resume** turns scanning back on. Leaving for the job list shows **Paused**, and opening the job again keeps the scans until Resume. **See errors** lists lookup failures, unmatched scans, and adds Lasso refused. **Complete** lists what is still short, those errors, and adds that were not sent. Each one can be overridden with who, when, and an optional note. **Save** goes back to the sheet. Complete is allowed only when every issue is resolved or overridden, and it stores who finished it and when.
 
 ### Warehouse Adds
 
