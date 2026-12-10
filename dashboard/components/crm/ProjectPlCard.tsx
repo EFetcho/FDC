@@ -1,16 +1,14 @@
 import { formatMoney, formatEventWhen } from "../../lib/crm/format";
 import {
-  COSTS_UNTRACKED_WARNING,
   ESTIMATE_TAG,
   NET_AFTER_HOUSE_PENDING_LABEL,
-  PAYROLL_PENDING_LABEL,
   PAYROLL_PENDING_NOTE,
+  displayPayrollCost,
   expenseWho,
   formatMarginPct,
   groupExpenses,
   houseAllocation,
   houseOverheadLabel,
-  marginIsOverstated,
   sourceLabel,
   type ProjectPlRecord,
 } from "../../lib/crm/pl";
@@ -55,7 +53,7 @@ export default function ProjectPlCard({
             <span className="quiet">Updated {formatPlUpdated(state.record.updatedAt)}</span>
           </p>
         ) : (
-          <p className="quiet">Direct costs, margin, in-house payroll, and house overhead for this Lasso event.</p>
+          <p className="quiet">Direct costs, payroll, and house overhead for this Lasso event.</p>
         )}
       </header>
       {state.status === "empty" ? <p>No P&L data yet</p> : null}
@@ -67,8 +65,12 @@ export default function ProjectPlCard({
 
 function RecordBody({ record }: { record: ProjectPlRecord }) {
   const groups = groupExpenses(record.expenses);
-  const overstated = marginIsOverstated(record.costCoverage);
-  const payrollPending = record.inHousePayroll.amount == null;
+  const payroll = displayPayrollCost({
+    revenue: record.revenue.contracted,
+    directCosts: record.totals.directCosts,
+    inHousePayroll: record.inHousePayroll.amount,
+    netAfterPayroll: record.totals.netAfterPayroll,
+  });
   const house = houseAllocation({
     contracted: record.revenue.contracted,
     grossProfit: record.totals.grossProfit,
@@ -89,11 +91,6 @@ function RecordBody({ record }: { record: ProjectPlRecord }) {
           {quotes ? `Quotes ${quotes}` : ""}
           {quotes && invoices ? " · " : ""}
           {invoices ? `Invoices ${invoices}` : ""}
-        </p>
-      ) : null}
-      {overstated ? (
-        <p className="warn" role="status">
-          <strong>{COSTS_UNTRACKED_WARNING}</strong> These figures are not a final profit number.
         </p>
       ) : null}
       <dl className="pl-metrics">
@@ -133,21 +130,15 @@ function RecordBody({ record }: { record: ProjectPlRecord }) {
       <dl className="pl-metrics pl-totals">
         <dt>Direct costs</dt>
         <dd><Money value={record.totals.directCosts} /></dd>
-        <dt>Gross profit</dt>
-        <dd><Money value={record.totals.grossProfit} /></dd>
-        <dt>Margin</dt>
-        <dd>{formatMarginPct(record.totals.marginPct)}{overstated ? <span className="quiet"> Overstated</span> : null}</dd>
-        <dt>In-house payroll</dt>
+        <dt>Payroll</dt>
         <dd>
-          {payrollPending ? PAYROLL_PENDING_LABEL : <Money value={record.inHousePayroll.amount ?? 0} />}
-          {payrollPending ? null : <span className="quiet"> {PAYROLL_STATUS_LABEL[record.inHousePayroll.status]}</span>}
+          {payroll == null ? "—" : <Money value={payroll} />}
+          {payroll == null ? null : <span className="quiet"> {PAYROLL_STATUS_LABEL[record.inHousePayroll.status]}</span>}
         </dd>
-        <dt>Net after payroll</dt>
-        <dd>{record.totals.netAfterPayroll == null ? "Pending" : <Money value={record.totals.netAfterPayroll} />}</dd>
         <dt>{houseOverheadLabel()}</dt>
         <dd><Money value={house.houseOverhead} /></dd>
         <dt>
-          Net after house
+          Net
           {house.beforePayroll ? <span className="quiet"> {NET_AFTER_HOUSE_PENDING_LABEL}</span> : null}
         </dt>
         <dd>
@@ -155,7 +146,7 @@ function RecordBody({ record }: { record: ProjectPlRecord }) {
           <span className="quiet"> {formatMarginPct(house.pctOfRevenue)} of revenue</span>
         </dd>
       </dl>
-      {payrollPending ? <p className="note">{PAYROLL_PENDING_NOTE}</p> : null}
+      {payroll == null ? <p className="note">{PAYROLL_PENDING_NOTE}</p> : null}
       {record.notes.length > 0 ? (
         <ul className="pl-notes">
           {record.notes.map((note, index) => (

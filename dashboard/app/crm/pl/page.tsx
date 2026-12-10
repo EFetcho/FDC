@@ -21,7 +21,7 @@ export const metadata = {
 const HEADING = {
   eyebrow: "Event Technology",
   title: "Project P&L",
-  sub: "Contracted revenue, direct costs, in-house payroll, and house overhead by Lasso event.",
+  sub: "Contracted revenue, direct costs, payroll, and house overhead by Lasso event.",
 };
 
 export default async function ProjectPlPage() {
@@ -93,14 +93,12 @@ function Board({
       dateLabel: formatEventWhen(row.startDate, row.endDate),
       revenue: row.revenue,
       directCosts: row.directCosts,
-      grossProfit: row.grossProfit,
-      marginPct: row.marginPct,
+      inHousePayroll: row.inHousePayroll,
       netAfterPayroll: row.netAfterPayroll,
       houseOverhead: house.houseOverhead,
       netAfterHouse: house.netAfterHouse,
       netAfterHousePct: house.pctOfRevenue,
       netAfterHouseBeforePayroll: house.beforePayroll,
-      costCoverage: row.costCoverage,
       status: row.status,
       deals: links.get(row.lassoEventId) ?? [],
     };
@@ -111,7 +109,7 @@ function Board({
       <header>
         <h2>Projects</h2>
         <p>
-          Revenue is contracted, before tax. Gross profit is that revenue minus direct costs. In-house payroll is one total per project and is not part of direct costs. House overhead is {formatMarginPct(HOUSE_OVERHEAD_RATE * 100)} of each show&apos;s contracted revenue, a benchmark for rent, utilities, and other general overhead.
+          Revenue is contracted, before tax. Payroll is in-house wages for the project and is not part of direct costs. House overhead is {formatMarginPct(HOUSE_OVERHEAD_RATE * 100)} of each show&apos;s contracted revenue, a benchmark for rent, utilities, and other general overhead.
         </p>
       </header>
       <ProjectPlTable rows={rows} totals={rollupTotals(loaded.index.events)} />

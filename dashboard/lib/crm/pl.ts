@@ -442,6 +442,30 @@ export function marginPercent(revenue: number, grossProfit: number): number {
   return Math.round((moneyCents(grossProfit) / revenueCents) * 10000) / 100;
 }
 
+/**
+ * Payroll cost for the P&L view. This does not change stored totals.
+ * A stored in-house payroll amount wins, including a known zero.
+ * When that amount is missing and net after payroll is known, the cost is
+ * revenue − direct costs − net after payroll.
+ * Null means payroll is unknown. Callers show a dash, not $0.
+ */
+export function displayPayrollCost(input: {
+  revenue: number;
+  directCosts: number;
+  inHousePayroll: number | null;
+  netAfterPayroll: number | null;
+}): number | null {
+  if (input.inHousePayroll != null) return input.inHousePayroll;
+  if (input.netAfterPayroll == null) return null;
+  return (moneyCents(input.revenue) - moneyCents(input.directCosts) - moneyCents(input.netAfterPayroll)) / 100;
+}
+
+/** Payroll implied by gross profit minus a known net after payroll. Null when that net is missing. */
+export function payrollCostFromGross(grossProfit: number, netAfterPayroll: number | null): number | null {
+  if (netAfterPayroll == null) return null;
+  return (moneyCents(grossProfit) - moneyCents(netAfterPayroll)) / 100;
+}
+
 /** 0.205 is 205 per 1,000. Integers keep a binary 0.205 from rounding a cent the wrong way. */
 const HOUSE_OVERHEAD_PER_THOUSAND = Math.round(HOUSE_OVERHEAD_RATE * 1000);
 
@@ -780,9 +804,9 @@ function sliceOf(rows: ProjectPlSummary[]): RollupSlice {
   };
 }
 
-/** The net figure covers only this many projects. Put it next to their gross profit, not every project's. */
+/** How many projects in this total have a payroll amount. */
 export function payrollNetLabel(known: number, total: number): string {
-  return `Net after payroll (${known} of ${total} projects with payroll known)`;
+  return `Payroll known (${known} of ${total} projects)`;
 }
 
 export type HouseRollupDisplay = {

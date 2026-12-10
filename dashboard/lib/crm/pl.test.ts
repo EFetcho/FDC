@@ -13,6 +13,7 @@ import {
   PAYROLL_PENDING_NOTE,
   expenseWho,
   groupExpenses,
+  displayPayrollCost,
   houseAllocation,
   houseOverhead,
   houseOverheadLabel,
@@ -21,6 +22,7 @@ import {
   marginIsOverstated,
   parseProjectPl,
   parseProjectPlIndex,
+  payrollCostFromGross,
   payrollNetLabel,
   plEventKey,
   PL_INDEX_KEY,
@@ -178,8 +180,24 @@ test("the sample record keeps expense people and drops in-house wage names", () 
   assert.equal(rollup.grossProfit, 54266);
   assert.notEqual(rollup.payrollKnown.grossProfit, rollup.grossProfit);
   assert.equal(rollup.payrollKnown.netAfterPayroll, 23366);
-  assert.equal(payrollNetLabel(1, 2), "Net after payroll (1 of 2 projects with payroll known)");
-  assert.equal(payrollNetLabel(5, 29), "Net after payroll (5 of 29 projects with payroll known)");
+  assert.equal(payrollNetLabel(1, 2), "Payroll known (1 of 2 projects)");
+  assert.equal(payrollNetLabel(5, 29), "Payroll known (5 of 29 projects)");
+  assert.equal(
+    displayPayrollCost({ revenue: 10556.5, directCosts: 3274.86, inHousePayroll: null, netAfterPayroll: 5150.86 }),
+    2130.78,
+  );
+  assert.equal(
+    displayPayrollCost({ revenue: 10556.5, directCosts: 3274.86, inHousePayroll: 2130.78, netAfterPayroll: 5150.86 }),
+    2130.78,
+  );
+  assert.equal(
+    displayPayrollCost({ revenue: 1000, directCosts: 100, inHousePayroll: 40, netAfterPayroll: 850 }),
+    40,
+  );
+  assert.equal(displayPayrollCost({ revenue: 1000, directCosts: 0, inHousePayroll: 0, netAfterPayroll: 1000 }), 0);
+  assert.equal(displayPayrollCost({ revenue: 24500, directCosts: 0, inHousePayroll: null, netAfterPayroll: null }), null);
+  assert.equal(payrollCostFromGross(29766, 23366), 6400);
+  assert.equal(payrollCostFromGross(24500, null), null);
   assert.equal(COSTS_UNTRACKED_WARNING, "Costs not fully tracked, so margin is overstated");
   assert.equal(PAYROLL_PENDING_LABEL, "Payroll pending");
   assert.equal(PAYROLL_PENDING_NOTE, "Payroll is pending and is left out of net.");
