@@ -556,3 +556,69 @@ a.wh-go, a.wh-secondary {
 }
 
 .wh-pull-line .wh-field input { min-height: 52px; font-size: 18px; }
+
+.wh-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wh-badges {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.wh-badge-row .wh-go,
+.wh-badge-row .wh-secondary {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 48px;
+  min-width: 72px;
+  padding: 8px 12px;
+  font-size: 16px;
+}
+
+.wh-badges::-webkit-scrollbar { display: none; }
+
+.wh-badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.wh-line-meta {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.wh-nothing {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+.wh-pull-line { gap: 4px; padding: 10px 0; }

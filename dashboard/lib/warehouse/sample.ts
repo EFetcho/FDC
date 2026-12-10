@@ -103,6 +103,7 @@ export function sampleLines(orderId: string): unknown[] {
     { id: `${orderId}-2`, order: orderId, order_group: `${orderId}-audio`, product_name: "Shure SM58", quantity: 6 },
     { id: `${orderId}-3`, order: orderId, order_group: `${orderId}-video`, product_name: "Epson L690U", quantity: 2 },
     { id: `${orderId}-4`, order: orderId, order_group: `${orderId}-video`, product_name: "Fast Fold screen 9x16", quantity: 1 },
+    { id: `${orderId}-5`, order: orderId, order_group: `${orderId}-audio`, product_name: "Spare XLR", quantity: 0 },
   ];
 }
 

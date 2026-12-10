@@ -10,6 +10,7 @@ import {
   type ReadOutcome,
   type ScanQueue,
 } from "../../lib/warehouse/scan-queue";
+import { CountBadges } from "./CountBadges";
 import { ScanField, type ScanFieldHandle } from "./ScanField";
 import { useScanFocus } from "./useScanFocus";
 
@@ -112,10 +113,6 @@ export default function BulkScan() {
 
   const failed = queue.items.filter((item) => item.status === "error").length;
   const finished = queue.items.filter((item) => item.status === "done" || item.status === "error").length;
-  const checking = queue.items.some((item) => item.status === "queued" || item.status === "working");
-  const progress = queue.items.length === 0
-    ? "No tags yet"
-    : `${checking ? "Checking" : "Checked"} ${finished} of ${queue.items.length}${failed > 0 ? ` · ${failed} ${failed === 1 ? "error" : "errors"}` : ""}`;
 
   return (
     <div className="wh-scan-screen">
@@ -132,11 +129,18 @@ export default function BulkScan() {
           </label>
         </form>
         <p className={`wh-pin-result ${last.tone}`} role="status">{last.text}</p>
-        <div className="wh-pin-row">
-          <p className="wh-pin-progress">{progress}</p>
+        <CountBadges
+          items={[
+            { label: "Tags", value: queue.items.length },
+            { label: "Checked", value: finished },
+            { label: "Left", value: Math.max(0, queue.items.length - finished) },
+            { label: "Errors", value: failed },
+            { label: "Dupes", value: queue.duplicateCount },
+          ]}
+        >
           <button className="wh-secondary" type="button" onClick={() => fieldRef.current?.submit()}>Add</button>
           <button className="wh-secondary" type="button" onClick={onClear} disabled={queue.items.length === 0 && queue.duplicateCount === 0}>Clear</button>
-        </div>
+        </CountBadges>
       </div>
       <div className="wh-queue-list">
         {failed > 0 ? (
