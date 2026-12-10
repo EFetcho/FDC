@@ -25,18 +25,24 @@ export const DEFAULT_OWNER_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com
 /**
  * Named permissions. crm.pl.view is per-project profit and loss.
  * It is granted to the owner and to the Sales role, not to a list of people.
+ * warehouse.lasso.write is a live barcode-to-RFID write. Owners, plus one email.
+ * The warehouse role does not receive it.
  */
 export const CRM_PL_VIEW = "crm.pl.view" as const;
+export const WAREHOUSE_LASSO_WRITE = "warehouse.lasso.write" as const;
 
-export type NamedPermission = typeof CRM_PL_VIEW;
+export type NamedPermission = typeof CRM_PL_VIEW | typeof WAREHOUSE_LASSO_WRITE;
 
 export type PermissionGrant = {
   owners: true;
   roles: readonly Role[];
+  /** Extra people for this grant only. Omit it when the grant is owners and roles. */
+  emails?: readonly string[];
 };
 
 export const PERMISSION_GRANTS: Record<NamedPermission, PermissionGrant> = {
   [CRM_PL_VIEW]: { owners: true, roles: ["SALES"] },
+  [WAREHOUSE_LASSO_WRITE]: { owners: true, roles: [], emails: ["nix@firstduecom.com"] },
 };
 
 export type PermissionSubject = {
@@ -60,9 +66,8 @@ export function isOwnerEmail(email: string): boolean {
 }
 
 /**
- * crm.pl.view: owner emails, and every Sales role.
- * A listed Warehouse and Tasks account cannot receive it, even if a caller passes Sales.
- * Admin, Warehouse, and an operations sign-in that is not an owner email do not receive it.
+ * Owners receive a grant with owners set. emails are extra people for that grant only.
+ * A listed account without CRM cannot receive a role grant, even if the caller passes Sales.
  */
 export function hasPermission(subject: PermissionSubject | null, permission: NamedPermission): boolean {
   if (!subject) return false;
@@ -70,6 +75,7 @@ export function hasPermission(subject: PermissionSubject | null, permission: Nam
   if (!email) return false;
   const grant = PERMISSION_GRANTS[permission];
   if (grant.owners && isOwnerEmail(email)) return true;
+  if (grant.emails?.some((item) => item.trim().toLowerCase() === email)) return true;
   const account = accountGrant(email);
   if (account && !account.sections.includes("crm")) return false;
   if (subject.role && subject.role !== "owner" && grant.roles.includes(subject.role)) return true;

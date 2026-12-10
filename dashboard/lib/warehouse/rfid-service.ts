@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { UserFacingError } from "../errors";
 import { store } from "../store";
 import { appendChange, loadChanges, markUndone, type RfidChange } from "./changelog";
-import { lassoBase, lassoConfigured, lassoList, lassoRequest, lassoWritesEnabled, serialField } from "./lasso";
+import { lassoBase, lassoConfigured, lassoList, lassoRequest, lassoWritesEnabledFor, serialField } from "./lasso";
 import {
   assessAsset,
   assetView,
@@ -213,7 +213,7 @@ export async function applyConversion(input: { assetId: string; barcode: string;
   const tag = await checkTag(input.epc, ready.asset.id);
   if (!tag.ok) return tag;
   const payload = conversionPayload(ready.asset.id, ready.plan.stencil, tag.epc);
-  const allowWrite = lassoConfigured() && lassoWritesEnabled();
+  const allowWrite = lassoConfigured() && lassoWritesEnabledFor(input.actor);
   let serialConfirmed: boolean | null = null;
   if (allowWrite) {
     const wrote = await lassoRequest(payload.url, { method: "PATCH", body: payload.body });
@@ -275,7 +275,7 @@ export async function undoChange(id: string, actor: Actor): Promise<
   if (!change || change.action !== "convert") return { ok: false, tone: "error", message: "That change is not in the log." };
   if (change.undone) return { ok: false, tone: "error", message: "That change was already undone." };
   const payload = undoPayload(change.assetId, change.before);
-  const canWrite = change.lassoWrite && lassoConfigured() && lassoWritesEnabled();
+  const canWrite = change.lassoWrite && lassoConfigured() && lassoWritesEnabledFor(actor);
   if (change.lassoWrite && !canWrite) {
     return {
       ok: false,

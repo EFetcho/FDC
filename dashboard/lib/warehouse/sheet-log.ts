@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { lassoWritesEnabled } from "./lasso";
+import { lassoWritesEnabledFor } from "./lasso";
 import type { RfidChange } from "./changelog";
 import { TIME_ZONE } from "../time";
 
@@ -60,7 +60,7 @@ export function sheetLogFromChange(change: RfidChange, notes = "", at = new Date
     new_rfid: blank(rfidSide.assetSerialCode),
     old_stencil: blank(barcodeSide.stencil),
     new_stencil: blank(rfidSide.stencil),
-    lasso_write: lassoWritesEnabled() ? "live" : "dry run",
+    lasso_write: change.lassoWrite && lassoWritesEnabledFor({ email: change.actorEmail }) ? "live" : "dry run",
     notes,
   };
 }
