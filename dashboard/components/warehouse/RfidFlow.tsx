@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RfidChange } from "../../lib/warehouse/changelog";
+import BulkScan from "./BulkScan";
 import { ScanField, type ScanFieldHandle } from "./ScanField";
 
 type Tone = "ok" | "bad" | "dup" | "warn";
@@ -73,6 +74,7 @@ export default function RfidFlow({
   const [payload, setPayload] = useState<Payload | null>(null);
   const [busy, setBusy] = useState(false);
   const [changes, setChanges] = useState(initialChanges);
+  const [mode, setMode] = useState<"one" | "bulk">("one");
 
   useEffect(() => {
     if (busy) return;
@@ -223,6 +225,13 @@ export default function RfidFlow({
 
   return (
     <div className="wh-stack">
+      <div className="wh-tabs" role="tablist" aria-label="RFID mode">
+        <button type="button" aria-current={mode === "one" ? "page" : undefined} onClick={() => setMode("one")}>One asset</button>
+        <button type="button" aria-current={mode === "bulk" ? "page" : undefined} onClick={() => setMode("bulk")}>Bulk read</button>
+      </div>
+      {mode === "bulk" ? <BulkScan /> : null}
+      {mode === "one" ? (
+      <>
       <p className="wh-lead">One asset at a time. Scan the barcode, then the new RFID tag. A scan submits on its own. Typing still needs Enter.</p>
       {banner ? (
         <p className={`wh-banner ${banner.tone}`} role="status">{banner.text}</p>
@@ -302,6 +311,8 @@ export default function RfidFlow({
           </article>
         ))}
       </section>
+      </>
+      ) : null}
     </div>
   );
 }

@@ -159,7 +159,7 @@
   margin: 8px 0;
 }
 
-.wh-tabs a, .wh-chip, .wh-refresh {
+.wh-tabs a, .wh-tabs button, .wh-chip, .wh-refresh {
   min-height: 52px;
   border-radius: 14px;
   border: 1px solid var(--line);
@@ -174,7 +174,7 @@
   padding: 8px 12px;
 }
 
-.wh-tabs a[aria-current="page"], .wh-chip[aria-pressed="true"] {
+.wh-tabs a[aria-current="page"], .wh-tabs button[aria-current="page"], .wh-chip[aria-pressed="true"] {
   background: var(--btn-bg);
   color: var(--btn-ink);
   border-color: transparent;
@@ -381,3 +381,43 @@
 }
 
 .wh-change button { min-height: 48px; }
+
+.wh-tabs button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.wh-queue-count { margin: 0; font-size: 18px; }
+
+.wh-queue-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.wh-queue-list {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.wh-queue-row {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 10px 12px;
+}
+
+.wh-queue-code {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 750;
+  word-break: break-all;
+}
+
+.wh-queue-status { margin: 4px 0 0; color: var(--muted); }
+
+.wh-queue-row.done { border-color: #1d7a3a; }
+.wh-queue-row.error { border-color: #a33b3b; }
+.wh-queue-row.working { border-color: #b8860b; }
