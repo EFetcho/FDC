@@ -269,7 +269,18 @@ Expense lines are different. A per diem or mileage reimbursement can name the pe
 
 `status` is `Estimate`, `In progress`, or `Final`. `inHousePayroll.status` is `PENDING`, `ESTIMATED`, or `FINAL`.
 
-There is no house-overhead field. An unknown field is rejected, except the payroll-person keys above, which are dropped.
+There is no house-overhead field. An unknown field is rejected, except the payroll-person keys above, which are dropped. Do not write house overhead into either Redis key. The dashboard computes it when it draws the deal card and `/crm/pl`.
+
+The rate is `HOUSE_OVERHEAD_RATE` in `dashboard/lib/crm/pl.ts` (`0.205`). It is a benchmark placeholder covering rent, utilities, and other general overhead. The basis is contracted revenue, the same figure gross profit uses. When that revenue is 0, house overhead is 0. Each project is rounded to the nearest cent, and the rollup adds those amounts. It does not take 20.5% of the combined revenue.
+
+```
+houseOverhead = contracted == 0 ? 0 : round(contracted * 0.205, 2)
+netAfterHouse = grossProfit - houseOverhead - (inHousePayroll.amount == null ? 0 : inHousePayroll.amount)
+```
+
+The card shows **House overhead (20.5% of revenue)**, then **Net after house** with that amount as a percent of contracted revenue. When payroll is pending, wages are not subtracted and the line is labeled "before in-house payroll (pending)". The list adds house overhead and net after house columns. House overhead totals every project in the slice. Net after house totals only projects whose payroll is known, labeled the same way as net after payroll. When every project in the slice is still pending, the total is shown and labeled before in-house payroll. A mix of known and pending payroll is not added into one net-after-house total.
+
+`GET /api/crm/pl` includes `houseOverhead`, `netAfterHouse`, and `netAfterHouseBeforePayroll` on `totals`. Those fields are computed for the response. They are not part of `crm:pl:index`.
 
 The record below has one expense line, so its totals are only for that line. The index after it matches the full fixture, which is what the tests check.
 

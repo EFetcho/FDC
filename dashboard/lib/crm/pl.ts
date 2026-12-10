@@ -64,6 +64,14 @@ export const PAYROLL_PENDING_LABEL = "Payroll pending";
 export const PAYROLL_PENDING_NOTE = "Payroll is pending and is left out of net.";
 export const ESTIMATE_TAG = "est.";
 
+/**
+ * Benchmark placeholder covering rent, utilities, and other general overhead.
+ * Applied to contracted revenue when the P&L is drawn. It is not stored.
+ */
+export const HOUSE_OVERHEAD_RATE = 0.205;
+
+export const NET_AFTER_HOUSE_PENDING_LABEL = "before in-house payroll (pending)";
+
 export const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   AMEX: "AMEX",
   "per diem": "Per diem",
@@ -243,6 +251,9 @@ export type PayrollKnown = {
   directCosts: number;
   grossProfit: number;
   netAfterPayroll: number | null;
+  houseOverhead: number;
+  /** Gross profit minus known in-house payroll minus house overhead. Null when count is 0. */
+  netAfterHouse: number | null;
 };
 
 export type RollupSlice = {
@@ -252,6 +263,18 @@ export type RollupSlice = {
   grossProfit: number;
   marginPct: number;
   netAfterPayroll: number | null;
+  /** Sum of house overhead on every project in this slice. */
+  houseOverhead: number;
+  /**
+   * Net after house for projects with known payroll only.
+   * Null when none have a payroll amount. Not a total for the whole slice while any payroll is pending.
+   */
+  netAfterHouse: number | null;
+  /**
+   * Gross profit minus house overhead on projects whose payroll is pending.
+   * Null when every project in the slice has known payroll.
+   */
+  netAfterHouseBeforePayroll: number | null;
   pendingPayrollCount: number;
   payrollKnown: PayrollKnown;
 };
@@ -417,6 +440,56 @@ export function marginPercent(revenue: number, grossProfit: number): number {
   const revenueCents = moneyCents(revenue);
   if (revenueCents === 0) return 0;
   return Math.round((moneyCents(grossProfit) / revenueCents) * 10000) / 100;
+}
+
+/** 0.205 is 205 per 1,000. Integers keep a binary 0.205 from rounding a cent the wrong way. */
+const HOUSE_OVERHEAD_PER_THOUSAND = Math.round(HOUSE_OVERHEAD_RATE * 1000);
+
+function houseOverheadCents(revenueCents: number): number {
+  if (revenueCents === 0) return 0;
+  const negative = revenueCents < 0;
+  const absolute = Math.abs(revenueCents);
+  const whole = Math.floor(absolute / 1000) * HOUSE_OVERHEAD_PER_THOUSAND;
+  const remainder = absolute % 1000;
+  const extra = Math.round((remainder * HOUSE_OVERHEAD_PER_THOUSAND) / 1000);
+  const cents = whole + extra;
+  return negative ? -cents : cents;
+}
+
+/** 20.5% of contracted revenue, in dollars. Zero when that revenue is zero. */
+export function houseOverhead(contractedRevenue: number): number {
+  return houseOverheadCents(moneyCents(contractedRevenue)) / 100;
+}
+
+export type HouseAllocation = {
+  houseOverhead: number;
+  netAfterHouse: number;
+  /** Net after house divided by contracted revenue, in percent. 0 when revenue is 0. */
+  pctOfRevenue: number;
+  /** In-house payroll is pending, so it was not subtracted. */
+  beforePayroll: boolean;
+};
+
+/**
+ * Net after house is gross profit minus house overhead, minus in-house payroll when that amount is known.
+ * Pending payroll is left out, not treated as a stored zero, and `beforePayroll` says so.
+ */
+export function houseAllocation(input: {
+  contracted: number;
+  grossProfit: number;
+  inHousePayroll: number | null;
+}): HouseAllocation {
+  const overhead = houseOverhead(input.contracted);
+  const beforePayroll = input.inHousePayroll == null;
+  const payrollCents = input.inHousePayroll == null ? 0 : moneyCents(input.inHousePayroll);
+  const netCents = moneyCents(input.grossProfit) - payrollCents - moneyCents(overhead);
+  const netAfterHouse = netCents / 100;
+  return {
+    houseOverhead: overhead,
+    netAfterHouse,
+    pctOfRevenue: marginPercent(input.contracted, netAfterHouse),
+    beforePayroll,
+  };
 }
 
 export function marginIsOverstated(coverage: CostCoverage): boolean {
@@ -671,7 +744,19 @@ function sliceOf(rows: ProjectPlSummary[]): RollupSlice {
   const directCosts = sumMoney(rows.map((row) => row.directCosts));
   const grossProfit = sumMoney(rows.map((row) => row.grossProfit));
   const knownRows = rows.filter((row) => row.netAfterPayroll != null);
+  const pendingRows = rows.filter((row) => row.inHousePayroll == null);
   const knownNets = knownRows.map((row) => row.netAfterPayroll as number);
+  const knownHouse = knownRows.map((row) => houseAllocation({
+    contracted: row.revenue,
+    grossProfit: row.grossProfit,
+    inHousePayroll: row.inHousePayroll,
+  }));
+  const pendingHouse = pendingRows.map((row) => houseAllocation({
+    contracted: row.revenue,
+    grossProfit: row.grossProfit,
+    inHousePayroll: row.inHousePayroll,
+  }));
+  const netAfterHouse = knownHouse.length === 0 ? null : sumMoney(knownHouse.map((item) => item.netAfterHouse));
   return {
     count: rows.length,
     revenue,
@@ -679,13 +764,18 @@ function sliceOf(rows: ProjectPlSummary[]): RollupSlice {
     grossProfit,
     marginPct: marginPercent(revenue, grossProfit),
     netAfterPayroll: knownNets.length === 0 ? null : sumMoney(knownNets),
-    pendingPayrollCount: rows.filter((row) => row.inHousePayroll == null).length,
+    houseOverhead: sumMoney(rows.map((row) => houseOverhead(row.revenue))),
+    netAfterHouse,
+    netAfterHouseBeforePayroll: pendingHouse.length === 0 ? null : sumMoney(pendingHouse.map((item) => item.netAfterHouse)),
+    pendingPayrollCount: pendingRows.length,
     payrollKnown: {
       count: knownRows.length,
       revenue: sumMoney(knownRows.map((row) => row.revenue)),
       directCosts: sumMoney(knownRows.map((row) => row.directCosts)),
       grossProfit: sumMoney(knownRows.map((row) => row.grossProfit)),
       netAfterPayroll: knownNets.length === 0 ? null : sumMoney(knownNets),
+      houseOverhead: sumMoney(knownHouse.map((item) => item.houseOverhead)),
+      netAfterHouse,
     },
   };
 }
@@ -693,6 +783,36 @@ function sliceOf(rows: ProjectPlSummary[]): RollupSlice {
 /** The net figure covers only this many projects. Put it next to their gross profit, not every project's. */
 export function payrollNetLabel(known: number, total: number): string {
   return `Net after payroll (${known} of ${total} projects with payroll known)`;
+}
+
+export type HouseRollupDisplay = {
+  amount: number;
+  pctOfRevenue: number;
+  beforePayroll: boolean;
+};
+
+/**
+ * The total to show for a slice.
+ * Null when known payroll and pending payroll are mixed, so those two nets are not added together.
+ * When every project is pending, the amount is before in-house payroll and `beforePayroll` is true.
+ */
+export function houseRollupDisplay(slice: RollupSlice): HouseRollupDisplay | null {
+  if (slice.count === 0) return null;
+  if (slice.pendingPayrollCount === 0 && slice.netAfterHouse != null) {
+    return {
+      amount: slice.netAfterHouse,
+      pctOfRevenue: marginPercent(slice.revenue, slice.netAfterHouse),
+      beforePayroll: false,
+    };
+  }
+  if (slice.payrollKnown.count === 0 && slice.netAfterHouseBeforePayroll != null) {
+    return {
+      amount: slice.netAfterHouseBeforePayroll,
+      pctOfRevenue: marginPercent(slice.revenue, slice.netAfterHouseBeforePayroll),
+      beforePayroll: true,
+    };
+  }
+  return null;
 }
 
 /** Pending payroll is left out of net. It is not added as zero. */
@@ -755,4 +875,8 @@ export function formatMarginPct(value: number): string {
   if (Number.isInteger(rounded)) return `${rounded}%`;
   const fixed = rounded.toFixed(2);
   return `${fixed.endsWith("0") ? fixed.slice(0, -1) : fixed}%`;
+}
+
+export function houseOverheadLabel(): string {
+  return `House overhead (${formatMarginPct(HOUSE_OVERHEAD_RATE * 100)} of revenue)`;
 }

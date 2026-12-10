@@ -7,14 +7,18 @@ import { compareNumber, compareText, type SortDir, type SortState } from "../../
 import { MobileSort, SortableTh, type SortColumn } from "./SortHeader";
 import {
   COSTS_UNTRACKED_WARNING,
+  NET_AFTER_HOUSE_PENDING_LABEL,
   PAYROLL_PENDING_LABEL,
   PAYROLL_PENDING_NOTE,
   formatMarginPct,
+  houseRollupDisplay,
   marginIsOverstated,
+  marginPercent,
   payrollNetLabel,
   type CostCoverage,
   type PayrollKnown,
   type ProjectPlStatus,
+  type RollupSlice,
   type RollupTotals,
 } from "../../lib/crm/pl";
 import PlStatus from "./PlStatus";
@@ -31,6 +35,10 @@ export type ProjectPlTableRow = {
   grossProfit: number;
   marginPct: number;
   netAfterPayroll: number | null;
+  houseOverhead: number;
+  netAfterHouse: number;
+  netAfterHousePct: number;
+  netAfterHouseBeforePayroll: boolean;
   costCoverage: CostCoverage;
   status: ProjectPlStatus;
   deals: { id: string; eventName: string }[];
@@ -45,6 +53,8 @@ const COLUMNS = [
   { key: "grossProfit", label: "Gross profit", firstDir: "desc" },
   { key: "margin", label: "Margin", firstDir: "desc" },
   { key: "net", label: "Net after payroll", firstDir: "desc" },
+  { key: "house", label: "House overhead", firstDir: "desc" },
+  { key: "netHouse", label: "Net after house", firstDir: "desc" },
   { key: "status", label: "Status" },
 ] as const satisfies readonly SortColumn<string>[];
 
@@ -81,6 +91,10 @@ function compareRow(a: ProjectPlTableRow, b: ProjectPlTableRow, sort: SortState<
       return compareNumber(a.marginPct, b.marginPct, sort.dir);
     case "net":
       return compareNet(a.netAfterPayroll, b.netAfterPayroll, sort.dir);
+    case "house":
+      return compareNumber(a.houseOverhead, b.houseOverhead, sort.dir);
+    case "netHouse":
+      return compareNumber(a.netAfterHouse, b.netAfterHouse, sort.dir);
     case "status":
       return compareNumber(STATUS_RANK[a.status], STATUS_RANK[b.status], sort.dir) || compareText(a.eventName, b.eventName, "asc");
   }
@@ -89,6 +103,38 @@ function compareRow(a: ProjectPlTableRow, b: ProjectPlTableRow, sort: SortState<
 function NetCell({ value }: { value: number | null }) {
   if (value == null) return PAYROLL_PENDING_LABEL;
   return <span className={value < 0 ? "neg" : undefined}>{formatMoney(value)}</span>;
+}
+
+function SignedMoney({ value }: { value: number }) {
+  return <span className={value < 0 ? "neg" : undefined}>{formatMoney(value)}</span>;
+}
+
+function NetAfterHouseCell({
+  value,
+  pct,
+  beforePayroll = false,
+}: {
+  value: number | null;
+  pct: number | null;
+  beforePayroll?: boolean;
+}) {
+  if (value == null || pct == null) return "—";
+  return (
+    <>
+      <SignedMoney value={value} />
+      <p className="quiet">
+        {formatMarginPct(pct)} of revenue
+        {beforePayroll ? ` · ${NET_AFTER_HOUSE_PENDING_LABEL}` : ""}
+      </p>
+    </>
+  );
+}
+
+/** Whole-slice net after house. A mix of known and pending payroll is not one total. */
+function NetAfterHouseTotal({ slice }: { slice: RollupSlice }) {
+  const display = houseRollupDisplay(slice);
+  if (!display) return "—";
+  return <NetAfterHouseCell value={display.amount} pct={display.pctOfRevenue} beforePayroll={display.beforePayroll} />;
 }
 
 function DealLinks({ name, deals }: { name: string; deals: { id: string; eventName: string }[] }) {
@@ -120,6 +166,10 @@ function KnownPayrollRow({ total, known }: { total: number; known: PayrollKnown 
       <td data-label="Gross profit">{formatMoney(known.grossProfit)}</td>
       <td data-label="Margin" />
       <td data-label="Net after payroll"><NetCell value={known.netAfterPayroll} /></td>
+      <td data-label="House overhead"><SignedMoney value={known.houseOverhead} /></td>
+      <td data-label="Net after house">
+        <NetAfterHouseCell value={known.netAfterHouse} pct={marginPercent(known.revenue, known.netAfterHouse ?? 0)} />
+      </td>
       <td data-label="Status" />
     </tr>
   );
@@ -181,6 +231,14 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
                     {overstated ? <p className="quiet">Costs not fully tracked</p> : null}
                   </td>
                   <td data-label="Net after payroll"><NetCell value={row.netAfterPayroll} /></td>
+                  <td data-label="House overhead"><SignedMoney value={row.houseOverhead} /></td>
+                  <td data-label="Net after house">
+                    <NetAfterHouseCell
+                      value={row.netAfterHouse}
+                      pct={row.netAfterHousePct}
+                      beforePayroll={row.netAfterHouseBeforePayroll}
+                    />
+                  </td>
                   <td data-label="Status"><PlStatus status={row.status} /></td>
                 </tr>
               );
@@ -199,6 +257,8 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
                 <td data-label="Net after payroll">
                   {totals.fullyTracked.pendingPayrollCount > 0 ? "—" : <NetCell value={totals.fullyTracked.netAfterPayroll} />}
                 </td>
+                <td data-label="House overhead"><SignedMoney value={totals.fullyTracked.houseOverhead} /></td>
+                <td data-label="Net after house"><NetAfterHouseTotal slice={totals.fullyTracked} /></td>
                 <td data-label="Status" />
               </tr>
             ) : null}
@@ -216,6 +276,8 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
               <td data-label="Net after payroll">
                 {totals.pendingPayrollCount > 0 ? "—" : <NetCell value={totals.netAfterPayroll} />}
               </td>
+              <td data-label="House overhead"><SignedMoney value={totals.houseOverhead} /></td>
+              <td data-label="Net after house"><NetAfterHouseTotal slice={totals} /></td>
               <td data-label="Status" />
             </tr>
             {totals.pendingPayrollCount > 0 ? <KnownPayrollRow total={totals.count} known={totals.payrollKnown} /> : null}
