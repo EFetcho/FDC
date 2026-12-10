@@ -16,9 +16,9 @@ export type RfidChange = {
   serialConfirmed: boolean | null;
   stencilKnown: boolean;
   stencilSource: "api" | "seed" | "unknown";
-  before: { assetSerialCode: string; stencil: string | null };
-  after: { assetSerialCode: string; stencil: string | null };
-  payload: { method: "PATCH"; url: string; body: Record<string, string> };
+  before: { assetSerialCode: string; manufacturerSerialNumber?: string | null; stencil?: string | null };
+  after: { assetSerialCode: string; manufacturerSerialNumber?: string | null; stencil?: string | null };
+  payload: { method: "PATCH"; url: string; body: Record<string, string | null> };
   undone?: boolean;
   undoOf?: string;
 };
@@ -59,7 +59,7 @@ export function changelogDocument(changes: RfidChange[]) {
     version: 1,
     source: "fdc-dashboard",
     description:
-      "Barcode to RFID conversions from /warehouse/rfid. stencil is the value sent as Stencil. assetSerialCode is the asset serial. dryRun true means Lasso was not changed. Lasso Lucy can poll this list.",
+      "Barcode to RFID conversions from /warehouse/rfid. manufacturerSerialNumber is Mfr Serial Number. assetSerialCode is the asset serial. dryRun true means Lasso was not changed. Lasso Lucy can poll this list.",
     changes,
   };
 }

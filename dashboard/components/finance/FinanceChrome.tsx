@@ -4,12 +4,17 @@ import ThemeToggle from "../ThemeToggle";
 export default function FinanceChrome({
   email,
   demo,
+  heading,
   children,
 }: {
   email: string;
   demo: boolean;
+  heading?: { eyebrow: string; title: string; sub: string };
   children: React.ReactNode;
 }) {
+  const eyebrow = heading?.eyebrow ?? "Company";
+  const title = heading?.title ?? "Financials";
+  const sub = heading?.sub ?? "Emergency Services, Vinyl Co, and Event Technology.";
   return (
     <>
       {demo ? (
@@ -24,9 +29,9 @@ export default function FinanceChrome({
             <img src="/brand/logo" alt="FDC Event Technology" />
           </a>
           <div>
-            <p className="eyebrow">Company</p>
-            <h1>Financials</h1>
-            <p className="sub">Emergency Services, Vinyl Co, and Event Technology.</p>
+            <p className="eyebrow">{eyebrow}</p>
+            <h1>{title}</h1>
+            <p className="sub">{sub}</p>
           </div>
           <div className="top-actions">
             <span className="who">{email}</span>
@@ -35,6 +40,9 @@ export default function FinanceChrome({
             </Link>
             <Link className="ghost" href="/crm">
               Sales CRM
+            </Link>
+            <Link className="ghost" href="/crm/pl">
+              Project P&L
             </Link>
             <Link className="ghost" href="/tasks">
               Tasks

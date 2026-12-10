@@ -1,4 +1,4 @@
-import { accountGrant } from "../permissions";
+import { accountGrant, ownerEmails } from "../permissions";
 import type { Role, TeamMember } from "./types";
 
 export const DEFAULT_ALLOWED_DOMAINS = ["fdcav.com", "firstduecom.com"];
@@ -23,8 +23,7 @@ export function extraAllowedEmails(): string[] {
 }
 
 export function adminEmails(): string[] {
-  const configured = splitList(process.env.CRM_ADMIN_EMAILS);
-  return configured.length > 0 ? configured : [...DEFAULT_ADMIN_EMAILS];
+  return ownerEmails();
 }
 
 export function crmEmailAllowed(email: string): boolean {

@@ -21,6 +21,7 @@ export default function DealDetail({
   team,
   today,
   me,
+  aside = null,
 }: {
   initial: DealView;
   companies: Company[];
@@ -28,6 +29,8 @@ export default function DealDetail({
   team: TeamMember[];
   today: string;
   me: { name: string; email: string };
+  /** Owner and Sales only. Omit for every other role so the P&L is not in the page. */
+  aside?: React.ReactNode;
 }) {
   const [deal, setDeal] = useState(initial);
   const [companyId, setCompanyId] = useState(initial.companyId);
@@ -162,6 +165,7 @@ export default function DealDetail({
         </form>
       </section>
       <div className="stack">
+        {aside}
         <section className="card">
           <header>
             <h2>Follow-up</h2>

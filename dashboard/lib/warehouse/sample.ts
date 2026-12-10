@@ -1,13 +1,8 @@
 import { addDays, dateKey, zonedDateTime } from "../time";
 import type { WarehouseOrder } from "./orders";
-import { assessAsset, assetView, resolveStencil, type LookupReady, type LookupStop } from "./rfid";
+import { assessAsset, assetView, manufacturerSerialFrom, type LookupReady, type LookupStop } from "./rfid";
 
 export type SampleAsset = Record<string, unknown>;
-
-/** Nicknames used only when Lasso is not configured, so the phone UI can show the prepend. */
-export const SAMPLE_STENCIL_SEED: Record<string, string> = {
-  "sample-airtag": "AirTags F1",
-};
 
 export function sampleOrders(todayKey = dateKey(new Date())): WarehouseOrder[] {
   const at = (offset: number, hour: number, minute: number) => zonedDateTime(addDays(todayKey, offset), hour, minute).toISOString();
@@ -114,8 +109,8 @@ export function sampleLines(orderId: string): unknown[] {
 export function sampleAssets(): SampleAsset[] {
   return [
     { id: "sample-qsc", product_name: "QSC K12.2", asset_serial_code: "FD-QSC-1001", status: "Available" },
-    { id: "sample-epson", product_name: "Epson L690U", asset_serial_code: "FD-EPSON-2002", status: "Available", stencil: "Epson Mini PJs" },
-    { id: "sample-airtag", product_name: "AirTag case", asset_serial_code: "FD-TAG-F1", status: "Available" },
+    { id: "sample-epson", product_name: "Epson L690U", asset_serial_code: "FD-EPSON-2002", status: "Available", manufacturer_serial_number: "Epson Mini PJs" },
+    { id: "sample-airtag", product_name: "AirTag case", asset_serial_code: "FD-TAG-F1", status: "Available", manufacturer_serial_number: "AirTags F1" },
     { id: "sample-workbox", product_name: "Show Workbox", asset_serial_code: "E280116060000209A1B2C3D4", status: "Available" },
     { id: "sample-out", product_name: "Shure ULXD", asset_serial_code: "FD-OUT-9", status: "Out", order_id: 4401 },
     { id: "sample-filled", product_name: "Road case", asset_serial_code: "FD-FILL-1", status: "Filled" },
@@ -131,7 +126,7 @@ export function findSampleAssets(code: string): SampleAsset[] {
   return sampleAssets().filter((asset) => String(asset.asset_serial_code).toLowerCase() === needle);
 }
 
-export function sampleLookup(code: string, seed: Record<string, string> = SAMPLE_STENCIL_SEED): LookupStop | LookupReady {
+export function sampleLookup(code: string): LookupStop | LookupReady {
   const matches = findSampleAssets(code);
   if (matches.length === 0) {
     return { ok: false, tone: "error", message: "No asset uses that barcode." };
@@ -142,8 +137,7 @@ export function sampleLookup(code: string, seed: Record<string, string> = SAMPLE
   const record = matches[0];
   const view = assetView(record);
   if (!view) return { ok: false, tone: "error", message: "That asset record is missing an id." };
-  const stencil = resolveStencil([record], seed[view.id]);
-  return assessAsset(view, stencil, code.trim());
+  return assessAsset(view, manufacturerSerialFrom(record), code.trim());
 }
 
 export function sampleTagTaken(epc: string, exceptId: string): boolean {

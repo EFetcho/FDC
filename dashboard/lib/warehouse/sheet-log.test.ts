@@ -59,8 +59,13 @@ test("a dry run and an undo keep the barcode and the RFID in the same columns", 
   assert.equal(undo.old_barcode, "FD-EPSON-2002");
   assert.equal(undo.new_rfid, "E280116060000209A1B2C3D5");
   process.env.LASSO_WRITES_ENABLED = "true";
-  assert.equal(sheetLogFromChange(change({ dryRun: false })).lasso_write, "live");
-  assert.equal(sheetLogFromChange(change({ dryRun: false })).action, "convert");
+  const live = { dryRun: false, lassoWrite: true } as const;
+  assert.equal(sheetLogFromChange(change({ ...live, actorEmail: "fetcho@fdcav.com", actorName: "Eric Fetcho" })).lasso_write, "live");
+  assert.equal(sheetLogFromChange(change({ ...live, actorEmail: "nix@firstduecom.com", actorName: "John Nix" })).lasso_write, "live");
+  assert.equal(sheetLogFromChange(change({ ...live, actorEmail: "ochoa@fdcav.com", actorName: "Nate Ochoa" })).lasso_write, "dry run");
+  assert.equal(sheetLogFromChange(change({ ...live, actorEmail: "fetcho@fdcav.com" })).action, "convert");
+  delete process.env.LASSO_WRITES_ENABLED;
+  assert.equal(sheetLogFromChange(change({ ...live, actorEmail: "fetcho@fdcav.com", actorName: "Eric Fetcho" })).lasso_write, "dry run");
   restore("LASSO_WRITES_ENABLED", previous);
 });
 
