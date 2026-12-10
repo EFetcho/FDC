@@ -546,13 +546,70 @@ a.wh-go, a.wh-secondary {
 }
 
 .wh-scroll-actions {
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
 }
+
+.wh-scroll-actions-two { grid-template-columns: 1fr 1fr; }
 
 .wh-scroll-actions .wh-go,
 .wh-scroll-actions .wh-secondary {
-  flex: 1;
-  min-height: 48px;
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 14px;
 }
 
 .wh-pull-line .wh-field input { min-height: 52px; font-size: 18px; }
+
+.wh-badges {
+  display: flex;
+  width: 100%;
+  gap: 4px;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+.wh-badge {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 3px 2px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.wh-badges.compact { gap: 4px; }
+.wh-badges.compact .wh-badge { font-size: 11px; padding: 2px 1px; }
+
+.wh-line-meta {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.wh-nothing {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+.wh-pull-line { gap: 4px; padding: 10px 0; }

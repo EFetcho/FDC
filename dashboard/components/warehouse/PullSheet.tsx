@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { formatWhen } from "../../lib/time";
-import type { PullView } from "../../lib/warehouse/pull-sheet";
+import { arrangePullGroups, pullTotals, type PullView } from "../../lib/warehouse/pull-sheet";
+import { CountBadges } from "./CountBadges";
 import {
   acceptReads,
   drainQueue,
@@ -35,6 +36,7 @@ export default function PullSheet({
   const [mode, setMode] = useState<Mode>("sheet");
   const [result, setResult] = useState<{ tone: ResultTone; text: string }>({ tone: "idle", text: "Ready to scan." });
   const [busy, setBusy] = useState("");
+  const [showNothing, setShowNothing] = useState(false);
   useScanFocus(fieldRef, {
     enabled: view.status === "active",
     onBlockedScan: () => setResult({ tone: "warn", text: "Paused. Tap Resume to scan." }),
@@ -45,9 +47,12 @@ export default function PullSheet({
   const failed = queue.items.some((item) => item.status === "error");
   const errorCount = view.errors.length + view.unmatched.length + view.adds.filter((add) => add.status === "failed").length;
   const lines = view.groups.flatMap((group) => group.lines);
-  const needed = lines.reduce((sum, line) => sum + line.needed, 0);
-  const scanned = lines.reduce((sum, line) => sum + line.scanned, 0);
-  const left = lines.reduce((sum, line) => sum + line.remaining, 0);
+  const totals = pullTotals(lines, {
+    unmatched: view.unmatched.length,
+    lookupErrors: view.errors.length,
+    failedAdds: view.adds.filter((add) => add.status === "failed").length,
+  });
+  const arranged = arrangePullGroups(view.groups);
 
   function publish(next: ScanQueue) {
     queueRef.current = next;
@@ -188,47 +193,53 @@ export default function PullSheet({
           </label>
         </form>
         <p className={`wh-pin-result ${shown.tone}`} role="status">{shown.text}</p>
-        <div className="wh-pin-row">
-          <p className="wh-pin-progress">{scanning ? "Checking…" : `${scanned} of ${needed}`} · {left} left</p>
-          {view.status !== "complete" ? (
-            <button className="wh-secondary" type="button" disabled={view.status !== "active"} onClick={() => fieldRef.current?.submit()}>Count</button>
-          ) : null}
-          {view.status === "active" ? (
-            <button className="wh-secondary" type="button" disabled={busy !== "" || scanning} onClick={() => void run("pause")}>
-              {busy === "pause" ? "…" : "Pause"}
-            </button>
-          ) : null}
-          {view.status === "paused" ? (
-            <button className="wh-go" type="button" disabled={busy !== ""} onClick={() => void run("resume")}>
-              {busy === "resume" ? "…" : "Resume"}
-            </button>
-          ) : null}
-        </div>
+        <CountBadges
+          items={[
+            { label: "Need", value: totals.needed, always: true },
+            { label: "Pulled", value: totals.pulled, always: true },
+            { label: "Left", value: totals.left, always: true },
+            { label: "Extra", value: totals.extra },
+            { label: "Err", value: totals.errors },
+          ]}
+        />
       </div>
 
       {mode === "sheet" ? (
         <>
           {view.status !== "complete" ? (
-            <div className="wh-pin-row wh-scroll-actions">
-              <button className="wh-secondary" type="button" onClick={() => setMode("errors")}>
-                {errorCount > 0 ? `Errors ${errorCount}` : "See errors"}
+            <div className="wh-scroll-actions">
+              <button className="wh-secondary" type="button" disabled={view.status !== "active"} onClick={() => fieldRef.current?.submit()}>Count</button>
+              {view.status === "paused" ? (
+                <button className="wh-go" type="button" disabled={busy !== ""} onClick={() => void run("resume")}>
+                  {busy === "resume" ? "…" : "Resume"}
+                </button>
+              ) : (
+                <button className="wh-secondary" type="button" disabled={busy !== "" || scanning} onClick={() => void run("pause")}>
+                  {busy === "pause" ? "…" : "Pause"}
+                </button>
+              )}
+              <button className="wh-secondary" type="button" aria-label="See errors" onClick={() => setMode("errors")}>
+                {errorCount > 0 ? `Err ${errorCount}` : "Errors"}
               </button>
-              <button className="wh-go" type="button" disabled={view.status === "paused"} onClick={() => setMode("complete")}>Complete</button>
+              <button className="wh-go" type="button" disabled={view.status === "paused"} onClick={() => setMode("complete")}>Done</button>
             </div>
           ) : null}
           <div className="wh-lines" aria-live="polite">
-            {view.groups.length === 0 ? <p className="empty">No line items on this order.</p> : null}
-            {view.groups.map((group) => (
+            {arranged.active.length === 0 && arranged.nothing.length === 0 ? <p className="empty">No line items on this order.</p> : null}
+            {arranged.active.map((group) => (
               <section key={group.id}>
                 <h2>{group.name}</h2>
                 {group.lines.map((line) => (
                   <div className={line.remaining === 0 ? "wh-pull-line done" : "wh-pull-line"} key={line.key}>
                     <strong>{line.productName}</strong>
-                    <span className="wh-pull-counts">
-                      <span>Need <b>{line.needed}</b></span>
-                      <span>Scanned <b>{line.scanned}</b></span>
-                      <span>Left <b>{line.remaining}</b></span>
-                    </span>
+                    <CountBadges
+                      compact
+                      items={[
+                        { label: "Need", value: line.needed, always: true },
+                        { label: "Pulled", value: Math.min(line.scanned, line.needed), always: true },
+                        { label: "Left", value: line.remaining, always: true },
+                      ]}
+                    />
                   </div>
                 ))}
               </section>
@@ -262,6 +273,19 @@ export default function PullSheet({
                   <p className="wh-queue-status">{add.message}</p>
                 </div>
               ))}
+            </section>
+          ) : null}
+          {arranged.nothing.length > 0 ? (
+            <section className="wh-lines" aria-label="Nothing needed">
+              <button className="wh-nothing" type="button" aria-expanded={showNothing} onClick={() => setShowNothing((open) => !open)}>
+                Nothing needed ({arranged.nothing.length})
+              </button>
+              {showNothing ? arranged.nothing.map((item) => (
+                <div className="wh-pull-line done" key={item.line.key}>
+                  <strong>{item.line.productName}</strong>
+                  <p className="wh-line-meta">{item.groupName} · Need 0</p>
+                </div>
+              )) : null}
             </section>
           ) : null}
           {failed ? (

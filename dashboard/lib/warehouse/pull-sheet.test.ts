@@ -5,6 +5,7 @@ import {
   applyOverride,
   applyScan,
   approveAdd,
+  arrangePullGroups,
   buildPullView,
   canFinish,
   chooseLine,
@@ -13,7 +14,9 @@ import {
   finishSheet,
   NOT_SENT_TO_LASSO,
   openIssues,
+  neededCount,
   pauseSheet,
+  pullTotals,
   resumeSheet,
   sheetLinesFromGroups,
   type SheetActor,
@@ -220,4 +223,50 @@ test("an RFID serial that conversion would reject still identifies for a pull", 
     if (previous === undefined) delete process.env.LASSO_API_KEY;
     else process.env.LASSO_API_KEY = previous;
   }
+});
+
+test("an explicit zero quantity stays zero, and a blank quantity stays one", () => {
+  assert.equal(neededCount("0"), 0);
+  assert.equal(neededCount(""), 1);
+  assert.equal(neededCount("4"), 4);
+});
+
+test("zero-need lines leave the list and filled lines sort under open work", () => {
+  const arranged = arrangePullGroups([
+    {
+      id: "audio",
+      name: "Audio",
+      lines: [
+        { key: "filled", needed: 2, remaining: 0, name: "Filled mic" },
+        { key: "open", needed: 4, remaining: 3, name: "Open speaker" },
+        { key: "zero", needed: 0, remaining: 0, name: "Spare case" },
+      ],
+    },
+    {
+      id: "video",
+      name: "Video",
+      lines: [{ key: "done-video", needed: 1, remaining: 0, name: "Done screen" }],
+    },
+    {
+      id: "lights",
+      name: "Lights",
+      lines: [{ key: "open-light", needed: 2, remaining: 2, name: "Open par" }],
+    },
+  ]);
+  assert.deepEqual(arranged.active.map((group) => group.name), ["Audio", "Lights", "Video"]);
+  assert.deepEqual(arranged.active[0]?.lines.map((line) => line.key), ["open", "filled"]);
+  assert.deepEqual(arranged.nothing.map((item) => item.line.key), ["zero"]);
+  assert.equal(arranged.nothing[0]?.groupName, "Audio");
+});
+
+test("the badge totals count pulled only up to needed, and extras separately", () => {
+  const totals = pullTotals(
+    [
+      { needed: 4, scanned: 5, remaining: 0 },
+      { needed: 8, scanned: 3, remaining: 5 },
+      { needed: 0, scanned: 1, remaining: 0 },
+    ],
+    { unmatched: 1, lookupErrors: 0, failedAdds: 0 },
+  );
+  assert.deepEqual(totals, { needed: 12, pulled: 7, left: 5, extra: 3, errors: 0 });
 });

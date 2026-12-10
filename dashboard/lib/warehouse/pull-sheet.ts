@@ -102,8 +102,11 @@ export function normalizeProductName(name: string): string {
 }
 
 export function neededCount(quantity: string): number {
-  const value = Number(quantity);
-  if (!Number.isFinite(value) || value <= 0) return 1;
+  const trimmed = quantity.trim();
+  if (!trimmed) return 1;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) return 1;
+  if (value <= 0) return 0;
   return Math.round(value);
 }
 
@@ -337,6 +340,62 @@ export function lineViews(sheet: PullSheet, lines: SheetLine[]): PullLineView[] 
     const scanned = counts.get(line.key) ?? 0;
     return { ...line, scanned, remaining: Math.max(0, line.needed - scanned) };
   });
+}
+
+export type PullTotals = {
+  needed: number;
+  pulled: number;
+  left: number;
+  extra: number;
+  errors: number;
+};
+
+/** Needed is the order qty. Pulled stops at that qty. Extra is over-scan plus items not on the sheet. */
+export function pullTotals(
+  lines: { needed: number; scanned: number; remaining: number }[],
+  extra: { unmatched: number; lookupErrors: number; failedAdds: number },
+): PullTotals {
+  let needed = 0;
+  let pulled = 0;
+  let left = 0;
+  let over = 0;
+  for (const line of lines) {
+    const ask = Math.max(0, line.needed);
+    needed += ask;
+    pulled += Math.min(Math.max(0, line.scanned), ask);
+    left += Math.max(0, line.remaining);
+    over += Math.max(0, line.scanned - ask);
+  }
+  return {
+    needed,
+    pulled,
+    left,
+    extra: over + extra.unmatched,
+    errors: extra.lookupErrors + extra.failedAdds,
+  };
+}
+
+export type ArrangedGroups<T extends { needed: number; remaining: number }> = {
+  active: { id: string; name: string; lines: T[] }[];
+  nothing: { groupName: string; line: T }[];
+};
+
+/** Zero-need lines leave the working list. Open lines stay above lines that are already filled. */
+export function arrangePullGroups<T extends { needed: number; remaining: number }>(
+  groups: { id: string; name: string; lines: T[] }[],
+): ArrangedGroups<T> {
+  const split = groups.map((group) => {
+    const open = group.lines.filter((line) => line.needed > 0 && line.remaining > 0);
+    const filled = group.lines.filter((line) => line.needed > 0 && line.remaining <= 0);
+    const nothing = group.lines.filter((line) => line.needed <= 0);
+    return { id: group.id, name: group.name, open, filled, nothing };
+  });
+  const active = [
+    ...split.filter((group) => group.open.length > 0),
+    ...split.filter((group) => group.open.length === 0 && group.filled.length > 0),
+  ].map((group) => ({ id: group.id, name: group.name, lines: [...group.open, ...group.filled] }));
+  const nothing = split.flatMap((group) => group.nothing.map((line) => ({ groupName: group.name, line })));
+  return { active, nothing };
 }
 
 export function openIssues(sheet: PullSheet, lines: SheetLine[]): SheetIssue[] {
