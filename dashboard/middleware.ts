@@ -1,9 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { CRM_COOKIE, rollCrmSession } from "./lib/crm/token";
 import { accountGrant, limitedMiddlewareDecision } from "./lib/permissions";
 import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, sessionCookieOptions } from "./lib/session";
 import type { Session } from "./lib/types";
 
+function isCrmAuthPath(pathname: string): boolean {
+  return pathname === "/api/crm/auth" || pathname.startsWith("/api/crm/auth/");
+}
+
+/** Slide the CRM cookie forward on CRM pages. Sign-in routes set or clear that cookie themselves. */
+async function renewCrmCookie(response: NextResponse, request: NextRequest): Promise<void> {
+  const { pathname } = request.nextUrl;
+  if (!isCrmPath(pathname) || isCrmAuthPath(pathname)) return;
+  const rolled = await rollCrmSession(request.cookies.get(CRM_COOKIE)?.value);
+  if (!rolled) return;
+  response.cookies.set(CRM_COOKIE, rolled.token, sessionCookieOptions(rolled.exp));
+}
+
 async function finish(response: NextResponse, request: NextRequest, session: Session | null): Promise<NextResponse> {
+  await renewCrmCookie(response, request);
   if (!session || session.stage !== "full") return response;
   const exp = extendedFullExpiry(session);
   if (exp !== null) {
@@ -62,7 +77,8 @@ export async function middleware(request: NextRequest) {
     return finish(NextResponse.next(), request, ops && ops.stage === "full" ? ops : null);
   }
   // The sales CRM, Tasks, and Warehouse sign in on their own. Cron routes check CRON_SECRET themselves.
-  if (skipsOperationsSession(pathname)) return NextResponse.next();
+  // CRM pages still renew the CRM cookie, including Sales accounts that only signed in at /crm/login.
+  if (skipsOperationsSession(pathname)) return finish(NextResponse.next(), request, null);
 
   const session = await readSession(request.cookies.get("fdc_session")?.value);
 

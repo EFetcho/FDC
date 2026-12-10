@@ -4,7 +4,8 @@ import { errorResponse, json } from "../../../../../lib/guard";
 import { assertSameOrigin } from "../../../../../lib/guard";
 import { resolveRole } from "../../../../../lib/crm/access";
 import { ensureMember, loadCrm, recordSignIn, saveCrm } from "../../../../../lib/crm/db";
-import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
+import { CRM_COOKIE, createCrmToken } from "../../../../../lib/crm/session";
+import { sessionCookieOptions } from "../../../../../lib/session";
 import { landingPath } from "../../../../../lib/warehouse/access";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
     const dest = landingPath({ email: person.email, role }, next);
     const { token, exp } = await createCrmToken({ ...person, demo: true });
     const response = NextResponse.redirect(new URL(dest, appOrigin(request)), 303);
-    response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));
+    response.cookies.set(CRM_COOKIE, token, sessionCookieOptions(exp));
     return response;
   } catch (error) {
     return errorResponse(error);
