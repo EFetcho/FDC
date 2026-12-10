@@ -11,6 +11,7 @@ import {
   type ScanQueue,
 } from "../../lib/warehouse/scan-queue";
 import { ScanField, type ScanFieldHandle } from "./ScanField";
+import { useScanFocus } from "./useScanFocus";
 
 const STATUS_LABEL = {
   queued: "Queued",
@@ -47,6 +48,7 @@ async function lookupTag(code: string): Promise<ReadOutcome> {
 
 export default function BulkScan() {
   const fieldRef = useRef<ScanFieldHandle>(null);
+  useScanFocus(fieldRef, { enabled: true });
   const queueRef = useRef<ScanQueue>(emptyQueue());
   const [queue, setQueue] = useState<ScanQueue>(emptyQueue());
   const [last, setLast] = useState<{ tone: ResultTone; text: string }>({ tone: "idle", text: "Ready to scan." });

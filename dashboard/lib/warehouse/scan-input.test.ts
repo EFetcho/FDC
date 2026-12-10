@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SCAN_CHAR_GAP_MS, SCAN_IDLE_MS, SCAN_MIN_LENGTH, emptyScanTiming, stepScan, type ScanTiming } from "./scan-input.ts";
+import { SCAN_CHAR_GAP_MS, SCAN_IDLE_MS, SCAN_MIN_LENGTH, emptyScanTiming, noteInputGrowth, stepScan, type ScanTiming } from "./scan-input.ts";
 
 function burst(code: string, gap = 12): { state: ScanTiming; submits: string[] } {
   let state = emptyScanTiming();
@@ -78,6 +78,59 @@ test("normal typing does not auto-submit and Enter still does", () => {
   }
   const entered = stepScan(state, { type: "terminator", at: 1400, value: word });
   assert.equal(entered.submit, word);
+});
+
+test("one input event that dumps a barcode submits after the idle gap", () => {
+  const code = "FD-QSC-1001";
+  const noted = noteInputGrowth(emptyScanTiming(), { at: 0, added: code.length });
+  assert.equal(noted.armIdle, true);
+  assert.equal(noted.state.armed, true);
+  assert.equal(noted.state.fastCount, code.length);
+  const idle = stepScan(noted.state, { type: "idle", at: SCAN_IDLE_MS, value: code });
+  assert.equal(idle.submit, code);
+});
+
+test("fast one-character input events arm auto-submit without keydown", () => {
+  let state = emptyScanTiming();
+  const code = "ABCD";
+  for (let i = 0; i < code.length; i++) {
+    const noted = noteInputGrowth(state, { at: i * 10, added: 1 });
+    assert.equal(noted.armIdle, true);
+    state = noted.state;
+  }
+  assert.equal(state.armed, true);
+  assert.equal(state.fastCount, SCAN_MIN_LENGTH);
+  assert.equal(stepScan(state, { type: "idle", at: 500, value: code }).submit, code);
+});
+
+test("slow one-character input events wait for Enter", () => {
+  let state = emptyScanTiming();
+  const word = "HELLO";
+  for (let i = 0; i < word.length; i++) {
+    const noted = noteInputGrowth(state, { at: i * 200, added: 1 });
+    state = noted.state;
+    const idle = stepScan(state, { type: "idle", at: i * 200 + SCAN_IDLE_MS, value: word.slice(0, i + 1) });
+    state = idle.state;
+    assert.equal(idle.submit, null);
+  }
+  assert.equal(state.armed, false);
+  assert.equal(stepScan(state, { type: "terminator", at: 2000, value: word }).submit, word);
+});
+
+test("a short input chunk does not auto-submit", () => {
+  const noted = noteInputGrowth(emptyScanTiming(), { at: 0, added: 3 });
+  assert.equal(noted.armIdle, true);
+  assert.equal(noted.state.armed, false);
+  assert.equal(stepScan(noted.state, { type: "idle", at: SCAN_IDLE_MS, value: "ABC" }).submit, null);
+});
+
+test("deleting the scan box disarms auto-submit", () => {
+  const noted = noteInputGrowth(emptyScanTiming(), { at: 0, added: 12 });
+  assert.equal(noted.state.armed, true);
+  const cleared = noteInputGrowth(noted.state, { at: 50, added: -12 });
+  assert.equal(cleared.armIdle, false);
+  assert.equal(cleared.state.armed, false);
+  assert.equal(stepScan(cleared.state, { type: "idle", at: 300, value: "" }).submit, null);
 });
 
 test("a gap slower than a scanner starts the burst count over", () => {
