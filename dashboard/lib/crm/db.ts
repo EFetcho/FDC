@@ -7,9 +7,11 @@ import { storedBirthdayAllowed } from "./birthday";
 import { storedDealValueAllowed } from "./money";
 import { upsertTeamMember } from "./mutate";
 import { buildSeed } from "./seed";
-import type { CrmDb } from "./types";
+import type { CrmDb, Role, TeamMember } from "./types";
 
 const KEY = "crm:database";
+/** Team rows only. Warehouse role checks read this instead of the full CRM blob. */
+export const CRM_TEAM_KEY = "crm:team";
 
 function emptyDb(): CrmDb {
   return { version: 1, companies: [], contacts: [], deals: [], team: [], audit: [], presence: [] };
@@ -62,8 +64,57 @@ export async function loadCrm(): Promise<CrmDb> {
   return parseDb(raw);
 }
 
+export function teamSnapshot(team: TeamMember[]): TeamMember[] {
+  return team.map((member) => ({
+    email: member.email,
+    name: member.name,
+    role: member.role,
+    slackUserId: member.slackUserId,
+  }));
+}
+
+function isRole(value: unknown): value is Role {
+  return value === "ADMIN" || value === "SALES" || value === "WAREHOUSE";
+}
+
+function parseTeam(raw: string): TeamMember[] | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    const team: TeamMember[] = [];
+    for (const value of parsed) {
+      if (!value || typeof value !== "object") return null;
+      const row = value as Partial<TeamMember>;
+      if (typeof row.email !== "string" || !row.email.trim() || !isRole(row.role)) return null;
+      team.push({
+        email: row.email,
+        name: typeof row.name === "string" ? row.name : "",
+        role: row.role,
+        slackUserId: typeof row.slackUserId === "string" ? row.slackUserId : "",
+      });
+    }
+    return team;
+  } catch {
+    return null;
+  }
+}
+
+/** The team list resolveRole reads. Falls back to the full CRM record when the small key is missing. */
+export async function loadTeam(): Promise<TeamMember[]> {
+  const raw = await store.get(CRM_TEAM_KEY);
+  if (raw) {
+    const parsed = parseTeam(raw);
+    if (parsed) return parsed;
+  }
+  const db = await loadCrm();
+  const team = teamSnapshot(db.team);
+  await store.set(CRM_TEAM_KEY, JSON.stringify(team)).catch(() => undefined);
+  return team;
+}
+
 export async function saveCrm(db: CrmDb): Promise<void> {
   await store.set(KEY, JSON.stringify(db));
+  await store.set(CRM_TEAM_KEY, JSON.stringify(teamSnapshot(db.team)));
 }
 
 export async function mutateCrm<T>(change: (db: CrmDb) => T): Promise<{ db: CrmDb; result: T }> {

@@ -1,4 +1,5 @@
 import { friendlyError } from "../errors";
+import { invalidateOrderLines } from "./line-cache";
 import { lassoBase, lassoList, lassoRequest, lassoWritesEnabled } from "./lasso";
 import { NOT_SENT_TO_LASSO } from "./pull-sheet";
 
@@ -194,7 +195,13 @@ export async function sendWarehouseAdd(
     return { sent: false, failed: true, message: "This item has no Lasso product id, so it was not sent." };
   }
   const listGroups = deps?.listGroups ?? (() => lassoList("/order_groups", { order: input.orderId }));
-  const post = deps?.post ?? defaultPost;
+  const send = deps?.post ?? defaultPost;
+  let wrote = false;
+  const post: Post = async (path, body) => {
+    const page = await send(path, body);
+    if (page.status >= 200 && page.status < 300) wrote = true;
+    return page;
+  };
   const get = deps?.get ?? defaultGet;
   const pricing = WAREHOUSE_ADD_PRICING;
   try {
@@ -250,5 +257,7 @@ export async function sendWarehouseAdd(
     };
   } catch (error) {
     return { sent: false, failed: true, message: friendlyError(error, "Lasso did not add that line.") };
+  } finally {
+    if (wrote) await invalidateOrderLines(input.orderId).catch(() => undefined);
   }
 }
