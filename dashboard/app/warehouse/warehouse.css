@@ -176,7 +176,7 @@ a.wh-go, a.wh-secondary {
   margin: 8px 0;
 }
 
-.wh-tabs a, .wh-tabs button, .wh-chip, .wh-refresh {
+.wh-tabs a, .wh-tabs button, .wh-tabs span, .wh-chip, .wh-refresh {
   min-height: 52px;
   border-radius: 14px;
   border: 1px solid var(--line);
@@ -191,7 +191,7 @@ a.wh-go, a.wh-secondary {
   padding: 8px 12px;
 }
 
-.wh-tabs a[aria-current="page"], .wh-tabs button[aria-current="page"], .wh-chip[aria-pressed="true"] {
+.wh-tabs a[aria-current="page"], .wh-tabs button[aria-current="page"], .wh-tabs span[aria-current="page"], .wh-chip[aria-pressed="true"] {
   background: var(--btn-bg);
   color: var(--btn-ink);
   border-color: transparent;
@@ -613,3 +613,32 @@ a.wh-go, a.wh-secondary {
 }
 
 .wh-pull-line { gap: 4px; padding: 10px 0; }
+
+.wh-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.wh-skel {
+  display: block;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--tag-bg);
+}
+
+.wh-skel.wide { width: 72%; height: 22px; }
+.wh-skel.mid { width: 48%; }
+.wh-skel.short { width: 28%; }
+
+.wh-skel-input {
+  min-height: 64px;
+  border-radius: 16px;
+  border: 2px solid var(--input-border);
+  background: var(--input-bg);
+}

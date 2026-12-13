@@ -4,6 +4,8 @@ import { store } from "../store";
 
 const V1_BASE = "https://fdcav.lasso.io/api/v1";
 const EVENT_TTL = 600;
+/** How many event and client reads run at once. Kept small so Lasso is not flooded. */
+export const NAME_LOOKUP_LIMIT = 6;
 
 export function lassoV1Base(): string {
   return (process.env.LASSO_V1_BASE?.trim() || V1_BASE).replace(/\/$/, "");
@@ -107,7 +109,7 @@ async function pool<T>(items: T[], limit: number, run: (item: T) => Promise<void
 export async function attachEvents(orders: WarehouseOrder[], get: Getter = (url) => lassoRequest(url, { method: "GET" })): Promise<WarehouseOrder[]> {
   const ids = [...new Set(orders.map((order) => order.eventId).filter(Boolean))];
   const byId = new Map<string, EventInfo>();
-  await pool(ids, 6, async (id) => {
+  await pool(ids, NAME_LOOKUP_LIMIT, async (id) => {
     const page = await loadOne(id, "events", get);
     if (!page || page.status < 200 || page.status >= 300) return;
     const info = readEventInfo(page.body);

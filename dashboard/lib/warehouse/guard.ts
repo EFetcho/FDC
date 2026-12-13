@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentSession } from "../cookies";
 import { resolveRole } from "../crm/access";
-import { loadCrm } from "../crm/db";
+import { loadTeam } from "../crm/db";
 import { readCrmSession } from "../crm/session";
 import type { Role } from "../crm/types";
 import { UserFacingError } from "../errors";
@@ -31,8 +31,7 @@ export async function readWarehouseViewer(): Promise<WarehouseViewer | null> {
   if (ops?.stage === "full" && accountGrant(ops.email)) {
     let role: Role = "WAREHOUSE";
     try {
-      const db = await loadCrm();
-      role = resolveRole(ops.email, db.team);
+      role = resolveRole(ops.email, await loadTeam());
     } catch {
       role = "WAREHOUSE";
     }
@@ -45,8 +44,7 @@ export async function readWarehouseViewer(): Promise<WarehouseViewer | null> {
   if (!ops || ops.stage !== "full") return null;
   let role: Role = isOwnerEmail(ops.email) ? "ADMIN" : "SALES";
   try {
-    const db = await loadCrm();
-    role = resolveRole(ops.email, db.team);
+    role = resolveRole(ops.email, await loadTeam());
   } catch {
     // The operations sign-in still stands if the CRM record cannot be read.
   }
@@ -79,8 +77,7 @@ export async function assertNotWarehouseCrew(email: string): Promise<void> {
     throw new UserFacingError("This account can't open operations.", 403);
   }
   try {
-    const db = await loadCrm();
-    if (isWarehouseOnly({ email, role: resolveRole(email, db.team) })) {
+    if (isWarehouseOnly({ email, role: resolveRole(email, await loadTeam()) })) {
       throw new UserFacingError("The warehouse role can't open operations.", 403);
     }
   } catch (error) {

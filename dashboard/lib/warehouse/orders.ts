@@ -238,6 +238,25 @@ export function jobCards(orders: WarehouseOrder[], kind: JobKind, includeQuoting
   return [...soon, ...later];
 }
 
+/**
+ * Orders that would appear on the job list. The later cap is included.
+ * Event titles are not required, so this can run before name lookups.
+ * When two later jobs share a time, the order name breaks the tie.
+ */
+export function visibleOrders(orders: WarehouseOrder[], kind: JobKind, includeQuoting: boolean, todayKey: string): WarehouseOrder[] {
+  const byId = new Map(orders.map((order) => [order.id, order]));
+  const selected: WarehouseOrder[] = [];
+  const seen = new Set<string>();
+  for (const card of jobCards(orders, kind, includeQuoting, todayKey)) {
+    if (seen.has(card.orderId)) continue;
+    const order = byId.get(card.orderId);
+    if (!order) continue;
+    seen.add(card.orderId);
+    selected.push(order);
+  }
+  return selected;
+}
+
 export function groupJobs(cards: JobCard[]): JobGroup[] {
   return BUCKETS.map((bucket) => ({
     id: bucket.id,

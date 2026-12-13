@@ -92,6 +92,21 @@ export const store = {
     saveDisk(mem);
   },
 
+  /** Sets the key only when it is missing or expired. True when this call stored it. */
+  async setNx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    assertStoreAvailable();
+    const client = redis();
+    if (client) {
+      const result = await client.set(key, value, { nx: true, ex: ttlSeconds });
+      return result === "OK";
+    }
+    const mem = await memory();
+    if (alive(mem.kv[key])) return false;
+    mem.kv[key] = { value, exp: Date.now() + ttlSeconds * 1000 };
+    saveDisk(mem);
+    return true;
+  },
+
   async del(key: string): Promise<void> {
     assertStoreAvailable();
     const client = redis();
