@@ -6,18 +6,18 @@ Open it at `https://dash.firstduecom.com/crm` after deploy, or `http://localhost
 
 ## Who can sign in
 
-Google accounts on these domains can sign in. The default is `fdcav.com` and `firstduecom.com`.
+Google accounts on `firstduecom.com` can sign in. That is the only domain. An older `fdcav.com` address cannot.
 
 ```
-ALLOWED_DOMAINS=fdcav.com,firstduecom.com
+ALLOWED_DOMAINS=firstduecom.com
 ```
 
-`ALLOWED_EMAILS` is optional and **extra**. A contractor address listed there can also sign in. It does not turn the domain list off. The operations dashboard still uses `ALLOWED_EMAILS` as its own sign-in list. Putting only two addresses there does not lock the CRM to those two people.
+`ALLOWED_EMAILS` is optional and **extra**, and only a `firstduecom.com` address in that list counts. It does not turn the domain off, and it does not admit another domain. The operations dashboard uses the same company domain, and it also requires the existing allowlist or a named Warehouse and Tasks grant. Putting one owner address there does not lock the CRM to that one person, and it does not open the operations home page to the whole company.
 
-Admins are Eric (`fetcho@fdcav.com` and `fetcho@firstduecom.com`) unless you set:
+The admin default is Eric (`fetcho@firstduecom.com`). If `CRM_ADMIN_EMAILS` still names `fetcho@fdcav.com`, that entry is read as `fetcho@firstduecom.com`. Unless you set a different list:
 
 ```
-CRM_ADMIN_EMAILS=fetcho@fdcav.com,fetcho@firstduecom.com
+CRM_ADMIN_EMAILS=fetcho@firstduecom.com
 ```
 
 The first time someone on an allowed domain signs in, they are added as Sales. An admin can change that on **Settings**. A role saved on the team wins over the env list.

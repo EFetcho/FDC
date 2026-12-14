@@ -125,18 +125,20 @@ test("only the owner can see financials, and the nav link stays hidden for every
   delete process.env.CRM_ADMIN_EMAILS;
   delete process.env.DEMO_MODE;
 
-  assert.equal(isFinanceOwner("Fetcho@Fdcav.com"), true);
+  assert.equal(isFinanceOwner("Fetcho@Fdcav.com"), false);
   assert.equal(isFinanceOwner("fetcho@firstduecom.com"), true);
-  assert.equal(canViewFinancials({ email: "fetcho@fdcav.com", role: "ADMIN" }), true);
-  assert.equal(canViewFinancials({ email: "fetcho@fdcav.com", role: "SALES" }), true);
+  assert.equal(canViewFinancials({ email: "fetcho@fdcav.com", role: "ADMIN" }), false);
+  assert.equal(canViewFinancials({ email: "fetcho@fdcav.com", role: "SALES" }), false);
   assert.equal(canViewFinancials({ email: "fetcho@firstduecom.com", role: "owner" }), true);
+  assert.equal(canViewFinancials({ email: "fetcho@firstduecom.com", role: "SALES" }), true);
   assert.equal(canViewFinancials({ email: "jordan.hale@fdcav.com", role: "SALES" }), false);
   assert.equal(canViewFinancials({ email: "jordan.hale@fdcav.com", role: "ADMIN" }), false);
   assert.equal(canViewFinancials({ email: "demo@fdcav.com", role: "owner", demo: true }), false);
   assert.equal(financeHttpStatus(null), 401);
   assert.equal(financeHttpStatus({ email: "jordan.hale@fdcav.com", role: "SALES" }), 403);
   assert.equal(financeHttpStatus({ email: "jordan.hale@fdcav.com", role: "ADMIN" }), 403);
-  assert.equal(financeHttpStatus({ email: "fetcho@fdcav.com", role: "ADMIN" }), 200);
+  assert.equal(financeHttpStatus({ email: "fetcho@firstduecom.com", role: "ADMIN" }), 200);
+  assert.equal(financeHttpStatus({ email: "fetcho@fdcav.com", role: "ADMIN" }), 403);
   assert.equal(financeDenialPath("crm"), "/crm");
   assert.equal(financeDenialPath("ops"), "/");
 

@@ -1,3 +1,5 @@
+import { accountGrant, companySignInAddress } from "./permissions";
+
 /** Google Workspace domain that may sign in. Other domains are rejected. */
 export const COMPANY_EMAIL_DOMAIN = "firstduecom.com";
 
@@ -43,9 +45,18 @@ export function emailDomain(email: string): string {
   return normalized.slice(at + 1);
 }
 
-/** Operations sign-in. Only @firstduecom.com accounts. ALLOWED_EMAILS cannot add another domain. */
+/**
+ * Operations sign-in. The address must be @firstduecom.com, and the same allowlist
+ * or warehouse grant as before must allow that person. An old fdcav.com allowlist
+ * entry counts as that person's firstduecom.com address. It does not admit anyone else.
+ */
 export function isAllowedEmail(email: string): boolean {
-  return emailDomain(email) === COMPANY_EMAIL_DOMAIN;
+  const normalized = email.trim().toLowerCase();
+  if (emailDomain(normalized) !== COMPANY_EMAIL_DOMAIN) return false;
+  const listed = allowedEmails().some((entry) => companySignInAddress(entry) === normalized);
+  if (listed) return true;
+  const grant = accountGrant(normalized);
+  return Boolean(grant && !grant.sections.includes("crm"));
 }
 
 export function sheetId(): string {

@@ -73,7 +73,7 @@ export default async function LoginPage({
         ) : null}
       </div>
       <p className="note" style={{ marginTop: 14 }}>
-        Sign in with a firstduecom.com Google Workspace account. This dashboard never sends email.
+        Sign in with your firstduecom.com account. This dashboard never sends email.
       </p>
     </AuthShell>
   );

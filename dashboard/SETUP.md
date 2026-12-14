@@ -12,7 +12,7 @@ Times are Eastern Time, America/Indianapolis.
 
 ## What you need before you start
 
-- A computer and the Google account you want to sign in with (`fetcho@fdcav.com` or `fetcho@firstduecom.com`).
+- A computer and the Google account you want to sign in with (`fetcho@firstduecom.com`).
 - Access to this GitHub repository: `EFetcho/FDC`.
 - Access to the Todoist account whose tasks should appear.
 - Access to the DNS settings for `firstduecom.com` (wherever the other website records live: GoDaddy, Cloudflare, Google Domains, Network Solutions, or similar).
@@ -64,7 +64,7 @@ If you chose External:
 
 1. Open **Audience**.
 2. Under **Test users**, click **Add users**.
-3. Add both `fetcho@fdcav.com` and `fetcho@firstduecom.com`. Save.
+3. Add `fetcho@firstduecom.com`. Save.
 
 Still on External, open **Data Access** (it may be called Scopes) and add these three, using **Add or remove scopes** and the manual entry box if you do not see them in the list:
 
@@ -145,7 +145,7 @@ Do not change it later unless you want everyone signed out. Changing it signs yo
 | `APP_URL` | `https://dash.firstduecom.com` | Yes |
 | `GOOGLE_CLIENT_ID` | The client ID from step 1 | Yes |
 | `GOOGLE_CLIENT_SECRET` | The client secret from step 1 | Yes |
-| `ALLOWED_EMAILS` | `fetcho@fdcav.com,fetcho@firstduecom.com` | Optional. This is already the default if you leave it out. Add another email here only if that person should also be able to sign in. |
+| `ALLOWED_EMAILS` | `fetcho@firstduecom.com` | Optional. This is already the default if you leave it out. Sign-in accepts only `@firstduecom.com` addresses that are on this list, or a named Warehouse and Tasks account. An old `fetcho@fdcav.com` entry is read as `fetcho@firstduecom.com`. It does not let every company account in. |
 | `TODOIST_API_TOKEN` | The token from step 2 | Yes, or the Tasks section shows an error |
 | `SESSION_SECRET` | The long random password from step 4 | Yes |
 | `UPSTASH_REDIS_REST_URL` | From Upstash | Yes, unless Vercel already added the `KV_REST_API_URL` pair |
@@ -192,11 +192,11 @@ This is the same place the other `firstduecom.com` records are edited. It is not
 
 ## 7. First sign-in
 
-Sign-in is Google only. The live app is Internal (Google Cloud project `fdc-dashboard-514717`), so a company Workspace account on `fdcav.com` or `firstduecom.com` can sign in. The site does not add its own authenticator or backup codes. If Google asks for a code, that is Google's 2-step verification on that account.
+Sign-in is Google only. The live app is Internal (Google Cloud project `fdc-dashboard-514717`). Use the `firstduecom.com` Workspace account that is on the sign-in list. An `fdcav.com` address cannot sign in. The site does not add its own authenticator or backup codes. If Google asks for a code, that is Google's 2-step verification on that account.
 
 1. Open [https://dash.firstduecom.com](https://dash.firstduecom.com).
 2. Click **Sign in with Google**.
-3. Choose `fetcho@fdcav.com` or `fetcho@firstduecom.com`. If both are yours, pick the one that can edit the Project Tracker sheet and that owns the Gmail you want to see. The calendar section reads the `fetcho@firstduecom.com` primary calendar either way, which is where the Lasso events are. You can sign out and use the other later.
+3. Choose `fetcho@firstduecom.com`. That account can edit the Project Tracker sheet and owns the Gmail the dashboard should show. The calendar section reads that same primary calendar, which is where the Lasso events are.
 4. Google asks you to allow Calendar, Gmail, and Sheets. Click **Allow**. After that, the dashboard keeps the connection and only asks again if Google drops it.
 
 You land on the dashboard. Summary counts are at the top. Click a count to jump to that section. The FDC logo sits faintly in the bottom corner.
@@ -253,7 +253,7 @@ A daily password prompt is a different setting. **Google Cloud session control**
 
 | What you see | What to do |
 | --- | --- |
-| “That Google account cannot open this dashboard” | Sign in with `fetcho@fdcav.com` or `fetcho@firstduecom.com`. |
+| “That Google account cannot open this dashboard” | Sign in with `fetcho@firstduecom.com`, or another `@firstduecom.com` address that is on the allowlist or named for Warehouse and Tasks. |
 | Google says access is blocked, and the account is not a test user | The live app is Internal, so this is not a missing test user. The Google account has to be in the company Workspace. Test users apply only to a new External app. |
 | Tasks says the token was not accepted | Copy the Todoist token again. Update `TODOIST_API_TOKEN` in Vercel. Redeploy. |
 | The data store is not connected | Check the Upstash URL and token in Vercel, then redeploy. |

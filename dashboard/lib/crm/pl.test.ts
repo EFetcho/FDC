@@ -33,10 +33,10 @@ import {
   type ProjectPlSummary,
 } from "./pl.ts";
 
-const ERIC = "fetcho@fdcav.com";
+const ERIC = "fetcho@firstduecom.com";
 const DAJNOWSKI = "dajnowski@firstduecom.com";
 const NIX = "nix@firstduecom.com";
-const OCHOA = "ochoa@fdcav.com";
+const OCHOA = "ochoa@firstduecom.com";
 const HIRE = "new.hire@fdcav.com";
 
 test("crm.pl.view is the owner and the Sales role, not a person list", () => {

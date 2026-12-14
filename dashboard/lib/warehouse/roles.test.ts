@@ -14,7 +14,7 @@ const JORDAN = "jordan.hale@fdcav.com";
 const ALEX = "alex.ruiz@fdcav.com";
 const DAJNOWSKI = "dajnowski@firstduecom.com";
 const NIX = "nix@firstduecom.com";
-const OCHOA = "ochoa@fdcav.com";
+const OCHOA = "ochoa@firstduecom.com";
 const STRANGER = "stranger@fdcav.com";
 
 function team(): TeamMember[] {

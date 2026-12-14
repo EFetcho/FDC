@@ -122,11 +122,12 @@ test("google access is the firstduecom.com workspace", () => {
 test("stored team role wins over the admin env list", () => {
   const previous = process.env.CRM_ADMIN_EMAILS;
   process.env.CRM_ADMIN_EMAILS = "fetcho@fdcav.com";
-  assert.deepEqual(adminEmails(), ["fetcho@fdcav.com"]);
+  assert.deepEqual(adminEmails(), ["fetcho@firstduecom.com"]);
   assert.equal(resolveRole("jordan.hale@fdcav.com", []), "SALES");
-  assert.equal(resolveRole("fetcho@fdcav.com", []), "ADMIN");
+  assert.equal(resolveRole("fetcho@firstduecom.com", []), "ADMIN");
+  assert.equal(resolveRole("fetcho@fdcav.com", []), "SALES");
   assert.equal(
-    resolveRole("fetcho@fdcav.com", [{ email: "fetcho@fdcav.com", name: "Eric", role: "SALES", slackUserId: "" }]),
+    resolveRole("fetcho@firstduecom.com", [{ email: "fetcho@firstduecom.com", name: "Eric", role: "SALES", slackUserId: "" }]),
     "SALES",
   );
   restoreEnv("CRM_ADMIN_EMAILS", previous);

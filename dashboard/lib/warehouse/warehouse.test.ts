@@ -33,7 +33,7 @@ function restore(name: string, value: string | undefined) {
 
 test("warehouse crew stay on warehouse and owners still reach everything", () => {
   const crew = { email: "alex.ruiz@fdcav.com", role: "WAREHOUSE" as const };
-  const eric = { email: "fetcho@fdcav.com", role: "WAREHOUSE" as const };
+  const eric = { email: "fetcho@firstduecom.com", role: "WAREHOUSE" as const };
   const sales = { email: "jordan.hale@fdcav.com", role: "SALES" as const };
   assert.equal(isWarehouseOnly(crew), true);
   assert.equal(canOpenWarehouse(crew), true);
@@ -135,7 +135,7 @@ test("blocked assets and duplicate barcodes stop before a tag scan", () => {
 
 test("live RFID writes need the flag, and only owners and John Nix", () => {
   const previous = process.env.LASSO_WRITES_ENABLED;
-  const eric = { email: "fetcho@fdcav.com", role: "ADMIN" as const };
+  const eric = { email: "fetcho@firstduecom.com", role: "ADMIN" as const };
   const nix = { email: "nix@firstduecom.com", role: "WAREHOUSE" as const };
   const ochoa = { email: "ochoa@fdcav.com", role: "WAREHOUSE" as const };
   assert.deepEqual(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE], {

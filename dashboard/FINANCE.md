@@ -9,14 +9,13 @@ The app does not connect to QuickBooks. An outside job posts a JSON snapshot. Th
 Only the owner emails. The default is Eric:
 
 ```
-fetcho@fdcav.com
 fetcho@firstduecom.com
 ```
 
-To use a different list, set:
+An older `fetcho@fdcav.com` entry in `CRM_ADMIN_EMAILS` is read as `fetcho@firstduecom.com`. To use a different list, set:
 
 ```
-CRM_ADMIN_EMAILS=fetcho@fdcav.com,fetcho@firstduecom.com
+CRM_ADMIN_EMAILS=fetcho@firstduecom.com
 ```
 
 That is the same list the CRM uses before a team role is saved. A role saved on the CRM team does not change this page. Marking a salesperson as Admin on Settings does not show them the books. Taking Admin away from an owner email does not hide the books.
