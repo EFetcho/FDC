@@ -100,21 +100,21 @@ function restoreEnv(name: string, value: string | undefined) {
   else process.env[name] = value;
 }
 
-test("google access is the workspace domains plus optional emails", () => {
+test("google access is the firstduecom.com workspace", () => {
   const previousDomains = process.env.ALLOWED_DOMAINS;
   const previousEmails = process.env.ALLOWED_EMAILS;
   process.env.ALLOWED_DOMAINS = "fdcav.com, firstduecom.com";
-  process.env.ALLOWED_EMAILS = "guest@example.com";
-  assert.deepEqual(allowedDomains(), ["fdcav.com", "firstduecom.com"]);
-  assert.equal(crmEmailAllowed("Fetcho@Fdcav.com"), true);
+  process.env.ALLOWED_EMAILS = "guest@example.com,fetcho@fdcav.com";
+  assert.deepEqual(allowedDomains(), ["firstduecom.com"]);
+  assert.equal(crmEmailAllowed("Fetcho@Fdcav.com"), false);
   assert.equal(crmEmailAllowed("rep@firstduecom.com"), true);
-  assert.equal(crmEmailAllowed("guest@example.com"), true);
+  assert.equal(crmEmailAllowed("guest@example.com"), false);
   assert.equal(crmEmailAllowed("other@gmail.com"), false);
   process.env.ALLOWED_EMAILS = "";
   assert.equal(crmEmailAllowed("guest@example.com"), false);
-  assert.equal(crmEmailAllowed("rep@fdcav.com"), true);
+  assert.equal(crmEmailAllowed("rep@fdcav.com"), false);
   delete process.env.ALLOWED_DOMAINS;
-  assert.deepEqual(allowedDomains(), ["fdcav.com", "firstduecom.com"]);
+  assert.deepEqual(allowedDomains(), ["firstduecom.com"]);
   restoreEnv("ALLOWED_DOMAINS", previousDomains);
   restoreEnv("ALLOWED_EMAILS", previousEmails);
 });

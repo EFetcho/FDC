@@ -9,7 +9,7 @@ import { isWarehouseOnly } from "../../lib/warehouse/access";
 export const dynamic = "force-dynamic";
 
 const ERRORS: Record<string, string> = {
-  denied: "That Google account cannot open this dashboard. Sign in as fetcho@fdcav.com or fetcho@firstduecom.com.",
+  denied: "That Google account cannot open this dashboard. Use a firstduecom.com Google Workspace account.",
   google: "Google sign-in is not set up yet. Finish the steps in SETUP.md, then try again.",
   setup: "The sign-in secret is missing. Add SESSION_SECRET in Vercel.",
   oauth: "Google sign-in did not finish. Try again.",
@@ -73,8 +73,7 @@ export default async function LoginPage({
         ) : null}
       </div>
       <p className="note" style={{ marginTop: 14 }}>
-        fetcho@fdcav.com and fetcho@firstduecom.com can open the whole dashboard, unless ALLOWED_EMAILS says otherwise.
-        nix@firstduecom.com and ochoa@fdcav.com can sign in too, then only Warehouse and Tasks. This dashboard never sends email.
+        Sign in with a firstduecom.com Google Workspace account. This dashboard never sends email.
       </p>
     </AuthShell>
   );

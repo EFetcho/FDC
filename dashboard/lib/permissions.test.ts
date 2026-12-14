@@ -49,18 +49,20 @@ test("a saved CRM role cannot widen Nix, and Eric's stored role still wins", () 
   assert.equal(landingPath({ email: ERIC, role: "ADMIN" }, null), "/crm");
 });
 
-test("Nix and Ochoa can sign in when ALLOWED_EMAILS lists only Eric", () => {
+test("sign-in accepts firstduecom.com and rejects other domains on the allow list", () => {
   const previous = process.env.ALLOWED_EMAILS;
   const previousDomains = process.env.ALLOWED_DOMAINS;
   process.env.ALLOWED_EMAILS = "fetcho@fdcav.com,fetcho@firstduecom.com";
-  delete process.env.ALLOWED_DOMAINS;
+  process.env.ALLOWED_DOMAINS = "fdcav.com,firstduecom.com";
   assert.equal(isAllowedEmail(NIX), true);
-  assert.equal(isAllowedEmail(OCHOA), true);
-  assert.equal(isAllowedEmail(DAJNOWSKI), false);
-  assert.equal(isAllowedEmail(ERIC), true);
+  assert.equal(isAllowedEmail(OCHOA), false);
+  assert.equal(isAllowedEmail(DAJNOWSKI), true);
+  assert.equal(isAllowedEmail(ERIC), false);
+  assert.equal(isAllowedEmail("fetcho@firstduecom.com"), true);
   assert.equal(isAllowedEmail("other@gmail.com"), false);
   assert.equal(crmEmailAllowed(DAJNOWSKI), true);
-  assert.equal(crmEmailAllowed(OCHOA), true);
+  assert.equal(crmEmailAllowed(OCHOA), false);
+  assert.equal(crmEmailAllowed(ERIC), false);
   if (previous === undefined) delete process.env.ALLOWED_EMAILS;
   else process.env.ALLOWED_EMAILS = previous;
   if (previousDomains === undefined) delete process.env.ALLOWED_DOMAINS;

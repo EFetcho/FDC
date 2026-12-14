@@ -8,6 +8,7 @@ import {
   parseItem,
   parseNewTask,
   parseTaskPatch,
+  preferredListId,
   resolveSchema,
   schemaFromListPayload,
   signedInPath,
@@ -215,12 +216,60 @@ test("a missing built-in column is the only time a write uses the duplicate", ()
   assert.equal(cells[0]?.column_id, "ColDue");
 });
 
+test("new tasks send the assignee to the people column and the text assignee column", () => {
+  const resolved = resolveSchema(
+    [
+      ...inboxColumns,
+      { id: "ColAssignText", name: "Assignee", key: "assignee_text", type: "text" },
+    ],
+    "F0CKUGF90HZ",
+    "AV To Do",
+  );
+  assert.equal(resolved.assigneeColumnId, "ColTodoWho");
+  assert.equal(resolved.assigneeTextColumnId, "ColAssignText");
+  const fields = initialFields(resolved, {
+    title: "Stamp cards",
+    notes: "",
+    dueDate: null,
+    assigneeId: "U0CN0ULUC3G",
+    listId: "F0CKUGF90HZ",
+  });
+  const people = fields.find((field) => field.column_id === "ColTodoWho");
+  assert.deepEqual(people?.user, ["U0CN0ULUC3G"]);
+  assert.equal(fields.some((field) => field.column_id === "ColAssignText"), false);
+  const written = cellsForUpdate("RecTASK0003", resolved, { assigneeId: "U0CN0ULUC3G" });
+  const text = written.find((field) => field.column_id === "ColAssignText");
+  assert.match(JSON.stringify(text?.rich_text), /<@U0CN0ULUC3G>/);
+  const mentioned = parseItem(
+    {
+      id: "RecTASK0003",
+      fields: [{ column_id: "ColAssignText", text: "Help <@U0CN0ULUC3G> this week" }],
+    },
+    resolved,
+    "T08L8K3088L",
+  );
+  assert.equal(mentioned?.assigneeId, "U0CN0ULUC3G");
+  assert.equal(mentioned?.assigneeSource, "fallback");
+});
+
+test("the add-task list defaults to AV To Do", () => {
+  assert.equal(
+    preferredListId([
+      { id: "F0CKKC1R2DV", name: "Inbox" },
+      { id: "F0CKUGF90HZ", name: "AV To Do" },
+    ]),
+    "F0CKUGF90HZ",
+  );
+  assert.equal(preferredListId([{ id: "F0CLWU355S4", name: "To Do" }]), "F0CLWU355S4");
+});
+
 test("new tasks send only the fields that were filled in", () => {
   const fields = initialFields(schema(), {
     title: "Call Lena",
     notes: "",
     dueDate: "2026-12-06",
     assigneeId: null,
+    listId: null,
   });
   assert.equal(fields.length, 2);
   assert.equal(fields[0]?.column_id, "ColTitle");
@@ -246,7 +295,10 @@ test("sign-in returns to tasks only for that path", () => {
 test("task input rejects a bad date and keeps a blank note off the create", () => {
   assert.throws(() => parseTaskPatch({ dueDate: "2026-02-31" }), /real date/);
   const created = parseNewTask({ title: "  Order batteries  ", notes: "", dueDate: "", assigneeId: "" });
-  assert.deepEqual(created, { title: "Order batteries", notes: "", dueDate: null, assigneeId: null });
+  assert.deepEqual(created, { title: "Order batteries", notes: "", dueDate: null, assigneeId: null, listId: null });
+  const placed = parseNewTask({ title: "Label cases", listId: "F0CKUGF90HZ", assigneeId: "U08L8K30V1A" });
+  assert.equal(placed.listId, "F0CKUGF90HZ");
+  assert.equal(placed.assigneeId, "U08L8K30V1A");
   const edited = applyPatch(task({ dueSource: "fallback", dueDate: "2026-12-01" }), { dueDate: "2026-12-10" });
   assert.equal(edited.dueDate, "2026-12-10");
   assert.equal(edited.dueSource, "canonical");

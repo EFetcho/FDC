@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const HEADING = {
   eyebrow: "Operations",
   title: "Tasks",
-  sub: "Slack Inbox. Overdue, today, this week, and later.",
+  sub: "Slack lists. Overdue, today, this week, and later.",
 };
 
 export default async function TasksPage() {

@@ -7,16 +7,24 @@ test("session cookie round trip", async () => {
   delete process.env.ALLOWED_EMAILS;
   const { createSession, readSession } = await import("./session.ts");
   const token = await createSession({
-    email: "fetcho@fdcav.com",
+    email: "fetcho@firstduecom.com",
     name: "Eric",
     stage: "full",
     demo: false,
     exp: Date.now() + 60_000,
   });
   const session = await readSession(token);
-  assert.equal(session?.email, "fetcho@fdcav.com");
+  assert.equal(session?.email, "fetcho@firstduecom.com");
   assert.equal(session?.stage, "full");
   assert.equal(await readSession(`${token}x`), null);
+  const otherDomain = await createSession({
+    email: "fetcho@fdcav.com",
+    name: "Eric",
+    stage: "full",
+    demo: false,
+    exp: Date.now() + 60_000,
+  });
+  assert.equal(await readSession(otherDomain), null);
 });
 
 test("full sessions last 30 days and roll after a day of use", async () => {

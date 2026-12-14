@@ -91,7 +91,7 @@ export default async function WarehouseLoginPage({ searchParams }: { searchParam
             ) : null}
           </div>
           <p className="note" style={{ marginTop: 14 }}>
-            Same Google sign-in as the sales CRM. nix@firstduecom.com and ochoa@fdcav.com then see Warehouse and Tasks only. <Link href="/crm/login">Sales CRM</Link>
+            Same Google sign-in as the sales CRM. <Link href="/crm/login">Sales CRM</Link>
           </p>
         </section>
       </div>
