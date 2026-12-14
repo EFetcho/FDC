@@ -87,13 +87,10 @@ function BulkSkeleton() {
   return (
     <>
       <p className="wh-lead" aria-hidden="true">Jobs</p>
-      <div className="wh-tabs" aria-hidden="true">
-        <span>One asset</span>
-        <span aria-current="page">Bulk read</span>
-      </div>
-      <div className="wh-field" aria-hidden="true">
-        <span className="wh-skel short" />
-        <div className="wh-skel-input" />
+      <div className="wh-picker" aria-hidden="true">
+        <span className="wh-task"><strong>RFID conversion</strong></span>
+        <span className="wh-task"><strong>Identification scan</strong></span>
+        <span className="wh-task"><strong>Item lookup</strong></span>
       </div>
       <div className="wh-queue-list" aria-hidden="true">
         {[0, 1, 2].map((item) => (

@@ -25,7 +25,9 @@ import {
   type LookupStop,
   type SavedFields,
 } from "./rfid";
-import { findSampleAssets, sampleLookup, sampleTagTaken } from "./sample";
+import { itemFacts, listenCodeFor, matchingAssetTags, preferFacts, type ItemOrder } from "./item-facts";
+import { displayStatus } from "./identify";
+import { findSampleAssets, findSampleByAssetTag, sampleLookup, sampleTagTaken } from "./sample";
 import { scheduleRfidSheetLog, sheetLogFromChange } from "./sheet-log";
 
 export type Actor = { email: string; name: string };
@@ -179,6 +181,92 @@ export async function identifyForPull(code: string): Promise<PullIdentity> {
   }
   const view = (await namedAsset(record, detail)) ?? preliminary;
   return { ok: true, assetId: view.id, productId: view.productId, productName: view.productName, serial: view.serial || trimmed };
+}
+
+export type ReadItem = {
+  id: string;
+  productName: string;
+  productDetail: string;
+  serial: string;
+  assetTag: string;
+  status: string;
+  warehouse: string;
+  orders: ItemOrder[];
+  listenCode: string;
+};
+
+export type AssetRead =
+  | { ok: true; item: ReadItem }
+  | { ok: false; unknown: boolean; message: string };
+
+/**
+ * Read one serialized item for identification, lookup, and find.
+ * Same asset_serial_code GET as a pull scan. Does not apply conversion rules,
+ * so an RFID serial that is already converted still comes back.
+ * matchTag also tries manufacturer_serial_number, and only keeps an exact match.
+ */
+export async function readSerializedItem(code: string, options?: { matchTag?: boolean }): Promise<AssetRead> {
+  const trimmed = code.trim();
+  if (!trimmed || trimmed.length > 80 || /[\r\n]/.test(trimmed)) {
+    return { ok: false, unknown: false, message: "Enter a barcode, or scan one." };
+  }
+  const miss = (message: string): AssetRead => {
+    if (isEpc(trimmed) && message === "No asset uses that barcode.") {
+      return { ok: false, unknown: true, message: "No asset uses that tag." };
+    }
+    return { ok: false, unknown: true, message };
+  };
+  const matches = await readMatches(trimmed, options?.matchTag === true);
+  if (matches.length === 0) return miss("No asset uses that barcode.");
+  if (matches.length > 1) {
+    return { ok: false, unknown: false, message: "More than one asset uses that barcode. Stop and check it in Lasso." };
+  }
+  const record = matches[0];
+  if (!record) return { ok: false, unknown: false, message: "That asset record is missing an id." };
+  const preliminary = assetView(record);
+  if (!preliminary) return { ok: false, unknown: false, message: "That asset record is missing an id." };
+  let detail: unknown = null;
+  if (lassoConfigured()) {
+    try {
+      const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(preliminary.id)}`, { method: "GET" });
+      if (page.status >= 200 && page.status < 300) {
+        const rows = matchRecords(page.body);
+        detail = rows[0] ?? page.body;
+      }
+    } catch {
+      detail = null;
+    }
+  }
+  const view = (await namedAsset(record, detail)) ?? preliminary;
+  const detailRecord = asProduct(detail);
+  const facts = preferFacts(detailRecord ? itemFacts(detailRecord) : itemFacts({}), itemFacts(record));
+  const serial = view.serial || trimmed;
+  return {
+    ok: true,
+    item: {
+      id: view.id,
+      productName: view.productName,
+      productDetail: view.productDetail,
+      serial,
+      assetTag: facts.assetTag,
+      status: displayStatus(view.status),
+      warehouse: facts.warehouse,
+      orders: facts.orders,
+      listenCode: listenCodeFor(serial, trimmed),
+    },
+  };
+}
+
+async function readMatches(code: string, matchTag: boolean): Promise<Record<string, unknown>[]> {
+  if (!lassoConfigured()) {
+    const rows = findSampleAssets(code);
+    if (rows.length > 0 || !matchTag) return rows;
+    return findSampleByAssetTag(code);
+  }
+  const serialMatches = await liveMatches(code);
+  if (serialMatches.length > 0 || !matchTag) return serialMatches;
+  const rows = await lassoList("/serialized_items", { manufacturer_serial_number: code }, { pageLimit: 1 });
+  return matchingAssetTags(rows, code);
 }
 
 export async function checkTag(epc: string, assetId: string): Promise<LookupStop | { ok: true; epc: string }> {

@@ -127,6 +127,15 @@ export function findSampleAssets(code: string): SampleAsset[] {
   return sampleAssets().filter((asset) => String(asset.asset_serial_code).toLowerCase() === needle);
 }
 
+export function findSampleByAssetTag(code: string): SampleAsset[] {
+  const needle = code.trim().toLowerCase();
+  if (!needle) return [];
+  return sampleAssets().filter((asset) => {
+    const tag = asset.manufacturer_serial_number;
+    return typeof tag === "string" && tag.trim().toLowerCase() === needle;
+  });
+}
+
 export function sampleLookup(code: string): LookupStop | LookupReady {
   const matches = findSampleAssets(code);
   if (matches.length === 0) {
