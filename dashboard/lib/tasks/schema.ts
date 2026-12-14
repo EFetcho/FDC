@@ -30,6 +30,8 @@ export type TaskSchema = {
   /** Text column also named Assignee. Slack shows a person here as a mention. */
   assigneeTextColumnId: string | null;
   completedColumnId: string | null;
+  /** Extra checkbox named Done or Complete, separate from Slack's built-in Completed column. */
+  doneCheckboxColumnId: string | null;
   notesColumnId: string | null;
   priority: SelectColumn | null;
   status: SelectColumn | null;
@@ -279,6 +281,10 @@ function selectColumn(column: RawColumn | null): SelectColumn | null {
   return { id: columnId(column), name, options };
 }
 
+function isDoneCheckbox(column: RawColumn): boolean {
+  return columnType(column) === "checkbox" && /done|complete/i.test(columnLabel(column));
+}
+
 function pickNotes(columns: RawColumn[], title: RawColumn | null): RawColumn | null {
   const pool = columns.filter((column) => column !== title && (columnType(column) === "rich_text" || columnType(column) === "text"));
   return (
@@ -307,8 +313,9 @@ export function resolveSchema(schema: unknown, listId: string, listName: string)
   );
   const completed =
     firstType(columns, DONE_BUILTIN) ??
-    columns.find((column) => columnType(column) === "checkbox" && /done|complete/i.test(columnLabel(column))) ??
+    columns.find((column) => isDoneCheckbox(column)) ??
     null;
+  const doneCheckbox = columns.find((column) => column !== completed && isDoneCheckbox(column)) ?? null;
   const selects = columns.filter((column) => columnType(column) === "select" || columnType(column) === "multi_select");
   const priority = selects.find((column) => /priorit/i.test(columnLabel(column))) ?? null;
   const status =
@@ -331,6 +338,7 @@ export function resolveSchema(schema: unknown, listId: string, listName: string)
     assigneeFallbackColumnId: assigneeFallback ? columnId(assigneeFallback) : null,
     assigneeTextColumnId: assigneeText ? columnId(assigneeText) : null,
     completedColumnId: completed ? columnId(completed) : null,
+    doneCheckboxColumnId: doneCheckbox ? columnId(doneCheckbox) : null,
     notesColumnId: notes ? columnId(notes) : null,
     priority: selectColumn(priority),
     status: selectColumn(status),
@@ -358,11 +366,44 @@ function fieldFor(item: RawItem, columnId: string | null): RawField | null {
 
 function walkRich(node: unknown, parts: string[]): void {
   if (!node || typeof node !== "object") return;
-  const record = node as { type?: unknown; text?: unknown; elements?: unknown };
-  if (typeof record.text === "string") parts.push(record.text);
+  const record = node as { type?: unknown; text?: unknown; user_id?: unknown; elements?: unknown };
+  if (record.type === "user" && typeof record.user_id === "string" && isSlackUserId(record.user_id)) {
+    parts.push(`<@${record.user_id}>`);
+  } else if (typeof record.text === "string") {
+    parts.push(record.text);
+  }
   if (!Array.isArray(record.elements)) return;
   for (const child of record.elements) walkRich(child, parts);
   if (record.type === "rich_text_section") parts.push("\n");
+}
+
+function mentionPattern(): RegExp {
+  return /<@([UW][A-Z0-9]{6,})>/g;
+}
+
+/** Show a Slack mention token as @Name. Unknown people stay as @ plus the raw id. */
+export function formatMentions(text: string, nameFor: (id: string) => string | null | undefined): string {
+  return text.replace(mentionPattern(), (_match, id: string) => `@${nameFor(id)?.trim() || id}`);
+}
+
+/** Put mention tokens back after a title or note was edited with names showing. */
+export function restoreMentions(edited: string, original: string, nameFor: (id: string) => string | null | undefined): string {
+  if (edited === original) return original;
+  if (edited === formatMentions(original, nameFor)) return original;
+  const labels = new Map<string, string>();
+  for (const match of original.matchAll(mentionPattern())) {
+    const id = match[1];
+    const label = `@${nameFor(id)?.trim() || id}`;
+    const token = `<@${id}>`;
+    if (label !== token) labels.set(label, token);
+  }
+  let next = edited;
+  const ordered = [...labels.entries()].sort((left, right) => right[0].length - left[0].length);
+  for (const [label, token] of ordered) {
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    next = next.replace(new RegExp(`${escaped}(?![\\p{L}\\p{N}_])`, "gu"), () => token);
+  }
+  return next;
 }
 
 export function plainFromField(field: RawField | null): string {
@@ -446,7 +487,7 @@ export function parseItem(item: RawItem, schema: TaskSchema, teamId: string): Ta
     dueSource: dueCanonical ? "canonical" : dueFallback ? "fallback" : "none",
     assigneeId: assigneeCanonical ?? assigneeFallback ?? assigneeText,
     assigneeSource: assigneeCanonical ? "canonical" : assigneeFallback || assigneeText ? "fallback" : "none",
-    completed: readChecked(fieldFor(item, schema.completedColumnId)),
+    completed: readChecked(fieldFor(item, schema.completedColumnId)) || readChecked(fieldFor(item, schema.doneCheckboxColumnId)),
     priorityIds: readSelect(fieldFor(item, schema.priority?.id ?? null)),
     statusIds: readSelect(fieldFor(item, schema.status?.id ?? null)),
     parentId: textOf(item.parent_record_id) || null,
@@ -484,6 +525,17 @@ export function richTextBlocks(text: string): unknown[] {
   ];
 }
 
+function presentIds(ids: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
 export function cellsForUpdate(rowId: string, schema: TaskSchema, patch: TaskPatch): Record<string, unknown>[] {
   const cells: Record<string, unknown>[] = [];
   if (patch.title != null) {
@@ -495,9 +547,10 @@ export function cellsForUpdate(rowId: string, schema: TaskSchema, patch: TaskPat
     cells.push({ row_id: rowId, column_id: schema.notesColumnId, rich_text: richTextBlocks(patch.notes) });
   }
   if (patch.dueDate !== undefined) {
-    const columnId = schema.dueColumnId ?? schema.dueFallbackColumnId;
-    if (!columnId) throw new UserFacingError("This list has no due date column.");
-    cells.push({ row_id: rowId, column_id: columnId, date: patch.dueDate ? [patch.dueDate] : [] });
+    const columnIds = presentIds([schema.dueColumnId, schema.dueFallbackColumnId]);
+    if (columnIds.length === 0) throw new UserFacingError("This list has no due date column.");
+    const date = patch.dueDate ? [patch.dueDate] : [];
+    for (const columnId of columnIds) cells.push({ row_id: rowId, column_id: columnId, date });
   }
   if (patch.assigneeId !== undefined) {
     const columnId = schema.assigneeColumnId ?? schema.assigneeFallbackColumnId;
@@ -508,8 +561,9 @@ export function cellsForUpdate(rowId: string, schema: TaskSchema, patch: TaskPat
     }
   }
   if (patch.completed !== undefined) {
-    if (!schema.completedColumnId) throw new UserFacingError("This list has no Done column.");
-    cells.push({ row_id: rowId, column_id: schema.completedColumnId, checkbox: patch.completed });
+    const columnIds = presentIds([schema.completedColumnId, schema.doneCheckboxColumnId]);
+    if (columnIds.length === 0) throw new UserFacingError("This list has no Done column.");
+    for (const columnId of columnIds) cells.push({ row_id: rowId, column_id: columnId, checkbox: patch.completed });
   }
   return cells;
 }
@@ -549,7 +603,12 @@ export function optionLabel(column: SelectColumn | null, id: string): string {
   return column?.options.find((option) => option.id === id)?.label ?? id;
 }
 
-export function filterTasks(tasks: Task[], filters: TaskFilters, nameOf: (id: string | null) => string): Task[] {
+export function filterTasks(
+  tasks: Task[],
+  filters: TaskFilters,
+  nameOf: (id: string | null) => string,
+  mentionName: (id: string) => string | null = () => null,
+): Task[] {
   const needle = filters.text.trim().toLowerCase();
   return tasks.filter((task) => {
     if (filters.completion === "open" && task.completed) return false;
@@ -559,7 +618,15 @@ export function filterTasks(tasks: Task[], filters: TaskFilters, nameOf: (id: st
     if (filters.priority !== "all" && !task.priorityIds.includes(filters.priority)) return false;
     if (filters.status !== "all" && !task.statusIds.includes(filters.status)) return false;
     if (!needle) return true;
-    const hay = `${task.title}\n${task.notes}\n${nameOf(task.assigneeId)}`.toLowerCase();
+    const hay = [
+      task.title,
+      formatMentions(task.title, mentionName),
+      task.notes,
+      formatMentions(task.notes, mentionName),
+      nameOf(task.assigneeId),
+    ]
+      .join("\n")
+      .toLowerCase();
     return hay.includes(needle);
   });
 }
@@ -643,6 +710,7 @@ export function emptySchema(listId = DEFAULT_LIST_ID): TaskSchema {
     assigneeFallbackColumnId: null,
     assigneeTextColumnId: null,
     completedColumnId: null,
+    doneCheckboxColumnId: null,
     notesColumnId: null,
     priority: null,
     status: null,
