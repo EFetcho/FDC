@@ -4,12 +4,15 @@ import {
   applyPatch,
   cellsForUpdate,
   filterTasks,
+  formatMentions,
   initialFields,
   parseItem,
   parseNewTask,
   parseTaskPatch,
+  plainFromField,
   preferredListId,
   resolveSchema,
+  restoreMentions,
   schemaFromListPayload,
   signedInPath,
   signedOutPath,
@@ -70,6 +73,7 @@ test("built-in to-do columns win over the duplicate date and assignee columns", 
   assert.equal(resolved.assigneeColumnId, "ColTodoWho");
   assert.equal(resolved.assigneeFallbackColumnId, "ColPeople");
   assert.equal(resolved.completedColumnId, "ColDone");
+  assert.equal(resolved.doneCheckboxColumnId, null);
   assert.equal(resolved.notesColumnId, "ColNotes");
   assert.equal(resolved.priority?.options[0]?.label, "High");
   assert.equal(resolved.assigneeNotifies, false);
@@ -94,6 +98,7 @@ test("older built-in type names still count as the canonical to-do columns", () 
   assert.equal(resolved.assigneeColumnId, "ColBuiltInWho");
   assert.equal(resolved.assigneeFallbackColumnId, "ColPeople");
   assert.equal(resolved.completedColumnId, "ColBuiltInDone");
+  assert.equal(resolved.doneCheckboxColumnId, null);
   assert.equal(resolved.notesColumnId, "ColNotes");
   assert.equal(resolved.assigneeNotifies, true);
 });
@@ -175,6 +180,13 @@ test("filters hide completed work until asked, and search assignee and priority"
     names,
   );
   assert.equal(unassigned.length, 1);
+  const mentioned = filterTasks(
+    [task({ id: "RecMENT0001", title: "Ask <@U08L8K30V1A> about power" })],
+    { text: "eric", assignee: "all", priority: "all", status: "all", completion: "open" },
+    names,
+    (id) => (id === "U08L8K30V1A" ? "Eric Fetcho" : null),
+  );
+  assert.deepEqual(mentioned.map((item) => item.id), ["RecMENT0001"]);
 });
 
 test("sorting puts finished items after open ones and overdue dates oldest first", () => {
@@ -200,20 +212,107 @@ test("updates write the canonical columns and can clear a date or assignee", () 
   });
   assert.deepEqual(
     cells.map((cell) => cell.column_id),
-    ["ColTitle", "ColNotes", "ColTodoDue", "ColTodoWho", "ColDone"],
+    ["ColTitle", "ColNotes", "ColTodoDue", "ColDue", "ColTodoWho", "ColDone"],
   );
   const due = cells.find((cell) => cell.column_id === "ColTodoDue");
+  const otherDue = cells.find((cell) => cell.column_id === "ColDue");
   assert.deepEqual(due?.date, ["2026-12-08"]);
+  assert.deepEqual(otherDue?.date, ["2026-12-08"]);
   const cleared = cellsForUpdate("RecTASK0001", resolved, { dueDate: null, assigneeId: null });
-  assert.deepEqual(cleared[0]?.date, []);
-  assert.deepEqual(cleared[1]?.user, []);
+  assert.deepEqual(cleared.find((cell) => cell.column_id === "ColTodoDue")?.date, []);
+  assert.deepEqual(cleared.find((cell) => cell.column_id === "ColDue")?.date, []);
+  assert.deepEqual(cleared.find((cell) => cell.column_id === "ColTodoWho")?.user, []);
 });
 
-test("a missing built-in column is the only time a write uses the duplicate", () => {
+test("a missing built-in due column still writes the other due date", () => {
   const resolved = schema();
   resolved.dueColumnId = null;
   const cells = cellsForUpdate("RecTASK0001", resolved, { dueDate: "2026-12-09" });
   assert.equal(cells[0]?.column_id, "ColDue");
+  assert.deepEqual(cells[0]?.date, ["2026-12-09"]);
+});
+
+test("Due Date and Due date both receive the same value", () => {
+  const resolved = resolveSchema(
+    [
+      { id: "ColTitle", name: "Name", type: "text", is_primary_column: true },
+      { id: "ColCustomDue", name: "Due date", type: "date" },
+      { id: "ColBuiltInDue", name: "Due Date", type: "due_date" },
+    ],
+    "F0CKKC1R2DV",
+    "Inbox",
+  );
+  assert.equal(resolved.dueColumnId, "ColBuiltInDue");
+  assert.equal(resolved.dueFallbackColumnId, "ColCustomDue");
+  const written = cellsForUpdate("RecTASK0001", resolved, { dueDate: "2026-12-09" });
+  assert.deepEqual(
+    written.map((cell) => cell.column_id),
+    ["ColBuiltInDue", "ColCustomDue"],
+  );
+  assert.deepEqual(written[0]?.date, ["2026-12-09"]);
+  assert.deepEqual(written[1]?.date, ["2026-12-09"]);
+  const cleared = cellsForUpdate("RecTASK0001", resolved, { dueDate: null });
+  assert.deepEqual(cleared[0]?.date, []);
+  assert.deepEqual(cleared[1]?.date, []);
+});
+
+test("a Done checkbox is stored beside the built-in Completed column and either check counts", () => {
+  const resolved = resolveSchema(
+    [
+      { id: "ColTitle", name: "Name", type: "text", is_primary_column: true },
+      { id: "ColDoneBox", name: "Done", key: "done", type: "checkbox" },
+      { id: "ColBuiltIn", name: "Completed", key: "todo_completed", type: "todo_completed" },
+    ],
+    "F0CKUGF90HZ",
+    "AV To Do",
+  );
+  assert.equal(resolved.completedColumnId, "ColBuiltIn");
+  assert.equal(resolved.doneCheckboxColumnId, "ColDoneBox");
+  const open = parseItem({ id: "RecTASK0008", fields: [] }, resolved, "T08L8K3088L");
+  const fromBuiltin = parseItem(
+    { id: "RecTASK0008", fields: [{ column_id: "ColBuiltIn", checkbox: true }] },
+    resolved,
+    "T08L8K3088L",
+  );
+  const fromBox = parseItem(
+    { id: "RecTASK0008", fields: [{ column_id: "ColDoneBox", checkbox: [true] }] },
+    resolved,
+    "T08L8K3088L",
+  );
+  assert.equal(open?.completed, false);
+  assert.equal(fromBuiltin?.completed, true);
+  assert.equal(fromBox?.completed, true);
+  const written = cellsForUpdate("RecTASK0008", resolved, { completed: false });
+  assert.deepEqual(
+    written.map((cell) => [cell.column_id, cell.checkbox]),
+    [
+      ["ColBuiltIn", false],
+      ["ColDoneBox", false],
+    ],
+  );
+});
+
+test("Team Setup Guide keeps its lone Done checkbox", () => {
+  const resolved = resolveSchema(
+    [
+      { id: "ColTitle", name: "Task", type: "text", is_primary_column: true },
+      { id: "ColGuideDone", name: "Done", key: "done", type: "checkbox" },
+      { id: "ColReady", name: "Ready", type: "checkbox" },
+    ],
+    "F0CKKC1SZGF",
+    "Team Setup Guide",
+  );
+  assert.equal(resolved.completedColumnId, "ColGuideDone");
+  assert.equal(resolved.doneCheckboxColumnId, null);
+  assert.equal(resolved.dueColumnId, null);
+  const parsed = parseItem(
+    { id: "RecGUIDE001", fields: [{ column_id: "ColGuideDone", checkbox: true }] },
+    resolved,
+    "T08L8K3088L",
+  );
+  assert.equal(parsed?.completed, true);
+  const cells = cellsForUpdate("RecGUIDE001", resolved, { completed: true });
+  assert.deepEqual(cells, [{ row_id: "RecGUIDE001", column_id: "ColGuideDone", checkbox: true }]);
 });
 
 test("new tasks send the assignee to the people column and the text assignee column", () => {
@@ -296,9 +395,12 @@ test("new tasks send only the fields that were filled in", () => {
     assigneeId: null,
     listId: null,
   });
-  assert.equal(fields.length, 2);
+  assert.equal(fields.length, 3);
   assert.equal(fields[0]?.column_id, "ColTitle");
   assert.equal(fields[1]?.column_id, "ColTodoDue");
+  assert.equal(fields[2]?.column_id, "ColDue");
+  assert.deepEqual(fields[1]?.date, ["2026-12-06"]);
+  assert.deepEqual(fields[2]?.date, ["2026-12-06"]);
   assert.equal("row_id" in fields[0]!, false);
 });
 
@@ -306,6 +408,82 @@ test("list payload schema is read from list metadata", () => {
   const extracted = schemaFromListPayload({ list: { title: "Inbox", list_metadata: { schema: inboxColumns } } });
   assert.equal(extracted.name, "Inbox");
   assert.equal(resolveSchema(extracted.schema, "F0CKKC1R2DV", extracted.name).dueColumnId, "ColTodoDue");
+});
+
+test("rich text user mentions stay in titles and notes without replacing the assignee", () => {
+  const nameFor = (id: string) => (id === "U08L8K30V1A" ? "Eric Fetcho" : id === "U01JORDAN" ? "Jo" : null);
+  const title = plainFromField({
+    rich_text: [
+      {
+        type: "rich_text",
+        elements: [
+          {
+            type: "rich_text_section",
+            elements: [
+              { type: "text", text: "Ask " },
+              { type: "user", user_id: "U08L8K30V1A" },
+              { type: "text", text: " and " },
+              { type: "user", user_id: "U0NOBODY1" },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(title, "Ask <@U08L8K30V1A> and <@U0NOBODY1>");
+  assert.equal(formatMentions(title, nameFor), "Ask @Eric Fetcho and @U0NOBODY1");
+  assert.equal(restoreMentions(formatMentions(title, nameFor), title, nameFor), title);
+  assert.equal(restoreMentions("Ask @Eric Fetcho Monday and @U0NOBODY1", title, nameFor), "Ask <@U08L8K30V1A> Monday and <@U0NOBODY1>");
+  assert.equal(restoreMentions("Ask @Jordan", "Ask <@U01JORDAN>", nameFor), "Ask @Jordan");
+  const resolved = resolveSchema(
+    [
+      { id: "ColTitle", name: "Name", type: "text", is_primary_column: true },
+      { id: "ColAssignText", name: "Assignee", type: "rich_text" },
+      { id: "ColNotes", name: "Notes", type: "rich_text" },
+    ],
+    "F0CKUGF90HZ",
+    "AV To Do",
+  );
+  const parsed = parseItem(
+    {
+      id: "RecTASK0004",
+      fields: [
+        {
+          column_id: "ColTitle",
+          rich_text: [
+            {
+              type: "rich_text",
+              elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "Ask " }, { type: "user", user_id: "U08L8K30V1A" }] }],
+            },
+          ],
+        },
+        {
+          column_id: "ColNotes",
+          rich_text: [
+            {
+              type: "rich_text",
+              elements: [{ type: "rich_text_section", elements: [{ type: "user", user_id: "U01JORDAN" }, { type: "text", text: " owns this" }] }],
+            },
+          ],
+        },
+        {
+          column_id: "ColAssignText",
+          rich_text: [
+            {
+              type: "rich_text",
+              elements: [{ type: "rich_text_section", elements: [{ type: "user", user_id: "U0CN0ULUC3G" }] }],
+            },
+          ],
+        },
+      ],
+    },
+    resolved,
+    "T08L8K3088L",
+  );
+  assert.equal(parsed?.title, "Ask <@U08L8K30V1A>");
+  assert.equal(parsed?.notes, "<@U01JORDAN> owns this");
+  assert.equal(parsed?.assigneeId, "U0CN0ULUC3G");
+  assert.equal(parsed?.assigneeSource, "fallback");
 });
 
 test("sign-in returns to tasks only for that path", () => {

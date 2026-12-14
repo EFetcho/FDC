@@ -33,7 +33,7 @@ import {
 } from "./schema";
 
 function taskCacheKey(listId: string): string {
-  return `tasks:slack-list:v2:${listId}`;
+  return `tasks:slack-list:v3:${listId}`;
 }
 const MEMBER_CACHE = "tasks:slack-members:v1";
 const DEMO_KEY = "tasks:demo:v1";

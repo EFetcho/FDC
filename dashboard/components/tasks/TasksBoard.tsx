@@ -6,7 +6,9 @@ import {
   TASK_GROUPS,
   applyPatch,
   filterTasks,
+  formatMentions,
   optionLabel,
+  restoreMentions,
   sortTasks,
   taskGroup,
   type CompletionFilter,
@@ -31,6 +33,21 @@ async function send(url: string, method: "GET" | "POST" | "PATCH", body?: unknow
 function nameOf(members: Member[], id: string | null): string {
   if (!id) return "Unassigned";
   return members.find((member) => member.id === id)?.name ?? "Unknown person";
+}
+
+function mentionName(members: Member[], id: string): string | null {
+  return members.find((member) => member.id === id)?.name?.trim() || null;
+}
+
+function hasDoneColumn(board: TasksBoard): boolean {
+  return Boolean(board.schema.completedColumnId || board.schema.doneCheckboxColumnId || board.demo);
+}
+
+function dueHint(board: TasksBoard): string {
+  if (board.schema.dueColumnId && board.schema.dueFallbackColumnId) {
+    return "Showing the other Due date column. Saving a date writes both due date columns.";
+  }
+  return "Showing the other Due date column. Saving a date writes the to-do due date.";
 }
 
 function firstGroup(tasks: Task[], today: string): TaskGroupId {
@@ -65,7 +82,13 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
   const [listId, setListId] = useState(initial.schema.listId);
 
   const visible = useMemo(
-    () => filterTasks(board.tasks, { text, assignee, priority, status, completion }, (id) => nameOf(board.members, id)),
+    () =>
+      filterTasks(
+        board.tasks,
+        { text, assignee, priority, status, completion },
+        (id) => nameOf(board.members, id),
+        (id) => mentionName(board.members, id),
+      ),
     [board.tasks, board.members, text, assignee, priority, status, completion],
   );
   const openCount = board.tasks.filter((task) => !task.completed).length;
@@ -363,13 +386,14 @@ function TaskCard({
   const choices = assigneeChoices(task, board.members);
   const priority = task.priorityIds.map((id) => optionLabel(board.schema.priority, id));
   const status = task.statusIds.map((id) => optionLabel(board.schema.status, id));
+  const people = (id: string) => mentionName(board.members, id);
 
   const dueDisabled = !board.canWrite || busy || (!board.schema.dueColumnId && !board.schema.dueFallbackColumnId);
 
   return (
     <article className={`deal-card task-card${task.completed ? " is-done" : ""}${notesOpen ? " is-open" : ""}`}>
       <div className="task-line">
-        {board.schema.completedColumnId || board.demo ? (
+        {hasDoneColumn(board) ? (
           <button
             className="task-check"
             type="button"
@@ -411,18 +435,19 @@ function TaskCard({
           <input
             className="task-title"
             aria-label="Task title"
-            value={title}
+            value={formatMentions(title, people)}
             maxLength={300}
             disabled={!board.canWrite || busy}
             onChange={(event) => setTitle(event.target.value)}
             onBlur={() => {
-              const next = title.trim().replace(/\s+/g, " ");
+              const next = restoreMentions(title.trim().replace(/\s+/g, " "), task.title, people);
               if (!next || next === task.title) {
                 setTitle(task.title);
                 return;
               }
               void onSave({ title: next }).then((saved) => {
                 if (!saved) setTitle(task.title);
+                else setTitle(next);
               });
             }}
             onKeyDown={(event) => {
@@ -465,10 +490,10 @@ function TaskCard({
         </button>
       </div>
       {task.dueDate ? <p className="quiet task-when">{formatDayLabel(task.dueDate, today)}</p> : null}
-      {task.dueSource === "fallback" ? <p className="quiet task-hint">Showing the other Due date column. Saving a date writes the to-do due date.</p> : null}
+      {task.dueSource === "fallback" ? <p className="quiet task-hint">{dueHint(board)}</p> : null}
       {task.assigneeSource === "fallback" ? <p className="quiet task-hint">Showing the other assignee column. Saving a person writes the to-do assignee.</p> : null}
       <div className="card-actions task-actions">
-        {board.schema.completedColumnId || board.demo ? (
+        {hasDoneColumn(board) ? (
           <button className="pill" type="button" disabled={!board.canWrite || busy} onClick={() => void onSave({ completed: !task.completed })}>
             {task.completed ? "Undo" : "Mark done"}
           </button>
@@ -489,24 +514,30 @@ function TaskCard({
       </div>
       {notesOpen ? (
         <div className="task-notes">
-          {task.notes ? <p>{task.notes}</p> : <p className="quiet">No notes yet.</p>}
+          {task.notes ? <p>{formatMentions(task.notes, people)}</p> : <p className="quiet">No notes yet.</p>}
           {status.length > 0 ? <p className="task-extra quiet">{status.join(" · ")}</p> : null}
           {task.dueDate ? <p className="task-extra quiet">{formatDayLabel(task.dueDate, today)}</p> : null}
-          {task.dueSource === "fallback" ? <p className="task-extra quiet">Showing the other Due date column. Saving a date writes the to-do due date.</p> : null}
+          {task.dueSource === "fallback" ? <p className="task-extra quiet">{dueHint(board)}</p> : null}
           {task.assigneeSource === "fallback" ? <p className="task-extra quiet">Showing the other assignee column. Saving a person writes the to-do assignee.</p> : null}
           {board.schema.notesColumnId || board.demo ? (
             <>
               <label className="sr" htmlFor={`notes-${task.id}`}>
-                Notes for {task.title}
+                Notes for {formatMentions(task.title, people)}
               </label>
-              <textarea id={`notes-${task.id}`} value={draft} maxLength={4000} rows={3} onChange={(event) => setDraft(event.target.value)} />
+              <textarea
+                id={`notes-${task.id}`}
+                value={formatMentions(draft, people)}
+                maxLength={4000}
+                rows={3}
+                onChange={(event) => setDraft(event.target.value)}
+              />
               <div className="task-note-actions">
                 <button
                   className="primary solid"
                   type="button"
                   disabled={!board.canWrite || busy}
                   onClick={() => {
-                    const next = draft.trim();
+                    const next = restoreMentions(draft.trim(), task.notes, people);
                     void onSave({ notes: next }).then((saved) => {
                       if (saved) setDraft(next);
                     });
