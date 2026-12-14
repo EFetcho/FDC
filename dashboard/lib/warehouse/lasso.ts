@@ -24,8 +24,8 @@ export function lassoWritesEnabled(): boolean {
 }
 
 /**
- * A live RFID write needs the global flag and warehouse.lasso.write.
- * That permission is owners plus nix@firstduecom.com, not the warehouse role.
+ * A live RFID write or serialized asset add needs the global flag and warehouse.lasso.write.
+ * That permission is owners plus nix@firstduecom.com and ochoa@firstduecom.com, not the warehouse role.
  */
 export function lassoWritesEnabledFor(actor: { email: string; role?: PermissionSubject["role"] } | null | undefined): boolean {
   if (!lassoWritesEnabled() || !actor?.email.trim()) return false;

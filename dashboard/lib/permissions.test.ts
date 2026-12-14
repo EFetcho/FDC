@@ -4,7 +4,7 @@ import { googleAuthUrl } from "./auth-flow.ts";
 import { GOOGLE_SCOPES, IDENTITY_SCOPES, isAllowedEmail } from "./config.ts";
 import { crmEmailAllowed, resolveRole } from "./crm/access.ts";
 import { canViewFinancials } from "./finance/access.ts";
-import { accountGrant, grantAllows, homePath, limitedMiddlewareDecision } from "./permissions.ts";
+import { CRM_PL_VIEW, WAREHOUSE_LASSO_WRITE, accountGrant, grantAllows, hasPermission, homePath, limitedMiddlewareDecision } from "./permissions.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath, warehouseMenu } from "./warehouse/access.ts";
 
 const NIX = "nix@firstduecom.com";
@@ -132,6 +132,13 @@ test("Nate Ochoa has the same Warehouse and Tasks limits as John Nix", () => {
   assert.equal(ochoa?.name, "Nate Ochoa");
   assert.equal(ochoa?.title, "Lead Audio Tech");
   assert.deepEqual(ochoa?.sections, accountGrant(NIX)?.sections);
+  assert.equal(hasPermission({ email: OCHOA, role: "WAREHOUSE" }, WAREHOUSE_LASSO_WRITE), true);
+  assert.equal(
+    hasPermission({ email: OCHOA, role: "WAREHOUSE" }, WAREHOUSE_LASSO_WRITE),
+    hasPermission({ email: NIX, role: "WAREHOUSE" }, WAREHOUSE_LASSO_WRITE),
+  );
+  assert.equal(hasPermission({ email: OCHOA, role: "SALES" }, CRM_PL_VIEW), false);
+  assert.equal(hasPermission({ email: "Ochoa@FirstDueCom.com", role: "WAREHOUSE" }, WAREHOUSE_LASSO_WRITE), true);
   assert.equal(resolveRole(OCHOA, [{ email: OCHOA, name: "Nate Ochoa", role: "ADMIN", slackUserId: "" }]), "WAREHOUSE");
   assert.equal(canOpenWarehouse({ email: OCHOA, role: "SALES" }), true);
   assert.equal(isWarehouseOnly({ email: OCHOA, role: "SALES" }), true);
@@ -140,6 +147,7 @@ test("Nate Ochoa has the same Warehouse and Tasks limits as John Nix", () => {
   assert.equal(landingPath({ email: OCHOA, role: "SALES" }, "/crm"), "/warehouse");
   assert.equal(canViewFinancials({ email: OCHOA, role: "ADMIN" }), false);
   assert.equal(limitedMiddlewareDecision("/warehouse", "full", OCHOA).type, "next");
+  assert.equal(limitedMiddlewareDecision("/warehouse/assets", "full", OCHOA).type, "next");
   assert.equal(limitedMiddlewareDecision("/api/tasks", "full", OCHOA).type, "next");
   assert.deepEqual(limitedMiddlewareDecision("/crm", "full", OCHOA), { type: "redirect", path: "/warehouse" });
   assert.equal(limitedMiddlewareDecision("/api/dashboard", "full", OCHOA).type, "json");

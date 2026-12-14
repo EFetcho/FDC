@@ -13,7 +13,9 @@ import {
 
 const EPC = "E2801160600002043E8832AB";
 const OWNER = "fetcho@firstduecom.com";
-const CREW = "ochoa@firstduecom.com";
+const NIX = "nix@firstduecom.com";
+const OCHOA = "ochoa@firstduecom.com";
+const CREW = "alex.ruiz@fdcav.com";
 const BASE = "https://fdcav.api.lasso.io/api/nx/v1";
 
 function restore(name: string, value: string | undefined) {
@@ -94,7 +96,8 @@ describe("asset adds stay off the wire until both flags are on", { concurrency: 
     };
     try {
       assert.equal(assetAddsVisible({ email: CREW, role: "WAREHOUSE" }), false);
-      assert.equal(assetAddsVisible({ email: "nix@firstduecom.com", role: "WAREHOUSE" }), true);
+      assert.equal(assetAddsVisible({ email: NIX, role: "WAREHOUSE" }), true);
+      assert.equal(assetAddsVisible({ email: OCHOA, role: "WAREHOUSE" }), true);
       assert.equal(assetAddsVisible({ email: OWNER, role: "ADMIN" }), true);
       await assert.rejects(
         () => createSerializedAsset(input(), { email: CREW, role: "WAREHOUSE" }, { fetchImpl }),

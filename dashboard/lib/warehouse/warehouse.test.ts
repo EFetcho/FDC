@@ -133,30 +133,35 @@ test("blocked assets and duplicate barcodes stop before a tag scan", () => {
   }
 });
 
-test("live RFID writes need the flag, and only owners and John Nix", () => {
+test("live RFID writes need the flag, and only owners, John Nix, and Nate Ochoa", () => {
   const previous = process.env.LASSO_WRITES_ENABLED;
   const eric = { email: "fetcho@firstduecom.com", role: "ADMIN" as const };
   const nix = { email: "nix@firstduecom.com", role: "WAREHOUSE" as const };
-  const ochoa = { email: "ochoa@fdcav.com", role: "WAREHOUSE" as const };
+  const ochoa = { email: "ochoa@firstduecom.com", role: "WAREHOUSE" as const };
   assert.deepEqual(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE], {
     owners: true,
     roles: [],
-    emails: ["nix@firstduecom.com"],
+    emails: ["nix@firstduecom.com", "ochoa@firstduecom.com"],
   });
   assert.equal(PERMISSION_GRANTS[WAREHOUSE_LASSO_WRITE].roles.includes("WAREHOUSE"), false);
   assert.equal(hasPermission({ email: nix.email, role: "SALES" }, CRM_PL_VIEW), false);
+  assert.equal(hasPermission({ email: ochoa.email, role: "SALES" }, CRM_PL_VIEW), false);
 
   process.env.LASSO_WRITES_ENABLED = "true";
   assert.equal(lassoWritesEnabledFor(eric), true);
   assert.equal(lassoWritesEnabledFor({ email: "Nix@FirstDueCom.com", role: "WAREHOUSE" }), true);
-  assert.equal(lassoWritesEnabledFor(ochoa), false);
+  assert.equal(lassoWritesEnabledFor({ email: "Ochoa@FirstDueCom.com", role: "WAREHOUSE" }), true);
+  assert.equal(lassoWritesEnabledFor(ochoa), true);
+  assert.equal(lassoWritesEnabledFor({ email: "ochoa@fdcav.com", role: "WAREHOUSE" }), false);
   assert.equal(lassoWritesEnabledFor({ email: "alex.ruiz@fdcav.com", role: "WAREHOUSE" }), false);
 
   delete process.env.LASSO_WRITES_ENABLED;
   assert.equal(lassoWritesEnabledFor(eric), false);
   assert.equal(lassoWritesEnabledFor(nix), false);
+  assert.equal(lassoWritesEnabledFor(ochoa), false);
   process.env.LASSO_WRITES_ENABLED = "false";
   assert.equal(lassoWritesEnabledFor(eric), false);
+  assert.equal(lassoWritesEnabledFor(ochoa), false);
   restore("LASSO_WRITES_ENABLED", previous);
 });
 
