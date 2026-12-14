@@ -1,7 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import AddAsset from "../../../components/warehouse/AddAsset";
 import AssetsHome from "../../../components/warehouse/AssetsHome";
-import RfPower from "../../../components/warehouse/RfPower";
 import RfidFlow from "../../../components/warehouse/RfidFlow";
 import WarehouseChrome from "../../../components/warehouse/WarehouseChrome";
 import { dateKey } from "../../../lib/time";
@@ -20,6 +20,7 @@ export default async function AssetsPage() {
   const menu = warehouseMenu(viewer);
   const changes = (await loadChanges()).slice(0, 8);
   const liveWrites = lassoWritesEnabledFor(viewer);
+  const canAdd = assetAddsVisible(viewer);
   const flow = (
     <RfidFlow
       writesEnabled={lassoConfigured() && liveWrites}
@@ -43,13 +44,17 @@ export default async function AssetsPage() {
       title="Assets"
     >
       <p className="wh-lead"><Link href="/warehouse">Jobs</Link></p>
-      <RfPower compact profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       {!liveWrites ? (
         <p className="wh-banner warn">Writes to Lasso are off. Confirm shows the exact payload and does not send it.</p>
       ) : null}
-      {assetAddsVisible(viewer) ? (
-        <AssetsHome flow={flow} add={<AddAsset today={dateKey(new Date(), ASSET_TIME_ZONE)} />} />
-      ) : flow}
+      <Suspense fallback={<p className="wh-lead">Loading tasks…</p>}>
+        <AssetsHome
+          canAdd={canAdd}
+          profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile}
+          flow={flow}
+          add={canAdd ? <AddAsset today={dateKey(new Date(), ASSET_TIME_ZONE)} /> : null}
+        />
+      </Suspense>
     </WarehouseChrome>
   );
 }

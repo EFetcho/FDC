@@ -18,7 +18,7 @@ The card title is the event name from `GET https://fdcav.lasso.io/api/v1/events/
 
 The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders:v2`). The older `warehouse:lasso:orders` and `warehouse:lasso:orders:stale` keys are deleted on load so a cache from before schedule dates is not reused. Refresh, or a pull down at the top of the list, drops the current cache. A `429` waits and retries. If Lasso is still limiting, the last saved list is shown.
 
-**Assets** is an outline button under the list. `/warehouse/rfid` redirects to `/warehouse/assets`. RF power (Low, Medium, High) is on the job page and on `/warehouse/assets`, not on the job list.
+**Assets** is an outline button under the list. `/warehouse/rfid` redirects to `/warehouse/assets`. RF power (Low, Medium, High) is on the job page and on `/warehouse/assets`, not on the job list. On Assets it sits with the task picker, and Identification scan shows it large at the top of that task.
 
 `/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** open a scan sheet for that order. Pulls and returns are stored separately in Redis (`warehouse:pull-sheets`). The older start toggle (`warehouse:job-starts`) is still read for a **Pull started** or **Return started** badge when no sheet exists.
 
@@ -60,9 +60,17 @@ LASSO_API_KEY=
 
 Do not put the key in the browser. If it is missing, the pages use sample jobs and sample assets so the phone layout can be reviewed.
 
-## RFID transition
+## Assets
 
-`/warehouse/assets` converts one asset at a time. `/warehouse/rfid` redirects there. The page title is Assets.
+`/warehouse/assets` opens on a task picker. The page title is Assets. `/warehouse/rfid` redirects there. The buttons are full width for one hand on the TC22R.
+
+The open task is the `mode` query: `convert`, `add`, `identify`, `lookup`, or `find`. A shared link opens that task. The browser Back button returns to the picker. **Change task** on each task goes back to the picker. The page does not remember the last task.
+
+**Add asset** is on the picker only when `LASSO_ASSET_ADDS_ENABLED` and `LASSO_WRITES_ENABLED` are both on and the signed-in person has `warehouse.lasso.write`. Otherwise that button is not rendered. There is no placeholder.
+
+### RFID conversion
+
+`?mode=convert`. One asset at a time. The steps are unchanged.
 
 1. Scan or type the barcode. A keyboard-wedge scan submits by itself after the burst. Typing still needs Enter or the button. The same rule is on the new-tag field. `GET serialized_items?asset_serial_code=` must return one asset. The item name is shown large, with the barcode, before the new tag is scanned. If that payload only has a product id, the name comes from `GET products/{id}` (cached in Redis). Category and model are shown when the product has them. The current Mfr Serial Number is shown under the name when it is set. If the name cannot be resolved, the screen says Unknown item and the product id, and the conversion still continues. The same name is on the confirm screen and in recent changes.
 2. Filled, Out, Returning, or an asset on an active order stops here. A serial that is already 24 hex characters is treated as already converted.
@@ -70,7 +78,45 @@ Do not put the key in the browser. If it is missing, the pages use sample jobs a
 4. The new tag must be 24 hex characters and must not already belong to another asset.
 5. Confirm sends one `PATCH serialized_items/{id}` with `manufacturer_serial_number` and `asset_serial_code` together. `stencil` is not sent. The serial is never cleared as its own step. After a real write, the asset is read again and both fields must match what was sent. The screen says Converted only when they did. If one did not stick, the error names that field.
 
-**Bulk read** is the other tab on the same page. DataWedge can send Enter after each tag. A trigger pull of many tags is split on Enter, Tab, or a new line, and a run of hex with no terminator is split every 24 characters. Each tag is looked up with the same `GET serialized_items?asset_serial_code=` call, one tag at a time, with a short pause between them. A busy Lasso response is tried again twice and then kept on the list as an error. The same tag in that visit is counted as a duplicate and not looked up again. Clear empties the list. Retry failed queues the errors again. The scan box, the last result, and the count stay pinned at the top of the screen. The tag list scrolls underneath. The scan box stays focused while the list runs. A burst still submits when the browser reports the key as Unidentified or delivers the whole code in one input event. Lasso has no bulk tag call. A `429` is already retried inside the Lasso client (three waits, then “Lasso is limiting requests”).
+### Identification scan
+
+`?mode=identify`. Read only. Pull the wand trigger at a road case and see what is inside. This mode does not write to Lasso.
+
+DataWedge can send Enter after each tag. A trigger pull of many tags is split on Enter, Tab, or a new line, and a run of hex with no terminator is split every 24 characters. Each tag is looked up with `GET serialized_items?asset_serial_code=`, one tag at a time, with a short pause between them. When that row has no product name, the name comes from `GET products/{id}`, the same read the conversion screen uses. A busy Lasso response is tried again twice and then kept as an error. The same tag in that visit is a duplicate and is not looked up again. Clear empties the list. Retry failed queues the errors again. Tags that are not in Lasso are not errors. They stay in **Not in Lasso**. The scan box, the last result, and the counts stay pinned at the top. The summary scrolls underneath. The scan box stays focused while the list runs. A burst still submits when the browser reports the key as Unidentified or delivers the whole code in one input event. Lasso has no bulk tag call. A `429` is already retried inside the Lasso client (three waits, then “Lasso is limiting requests”).
+
+The summary is grouped by product name, for example `HDMI 25ft x8`. Groups sort by count, highest first. Equal counts sort by name. The pinned counts are the total of known items, unknown tags, and errors. A group opens to the assets inside it: asset tag (Mfr Serial Number) when it is set, otherwise the RFID code, and status when the item has one. **Find** on an asset opens Find it for that tag. Already-converted RFID serials are shown. They are not treated as a conversion error.
+
+RF power (Low, Medium, High) is at the top of this task. Low only reads what is close, so a neighboring case is less likely to be counted.
+
+### Item lookup
+
+`?mode=lookup`. Read only. Scan or type one tag or barcode. The screen shows the item name, asset tag (Mfr Serial Number), RFID code, status, and warehouse when those fields are on the serialized item.
+
+The lookup is `GET serialized_items?asset_serial_code=`. If that misses, and this is a lookup or a Find target rather than an identification burst, one more GET tries `manufacturer_serial_number`. A row counts only when that field matches exactly. If the first page is full and not every row matches, the filter was ignored and the tag is treated as not found. Identification scan does not make that second call.
+
+**Scan another** clears the card. **Find it** opens Find it for that item's RFID code, or for its asset serial when it has no RFID.
+
+Order lines are shown only when the serialized item record itself includes them (`order`, `order_id`, `current_order`, `current_order_id`, `active_order`, `active_order_id`, a true `on_order` / `is_on_order` / `on_active_order` flag, or `next_order`, `next_order_id`, `upcoming_order`, `upcoming_order_id`). A nested order object can contribute its name. This screen does not call the orders API. If none of those fields are present, the card says the order is not on this record and still shows status. Sample items only have `order_id` on a few rows, so the card shows `Order 4401` and does not invent an order name or a next order.
+
+### Find it
+
+`?mode=find`. Read only. Pick a target by scanning or typing its asset tag or RFID code, or by tapping **Find** / **Find it** on Identification scan or Item lookup. The target is the `target` query, so the link can be shared. **Pick another** clears it.
+
+Each time the wand's text contains that tag, the screen flashes and plays a short beep. Other tags in the burst are ignored. There is no Lasso call on those hits. The first lookup is the same read as Item lookup.
+
+#### How close the tag is
+
+The scan box is a text field. DataWedge keystroke output types the tag and Enter. The page reads that text and the key events only. There is no RSSI, no extra field, and no signal number in that input, so signal strength is not available.
+
+Proximity is the read rate of the target tag:
+
+- One scan event can hold several tags. Each time the target appears in that text counts as one hit. Other tags add nothing.
+- The meter is how many of those hits have a timestamp in the last 2000 milliseconds. A hit exactly 2000 ms old still counts. An older one does not.
+- One beep plays per scan event that contained the target. Pitch starts at 620 Hz and rises 90 Hz for each extra hit in that window, capped at 8 hits (1250 Hz). Each beep is 70 ms.
+- The beep uses Web Audio. The context stays silent until the first tap on this screen (**Tap for sound**).
+- Set RF power to Low for a tighter range. DataWedge on this profile filters duplicate tags, so the page only counts a repeat when that tag's text arrives again. If the filter swallows repeats, the meter stays low until another read gets through.
+
+If the item's serial is not a 24-character RFID code, the screen says the wand will not call it out. It still listens for that exact code. A code that is not in Lasso is still listened for, and the screen says so.
 
 ### Mfr Serial Number
 
@@ -88,7 +134,7 @@ LASSO_WRITES_ENABLED=true
 
 ### Add an asset
 
-**Add asset** is a second tab on `/warehouse/assets`. It stays off the page unless both flags below are on. With either flag off, the tab is not rendered. There is no placeholder.
+**Add asset** is `?mode=add` on the picker. It stays off the picker unless both flags below are on and the signed-in person has `warehouse.lasso.write`. With either flag off, or without that permission, the button is not rendered. There is no placeholder. The form itself is unchanged.
 
 The form adds a serialized unit to an existing product. Only `product_type` 1 is offered. Kits, packages, and containers are left out. `/products` ignores search filters, so the server requests `?limit=500`, follows `next`, caches the type 1 names, and the phone filters those names locally.
 
