@@ -59,7 +59,7 @@ export function changelogDocument(changes: RfidChange[]) {
     version: 1,
     source: "fdc-dashboard",
     description:
-      "Barcode to RFID conversions from /warehouse/rfid. manufacturerSerialNumber is Mfr Serial Number. assetSerialCode is the asset serial. dryRun true means Lasso was not changed. Lasso Lucy can poll this list.",
+      "Barcode to RFID conversions from /warehouse/assets. manufacturerSerialNumber is Mfr Serial Number. assetSerialCode is the asset serial. dryRun true means Lasso was not changed. Lasso Lucy can poll this list.",
     changes,
   };
 }

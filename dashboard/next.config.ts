@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: "/warehouse/rfid", destination: "/warehouse/assets", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

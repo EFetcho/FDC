@@ -43,8 +43,8 @@ export function companySignInAddress(email: string): string | null {
 /**
  * Named permissions. crm.pl.view is per-project profit and loss.
  * It is granted to the owner and to the Sales role, not to a list of people.
- * warehouse.lasso.write is a live barcode-to-RFID write. Owners, plus
- * nix@firstduecom.com and ochoa@firstduecom.com.
+ * warehouse.lasso.write is a live barcode-to-RFID write and a serialized asset add.
+ * Owners, plus nix@firstduecom.com and ochoa@firstduecom.com.
  * The warehouse role does not receive it.
  */
 export const CRM_PL_VIEW = "crm.pl.view" as const;

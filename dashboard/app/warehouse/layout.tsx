@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Warehouse · FDC Event Technology",
-  description: "Phone warehouse jobs and RFID transition for FDC Event Technology",
+  description: "Phone warehouse jobs and assets for FDC Event Technology",
   robots: { index: false, follow: false },
 };
 

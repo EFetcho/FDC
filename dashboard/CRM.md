@@ -26,7 +26,7 @@ Roles:
 
 - **Admin** — pipeline, deals, companies, team roles, Slack member IDs, the activity log, the test reminder, and the warehouse.
 - **Sales** — pipeline, reports, deals, companies, and contacts.
-- **Warehouse** — `/warehouse` only. Pulls, returns, and the RFID transition. No CRM, no operations tasks, and no financials. Set this on Settings after the person signs in once. See [WAREHOUSE.md](WAREHOUSE.md).
+- **Warehouse** — `/warehouse` only. Pulls, returns, and assets (the RFID transition). No CRM, no operations tasks, and no financials. Set this on Settings after the person signs in once. See [WAREHOUSE.md](WAREHOUSE.md).
 
 **Financials** (`/financials`) is the company books, not the sales pipeline. Only the owner emails can open it (Eric, unless `CRM_ADMIN_EMAILS` is set). A salesperson does not see the link, including someone marked Admin on Settings. See [FINANCE.md](FINANCE.md).
 

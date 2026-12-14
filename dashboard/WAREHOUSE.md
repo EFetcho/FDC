@@ -18,7 +18,7 @@ The card title is the event name from `GET https://fdcav.lasso.io/api/v1/events/
 
 The order list is cached in Upstash Redis for 3 minutes (`warehouse:lasso:orders:v2`). The older `warehouse:lasso:orders` and `warehouse:lasso:orders:stale` keys are deleted on load so a cache from before schedule dates is not reused. Refresh, or a pull down at the top of the list, drops the current cache. A `429` waits and retries. If Lasso is still limiting, the last saved list is shown.
 
-**RFID transition** is an outline button under the list. RF power (Low, Medium, High) is on the job page and on `/warehouse/rfid`, not on the job list.
+**Assets** is an outline button under the list. `/warehouse/rfid` redirects to `/warehouse/assets`. RF power (Low, Medium, High) is on the job page and on `/warehouse/assets`, not on the job list.
 
 `/warehouse/[orderId]` groups line items by order group. **Start pull** and **Start return** open a scan sheet for that order. Pulls and returns are stored separately in Redis (`warehouse:pull-sheets`). The older start toggle (`warehouse:job-starts`) is still read for a **Pull started** or **Return started** badge when no sheet exists.
 
@@ -62,7 +62,7 @@ Do not put the key in the browser. If it is missing, the pages use sample jobs a
 
 ## RFID transition
 
-`/warehouse/rfid` converts one asset at a time.
+`/warehouse/assets` converts one asset at a time. `/warehouse/rfid` redirects there. The page title is Assets.
 
 1. Scan or type the barcode. A keyboard-wedge scan submits by itself after the burst. Typing still needs Enter or the button. The same rule is on the new-tag field. `GET serialized_items?asset_serial_code=` must return one asset. The item name is shown large, with the barcode, before the new tag is scanned. If that payload only has a product id, the name comes from `GET products/{id}` (cached in Redis). Category and model are shown when the product has them. The current Mfr Serial Number is shown under the name when it is set. If the name cannot be resolved, the screen says Unknown item and the product id, and the conversion still continues. The same name is on the confirm screen and in recent changes.
 2. Filled, Out, Returning, or an asset on an active order stops here. A serial that is already 24 hex characters is treated as already converted.
@@ -80,10 +80,31 @@ Lasso nx/v1 accepts and returns `manufacturer_serial_number` (a nullable string)
 
 `LASSO_WRITES_ENABLED` defaults off. A live confirm needs that flag and `warehouse.lasso.write` for the signed-in person. Otherwise confirm is a dry run: it shows the PATCH url and JSON body and does not call Lasso. The low-level PATCH still refuses when the flag is off. The write fields are `manufacturer_serial_number` and `asset_serial_code`. Override the serial name with `LASSO_SERIAL_FIELD` if a test write shows a different name.
 
-`warehouse.lasso.write` is granted to owner emails and to nix@firstduecom.com and ochoa@firstduecom.com. The warehouse role does not get it, so other warehouse accounts stay on dry run while the flag is on. The banner on `/warehouse/rfid` follows the signed-in person. The sheet log's `lasso_write` column is `live` only for a change that was actually sent by someone who may write. Development and tests do not set this flag.
+`warehouse.lasso.write` is granted to owner emails and to nix@firstduecom.com and ochoa@firstduecom.com. The warehouse role does not get it, so other warehouse accounts stay on dry run while the flag is on. The banner on `/warehouse/assets` follows the signed-in person. The sheet log's `lasso_write` column is `live` only for a change that was actually sent by someone who may write. Development and tests do not set this flag.
 
 ```
 LASSO_WRITES_ENABLED=true
+```
+
+### Add an asset
+
+**Add asset** is a second tab on `/warehouse/assets`. It stays off the page unless both flags below are on. With either flag off, the tab is not rendered. There is no placeholder.
+
+The form adds a serialized unit to an existing product. Only `product_type` 1 is offered. Kits, packages, and containers are left out. `/products` ignores search filters, so the server requests `?limit=500`, follows `next`, caches the type 1 names, and the phone filters those names locally.
+
+The RFID field takes a keyboard-wedge scan and stores it as `asset_serial_code` after uppercasing. It must be 24 hex characters. Asset tag # is required and is stored as `manufacturer_serial_number`. Purchase date defaults to today in America/Indianapolis and is sent as that local midnight in UTC (`2026-12-14` is `2026-12-14T05:00:00.000Z`). Purchase price is optional. When it is set, `replacement_price` is the same number. When it is blank, both prices are null.
+
+Before the write, `GET /serialized_items/?asset_serial_code=` must have count 0. Lasso does not enforce a unique manufacturer serial. The form loads that product's serialized items and warns when the asset tag is already on one. The add is still allowed.
+
+Lasso allows serialized and unserialized units on the same product. `GET /unserialized_items` for the product is only a count. When that stock exists, the form shows a neutral line such as "Also has 58 untracked units". It is not a warning and it does not ask for confirmation.
+
+The create is `POST /api/nx/v1/serialized_items` with header `LASSO-APIKEY`. The JSON body sets `warehouse` to 947, `status` to 1, `notes` to an empty string, and `disposal_date`, `disposal_price`, and `po_number` to null. The disposal fields have to be present. The app then `GET /serialized_items/{id}` and shows the asset id when that read-back matches. The v1 API is not used.
+
+Opening the page uses the same warehouse sign-in as the RFID transition. The live POST also needs `warehouse.lasso.write`. That grant is owners plus nix@firstduecom.com and ochoa@firstduecom.com. Development and tests mock Lasso and do not set these flags.
+
+```
+LASSO_WRITES_ENABLED=true
+LASSO_ASSET_ADDS_ENABLED=true
 ```
 
 ### Changelog for Lasso Lucy

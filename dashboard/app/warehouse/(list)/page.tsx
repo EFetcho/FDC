@@ -94,7 +94,7 @@ export default async function WarehousePage({
           </section>
         ))}
       </PullToRefresh>
-      <Link className="wh-quiet" href="/warehouse/rfid">RFID transition</Link>
+      <Link className="wh-quiet" href="/warehouse/assets">Assets</Link>
       <p className="wh-lead">Barcode to RFID conversion, one asset at a time. Used once in a while.</p>
     </WarehouseChrome>
   );

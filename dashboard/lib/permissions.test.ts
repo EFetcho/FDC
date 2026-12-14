@@ -98,7 +98,7 @@ test("Nix's menu is warehouse and tasks, without quotes or the rest of the dashb
 });
 
 test("a finished Nix session is blocked from every other page and API", () => {
-  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/159330", "/api/warehouse/refresh", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
+  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/assets", "/warehouse/159330", "/api/warehouse/refresh", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
   for (const path of allow) {
     assert.equal(limitedMiddlewareDecision(path, "full", NIX).type, "next", path);
   }
@@ -147,6 +147,7 @@ test("Nate Ochoa has the same Warehouse and Tasks limits as John Nix", () => {
   assert.equal(landingPath({ email: OCHOA, role: "SALES" }, "/crm"), "/warehouse");
   assert.equal(canViewFinancials({ email: OCHOA, role: "ADMIN" }), false);
   assert.equal(limitedMiddlewareDecision("/warehouse", "full", OCHOA).type, "next");
+  assert.equal(limitedMiddlewareDecision("/warehouse/assets", "full", OCHOA).type, "next");
   assert.equal(limitedMiddlewareDecision("/api/tasks", "full", OCHOA).type, "next");
   assert.deepEqual(limitedMiddlewareDecision("/crm", "full", OCHOA), { type: "redirect", path: "/warehouse" });
   assert.equal(limitedMiddlewareDecision("/api/dashboard", "full", OCHOA).type, "json");
