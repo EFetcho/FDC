@@ -1,8 +1,9 @@
+import { COMPANY_EMAIL_DOMAIN, emailDomain } from "../config";
 import { accountGrant, ownerEmails } from "../permissions";
 import type { Role, TeamMember } from "./types";
 
-export const DEFAULT_ALLOWED_DOMAINS = ["fdcav.com", "firstduecom.com"];
-export const DEFAULT_ADMIN_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com"];
+export const DEFAULT_ALLOWED_DOMAINS = [COMPANY_EMAIL_DOMAIN];
+export const DEFAULT_ADMIN_EMAILS = ["fetcho@firstduecom.com"];
 
 function splitList(raw: string | undefined): string[] {
   if (!raw?.trim()) return [];
@@ -14,12 +15,14 @@ function splitList(raw: string | undefined): string[] {
 
 export function allowedDomains(): string[] {
   const configured = splitList(process.env.ALLOWED_DOMAINS).map((domain) => domain.replace(/^@/, ""));
-  return configured.length > 0 ? configured : [...DEFAULT_ALLOWED_DOMAINS];
+  const source = configured.length > 0 ? configured : [...DEFAULT_ALLOWED_DOMAINS];
+  const company = source.filter((domain) => domain === COMPANY_EMAIL_DOMAIN);
+  return company.length > 0 ? company : [...DEFAULT_ALLOWED_DOMAINS];
 }
 
-/** Extra addresses allowed in addition to ALLOWED_DOMAINS. Unset means none. */
+/** Extra addresses on the company domain. Other domains in ALLOWED_EMAILS are ignored. */
 export function extraAllowedEmails(): string[] {
-  return splitList(process.env.ALLOWED_EMAILS);
+  return splitList(process.env.ALLOWED_EMAILS).filter((email) => emailDomain(email) === COMPANY_EMAIL_DOMAIN);
 }
 
 export function adminEmails(): string[] {
@@ -28,8 +31,8 @@ export function adminEmails(): string[] {
 
 export function crmEmailAllowed(email: string): boolean {
   const normalized = email.trim().toLowerCase();
-  const domain = normalized.split("@")[1] ?? "";
-  if (!domain || !normalized.includes("@")) return false;
+  const domain = emailDomain(normalized);
+  if (domain !== COMPANY_EMAIL_DOMAIN) return false;
   if (allowedDomains().includes(domain)) return true;
   return extraAllowedEmails().includes(normalized);
 }

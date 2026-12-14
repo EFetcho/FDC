@@ -11,8 +11,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const { today } = await requireTasksApi();
     const { id } = await context.params;
     if (!isTaskId(id)) throw new UserFacingError("That task was not found.", 404);
-    const patch = parseTaskPatch(await readJson(request));
-    return json(await updateTask(today, id, patch));
+    const body = await readJson(request);
+    const patch = parseTaskPatch(body);
+    const listId = typeof body.listId === "string" ? body.listId : null;
+    return json(await updateTask(today, id, patch, listId));
   } catch (error) {
     return errorResponse(error);
   }

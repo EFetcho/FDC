@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const { today } = await requireTasksApi();
-    const fresh = new URL(request.url).searchParams.get("fresh") === "1";
-    return json(await loadBoard(today, { fresh }));
+    const url = new URL(request.url);
+    const fresh = url.searchParams.get("fresh") === "1";
+    return json(await loadBoard(today, { fresh, listId: url.searchParams.get("list") }));
   } catch (error) {
     return errorResponse(error);
   }

@@ -1,6 +1,9 @@
-import { accountGrant } from "./permissions";
+import { accountGrant, companySignInAddress } from "./permissions";
 
-export const DEFAULT_ALLOWED_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com"];
+/** Google Workspace domain that may sign in. Other domains are rejected. */
+export const COMPANY_EMAIL_DOMAIN = "firstduecom.com";
+
+export const DEFAULT_ALLOWED_EMAILS = ["fetcho@firstduecom.com"];
 
 export const DEFAULT_SHEET_ID = "1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc";
 export const DEFAULT_SHEET_TAB = "Project Tracker";
@@ -35,11 +38,23 @@ export function allowedEmails(): string[] {
     .filter(Boolean);
 }
 
+export function emailDomain(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  const at = normalized.lastIndexOf("@");
+  if (at < 1 || at === normalized.length - 1) return "";
+  return normalized.slice(at + 1);
+}
+
+/**
+ * Operations sign-in. The address must be @firstduecom.com, and the same allowlist
+ * or warehouse grant as before must allow that person. An old fdcav.com allowlist
+ * entry counts as that person's firstduecom.com address. It does not admit anyone else.
+ */
 export function isAllowedEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
-  if (allowedEmails().includes(normalized)) return true;
-  // Warehouse accounts sign in here even when ALLOWED_EMAILS replaces the default.
-  // CRM accounts stay on the sales sign-in and are not added to this list.
+  if (emailDomain(normalized) !== COMPANY_EMAIL_DOMAIN) return false;
+  const listed = allowedEmails().some((entry) => companySignInAddress(entry) === normalized);
+  if (listed) return true;
   const grant = accountGrant(normalized);
   return Boolean(grant && !grant.sections.includes("crm"));
 }

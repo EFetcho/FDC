@@ -3,6 +3,9 @@ import { addDays, civilWeekday } from "../time";
 
 /** Inbox list in the firstduecom Slack workspace. Override with SLACK_LIST_ID. */
 export const DEFAULT_LIST_ID = "F0CKKC1R2DV";
+/** AV To Do list. New tasks default here when the app can open it. */
+export const AV_TO_DO_LIST_ID = "F0CKUGF90HZ";
+export const AV_TO_DO_LIST_NAME = "AV To Do";
 export const DEFAULT_TEAM_ID = "T08L8K3088L";
 export const SLACK_WORKSPACE_HOST = "firstduecom.slack.com";
 
@@ -24,6 +27,8 @@ export type TaskSchema = {
   dueFallbackColumnId: string | null;
   assigneeColumnId: string | null;
   assigneeFallbackColumnId: string | null;
+  /** Text column also named Assignee. Slack shows a person here as a mention. */
+  assigneeTextColumnId: string | null;
   completedColumnId: string | null;
   notesColumnId: string | null;
   priority: SelectColumn | null;
@@ -59,6 +64,7 @@ export type TasksBoard = {
   demo: boolean;
   tasks: Task[];
   members: Member[];
+  lists: SlackListChoice[];
   schema: TaskSchema;
   error: string | null;
   warning: string | null;
@@ -75,11 +81,14 @@ export type TaskPatch = {
   completed?: boolean;
 };
 
+export type SlackListChoice = { id: string; name: string };
+
 export type NewTaskInput = {
   title: string;
   notes: string;
   dueDate: string | null;
   assigneeId: string | null;
+  listId: string | null;
 };
 
 export const TASK_GROUPS = [
@@ -165,6 +174,19 @@ export function isSlackUserId(value: string): boolean {
 
 export function isTaskId(value: string): boolean {
   return /^Rec[A-Z0-9]{6,}$/.test(value) || /^demo-[a-z0-9]{6,}$/.test(value);
+}
+
+export function isListId(value: string): boolean {
+  return /^F[A-Z0-9]+$/.test(value);
+}
+
+/** Prefer the list named AV To Do, then its known id, then the first list the app can open. */
+export function preferredListId(lists: SlackListChoice[]): string {
+  const named = lists.find((list) => list.name.trim().toLowerCase() === AV_TO_DO_LIST_NAME.toLowerCase());
+  if (named) return named.id;
+  const known = lists.find((list) => list.id === AV_TO_DO_LIST_ID);
+  if (known) return known.id;
+  return lists[0]?.id || AV_TO_DO_LIST_ID;
 }
 
 export function slackRecordUrl(teamId: string, listId: string, itemId: string): string {
@@ -293,6 +315,12 @@ export function resolveSchema(schema: unknown, listId: string, listName: string)
     selects.find((column) => column !== priority && /status|stage/i.test(columnLabel(column))) ??
     (priority ? null : selects.length === 1 ? selects[0] : null);
   const notes = pickNotes(columns, title);
+  const assigneeText = columns.find((column) => {
+    if (column === title || column === notes || column === assignee || column === assigneeFallback) return false;
+    const type = columnType(column);
+    if (type !== "text" && type !== "rich_text") return false;
+    return /assign/i.test(columnLabel(column));
+  });
   return {
     listId,
     listName: listName || "Inbox",
@@ -301,6 +329,7 @@ export function resolveSchema(schema: unknown, listId: string, listName: string)
     dueFallbackColumnId: dueFallback ? columnId(dueFallback) : null,
     assigneeColumnId: assignee ? columnId(assignee) : null,
     assigneeFallbackColumnId: assigneeFallback ? columnId(assigneeFallback) : null,
+    assigneeTextColumnId: assigneeText ? columnId(assigneeText) : null,
     completedColumnId: completed ? columnId(completed) : null,
     notesColumnId: notes ? columnId(notes) : null,
     priority: selectColumn(priority),
@@ -362,6 +391,30 @@ export function readUsers(field: RawField | null): string[] {
   return [];
 }
 
+function mentionIds(text: string): string[] {
+  return [...text.matchAll(/<@([UW][A-Z0-9]{6,})>/g)].map((match) => match[1]).filter((id) => isSlackUserId(id));
+}
+
+/** People stored as mentions on the text Assignee column. */
+export function readMentionedUsers(field: RawField | null): string[] {
+  if (!field) return [];
+  const ids: string[] = [];
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const record = node as { type?: unknown; user_id?: unknown; text?: unknown; elements?: unknown };
+    if (record.type === "user" && typeof record.user_id === "string" && isSlackUserId(record.user_id)) ids.push(record.user_id);
+    if (typeof record.text === "string") ids.push(...mentionIds(record.text));
+    if (Array.isArray(record.elements)) {
+      for (const child of record.elements) walk(child);
+    }
+  };
+  if (Array.isArray(field.rich_text)) {
+    for (const block of field.rich_text) walk(block);
+  }
+  if (typeof field.text === "string") ids.push(...mentionIds(field.text));
+  return ids;
+}
+
 export function readChecked(field: RawField | null): boolean {
   if (!field) return false;
   if (field.checkbox === true) return true;
@@ -383,6 +436,7 @@ export function parseItem(item: RawItem, schema: TaskSchema, teamId: string): Ta
   const dueFallback = readDate(fieldFor(item, schema.dueFallbackColumnId));
   const assigneeCanonical = readUsers(fieldFor(item, schema.assigneeColumnId))[0] ?? null;
   const assigneeFallback = readUsers(fieldFor(item, schema.assigneeFallbackColumnId))[0] ?? null;
+  const assigneeText = readMentionedUsers(fieldFor(item, schema.assigneeTextColumnId))[0] ?? null;
   const title = plainFromField(fieldFor(item, schema.titleColumnId));
   return {
     id,
@@ -390,14 +444,18 @@ export function parseItem(item: RawItem, schema: TaskSchema, teamId: string): Ta
     notes: plainFromField(fieldFor(item, schema.notesColumnId)),
     dueDate: dueCanonical ?? dueFallback,
     dueSource: dueCanonical ? "canonical" : dueFallback ? "fallback" : "none",
-    assigneeId: assigneeCanonical ?? assigneeFallback,
-    assigneeSource: assigneeCanonical ? "canonical" : assigneeFallback ? "fallback" : "none",
+    assigneeId: assigneeCanonical ?? assigneeFallback ?? assigneeText,
+    assigneeSource: assigneeCanonical ? "canonical" : assigneeFallback || assigneeText ? "fallback" : "none",
     completed: readChecked(fieldFor(item, schema.completedColumnId)),
     priorityIds: readSelect(fieldFor(item, schema.priority?.id ?? null)),
     statusIds: readSelect(fieldFor(item, schema.status?.id ?? null)),
     parentId: textOf(item.parent_record_id) || null,
     slackUrl: slackRecordUrl(teamId, schema.listId, id),
   };
+}
+
+export function assigneeMentionBlocks(userId: string | null): unknown[] {
+  return richTextBlocks(userId ? `<@${userId}>` : "");
 }
 
 export function richTextBlocks(text: string): unknown[] {
@@ -431,8 +489,11 @@ export function cellsForUpdate(rowId: string, schema: TaskSchema, patch: TaskPat
   }
   if (patch.assigneeId !== undefined) {
     const columnId = schema.assigneeColumnId ?? schema.assigneeFallbackColumnId;
-    if (!columnId) throw new UserFacingError("This list has no assignee column.");
-    cells.push({ row_id: rowId, column_id: columnId, user: patch.assigneeId ? [patch.assigneeId] : [] });
+    if (!columnId && !schema.assigneeTextColumnId) throw new UserFacingError("This list has no assignee column.");
+    if (columnId) cells.push({ row_id: rowId, column_id: columnId, user: patch.assigneeId ? [patch.assigneeId] : [] });
+    if (schema.assigneeTextColumnId) {
+      cells.push({ row_id: rowId, column_id: schema.assigneeTextColumnId, rich_text: assigneeMentionBlocks(patch.assigneeId) });
+    }
   }
   if (patch.completed !== undefined) {
     if (!schema.completedColumnId) throw new UserFacingError("This list has no Done column.");
@@ -447,11 +508,13 @@ export function initialFields(schema: TaskSchema, input: NewTaskInput): Record<s
     ...(input.notes ? { notes: input.notes } : {}),
     ...(input.dueDate ? { dueDate: input.dueDate } : {}),
     ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
-  }).map((cell) => {
-    const field = { ...cell };
-    delete field.row_id;
-    return field;
-  });
+  })
+    .filter((cell) => cell.column_id !== schema.assigneeTextColumnId)
+    .map((cell) => {
+      const field = { ...cell };
+      delete field.row_id;
+      return field;
+    });
 }
 
 export function applyPatch(task: Task, patch: TaskPatch): Task {
@@ -547,11 +610,13 @@ export function parseNewTask(body: Record<string, unknown>): NewTaskInput {
     ...(body.dueDate != null && body.dueDate !== "" ? { dueDate: body.dueDate } : {}),
     ...(body.assigneeId != null && body.assigneeId !== "" ? { assigneeId: body.assigneeId } : {}),
   });
+  const listId = typeof body.listId === "string" && isListId(body.listId.trim()) ? body.listId.trim() : null;
   return {
     title: patch.title ?? "",
     notes: patch.notes ?? "",
     dueDate: patch.dueDate ?? null,
     assigneeId: patch.assigneeId ?? null,
+    listId,
   };
 }
 
@@ -564,6 +629,7 @@ export function emptySchema(listId = DEFAULT_LIST_ID): TaskSchema {
     dueFallbackColumnId: null,
     assigneeColumnId: null,
     assigneeFallbackColumnId: null,
+    assigneeTextColumnId: null,
     completedColumnId: null,
     notesColumnId: null,
     priority: null,

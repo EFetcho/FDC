@@ -4,7 +4,7 @@ import type { SessionStage } from "./types";
 /**
  * Sections of the dashboard. A listed account can open only the sections named here.
  * Add another object to give the next person the same kind of limited access.
- * fetcho@fdcav.com and fetcho@firstduecom.com are never limited, even if a row is added for them.
+ * fetcho@firstduecom.com is never limited, even if a row is added for that address.
  */
 export const SECTIONS = ["operations", "crm", "finance", "warehouse", "tasks", "admin", "security"] as const;
 
@@ -17,10 +17,28 @@ export type AccountGrant = {
   sections: readonly Section[];
 };
 
-const UNRESTRICTED = new Set(["fetcho@fdcav.com", "fetcho@firstduecom.com"]);
+const UNRESTRICTED = new Set(["fetcho@firstduecom.com"]);
 
-/** Owner emails when CRM_ADMIN_EMAILS is unset. Same people as the CRM admin default. */
-export const DEFAULT_OWNER_EMAILS = ["fetcho@fdcav.com", "fetcho@firstduecom.com"] as const;
+/**
+ * Same person, old fdcav.com address to the firstduecom.com address they sign in with.
+ * ALLOWED_EMAILS and CRM_ADMIN_EMAILS may still name the old address. Sign-in does not.
+ */
+export const SIGN_IN_EMAIL_ALIASES: Readonly<Record<string, string>> = {
+  "fetcho@fdcav.com": "fetcho@firstduecom.com",
+  "ochoa@fdcav.com": "ochoa@firstduecom.com",
+};
+
+/** Owner emails when CRM_ADMIN_EMAILS is unset. Same person as the CRM admin default. */
+export const DEFAULT_OWNER_EMAILS = ["fetcho@firstduecom.com"] as const;
+
+/** firstduecom.com address for a known person. Other domains stay unmapped. */
+export function companySignInAddress(email: string): string | null {
+  const normalized = email.trim().toLowerCase();
+  const at = normalized.lastIndexOf("@");
+  const domain = at > 0 ? normalized.slice(at + 1) : "";
+  if (domain === "firstduecom.com") return normalized;
+  return SIGN_IN_EMAIL_ALIASES[normalized] ?? null;
+}
 
 /**
  * Named permissions. crm.pl.view is per-project profit and loss.
@@ -53,12 +71,15 @@ export type PermissionSubject = {
 
 export function ownerEmails(): string[] {
   const raw = process.env.CRM_ADMIN_EMAILS;
-  if (!raw?.trim()) return [...DEFAULT_OWNER_EMAILS];
-  const configured = raw
-    .split(",")
-    .map((item) => item.trim().toLowerCase())
-    .filter(Boolean);
-  return configured.length > 0 ? configured : [...DEFAULT_OWNER_EMAILS];
+  const configured = !raw?.trim()
+    ? []
+    : raw
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+  const source = configured.length > 0 ? configured : [...DEFAULT_OWNER_EMAILS];
+  const mapped = source.map((email) => companySignInAddress(email) ?? email);
+  return [...new Set(mapped)];
 }
 
 export function isOwnerEmail(email: string): boolean {
@@ -103,7 +124,7 @@ export const ACCOUNT_GRANTS: readonly AccountGrant[] = [
     sections: ["warehouse", "tasks"],
   },
   {
-    email: "ochoa@fdcav.com",
+    email: "ochoa@firstduecom.com",
     name: "Nate Ochoa",
     title: "Lead Audio Tech",
     sections: ["warehouse", "tasks"],

@@ -46,11 +46,14 @@ test("google sign-in opens a full session without a dashboard code", () => {
 
 test("login hint stays on the allow list", () => {
   const previous = process.env.ALLOWED_EMAILS;
-  process.env.ALLOWED_EMAILS = "fetcho@fdcav.com,fetcho@firstduecom.com";
-  assert.equal(loginHintFrom({ email: "fetcho@fdcav.com", demo: false }, undefined), "fetcho@fdcav.com");
+  process.env.ALLOWED_EMAILS = "fetcho@fdcav.com";
+  assert.equal(loginHintFrom({ email: "fetcho@fdcav.com", demo: false }, undefined), undefined);
+  assert.equal(loginHintFrom({ email: "fetcho@firstduecom.com", demo: false }, undefined), "fetcho@firstduecom.com");
+  assert.equal(loginHintFrom(null, "other@firstduecom.com"), undefined);
   assert.equal(loginHintFrom({ email: "demo@fdcav.com", demo: true }, "fetcho@firstduecom.com"), "fetcho@firstduecom.com");
   assert.equal(loginHintFrom({ email: "nix@firstduecom.com", demo: false }, undefined), "nix@firstduecom.com");
   assert.equal(loginHintFrom(null, "other@example.com"), undefined);
+  assert.equal(loginHintFrom(null, "fetcho@fdcav.com"), undefined);
   if (previous === undefined) delete process.env.ALLOWED_EMAILS;
   else process.env.ALLOWED_EMAILS = previous;
 });

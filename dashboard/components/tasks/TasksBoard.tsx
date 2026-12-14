@@ -62,6 +62,7 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
   const [due, setDue] = useState("");
   const [who, setWho] = useState("");
   const [notes, setNotes] = useState("");
+  const [listId, setListId] = useState(initial.schema.listId);
 
   const visible = useMemo(
     () => filterTasks(board.tasks, { text, assignee, priority, status, completion }, (id) => nameOf(board.members, id)),
@@ -88,8 +89,20 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
 
   async function refresh() {
     await run("refresh", async () => {
-      setBoard(await send("/api/tasks?fresh=1", "GET"));
+      setBoard(await send(`/api/tasks?fresh=1&list=${encodeURIComponent(listId)}`, "GET"));
     });
+  }
+
+  async function changeList(nextId: string) {
+    if (nextId === listId) return;
+    const previous = listId;
+    setListId(nextId);
+    const ok = await run("list", async () => {
+      const next = await send(`/api/tasks?list=${encodeURIComponent(nextId)}`, "GET");
+      setBoard(next);
+      setListId(next.schema.listId);
+    });
+    if (!ok) setListId(previous);
   }
 
   async function save(id: string, patch: TaskPatch) {
@@ -99,7 +112,7 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
       tasks: current.tasks.map((item) => (item.id === id ? applyPatch(item, patch) : item)),
     }));
     try {
-      setBoard(await send(`/api/tasks/${id}`, "PATCH", patch));
+      setBoard(await send(`/api/tasks/${id}`, "PATCH", { ...patch, listId }));
     } catch (error) {
       setBoard(previous);
       throw error;
@@ -114,8 +127,10 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
         dueDate: due,
         assigneeId: who,
         notes,
+        listId,
       });
       setBoard(next);
+      setListId(next.schema.listId);
       setTitle("");
       setDue("");
       setWho("");
@@ -152,12 +167,22 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
       <form className="card task-add" onSubmit={(event) => void addTask(event)}>
         <header>
           <h2>Add a task</h2>
-          <p>{board.demo ? "This sample list stays on this computer. Nothing is sent to Slack." : "New tasks are written to the Slack Inbox list."}</p>
+          <p>{board.demo ? "This sample list stays on this computer. Nothing is sent to Slack." : `New tasks are written to ${board.schema.listName}.`}</p>
         </header>
         <div className="task-add-grid">
           <label className="span">
             <span>Title</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={300} placeholder="What needs doing?" />
+          </label>
+          <label>
+            <span>List</span>
+            <select value={listId} onChange={(event) => void changeList(event.target.value)} disabled={busy === "list" || busy === "add"}>
+              {(board.lists.some((list) => list.id === listId) ? board.lists : [{ id: listId, name: board.schema.listName }, ...board.lists]).map((list) => (
+                <option key={list.id} value={list.id}>
+                  {list.name}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             <span>Due date</span>
@@ -186,7 +211,7 @@ export default function TasksBoard({ initial }: { initial: TasksBoard }) {
             {busy === "add" ? "Adding…" : "Add task"}
           </button>
         </div>
-        {!board.schema.notesColumnId && !board.error ? <p className="quiet">Add a rich text column named Notes on the Inbox list to save notes.</p> : null}
+        {!board.schema.notesColumnId && !board.error ? <p className="quiet">Add a rich text column named Notes on this list to save notes.</p> : null}
       </form>
 
       <div className="crm-tools task-toolbar">
@@ -502,7 +527,7 @@ function TaskCard({
               </div>
             </>
           ) : (
-            <p className="quiet">Add a rich text column named Notes on the Inbox list to edit notes here.</p>
+            <p className="quiet">Add a rich text column named Notes on this list to edit notes here.</p>
           )}
         </div>
       ) : null}

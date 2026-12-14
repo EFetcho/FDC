@@ -8,9 +8,9 @@ import { accountGrant, grantAllows, homePath, limitedMiddlewareDecision } from "
 import { canOpenWarehouse, isWarehouseOnly, landingPath, warehouseMenu } from "./warehouse/access.ts";
 
 const NIX = "nix@firstduecom.com";
-const OCHOA = "ochoa@fdcav.com";
+const OCHOA = "ochoa@firstduecom.com";
 const DAJNOWSKI = "dajnowski@firstduecom.com";
-const ERIC = "fetcho@fdcav.com";
+const ERIC = "fetcho@firstduecom.com";
 
 test("John Nix is warehouse and tasks only, and Eric is not limited", () => {
   const nix = accountGrant(NIX);
@@ -49,18 +49,23 @@ test("a saved CRM role cannot widen Nix, and Eric's stored role still wins", () 
   assert.equal(landingPath({ email: ERIC, role: "ADMIN" }, null), "/crm");
 });
 
-test("Nix and Ochoa can sign in when ALLOWED_EMAILS lists only Eric", () => {
+test("sign-in keeps the old allowlist and grants, on firstduecom.com only", () => {
   const previous = process.env.ALLOWED_EMAILS;
   const previousDomains = process.env.ALLOWED_DOMAINS;
-  process.env.ALLOWED_EMAILS = "fetcho@fdcav.com,fetcho@firstduecom.com";
-  delete process.env.ALLOWED_DOMAINS;
+  process.env.ALLOWED_EMAILS = "fetcho@fdcav.com";
+  process.env.ALLOWED_DOMAINS = "fdcav.com,firstduecom.com";
+  assert.equal(isAllowedEmail(ERIC), true);
+  assert.equal(isAllowedEmail("fetcho@fdcav.com"), false);
   assert.equal(isAllowedEmail(NIX), true);
   assert.equal(isAllowedEmail(OCHOA), true);
+  assert.equal(isAllowedEmail("ochoa@fdcav.com"), false);
   assert.equal(isAllowedEmail(DAJNOWSKI), false);
-  assert.equal(isAllowedEmail(ERIC), true);
+  assert.equal(isAllowedEmail("other@firstduecom.com"), false);
   assert.equal(isAllowedEmail("other@gmail.com"), false);
   assert.equal(crmEmailAllowed(DAJNOWSKI), true);
-  assert.equal(crmEmailAllowed(OCHOA), true);
+  assert.equal(crmEmailAllowed(ERIC), true);
+  assert.equal(crmEmailAllowed("fetcho@fdcav.com"), false);
+  assert.equal(crmEmailAllowed("ochoa@fdcav.com"), false);
   if (previous === undefined) delete process.env.ALLOWED_EMAILS;
   else process.env.ALLOWED_EMAILS = previous;
   if (previousDomains === undefined) delete process.env.ALLOWED_DOMAINS;

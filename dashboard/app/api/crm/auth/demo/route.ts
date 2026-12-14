@@ -10,7 +10,7 @@ import { landingPath } from "../../../../../lib/warehouse/access";
 export const dynamic = "force-dynamic";
 
 const PEOPLE = {
-  admin: { email: "fetcho@fdcav.com", name: "Eric Fetcho" },
+  admin: { email: "fetcho@firstduecom.com", name: "Eric Fetcho" },
   sales: { email: "jordan.hale@fdcav.com", name: "Jordan Hale" },
   warehouse: { email: "alex.ruiz@fdcav.com", name: "Alex Ruiz" },
 } as const;

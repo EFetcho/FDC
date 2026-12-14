@@ -4,14 +4,18 @@ import { UserFacingError } from "../errors";
 import { store } from "../store";
 import { addDays } from "../time";
 import {
+  AV_TO_DO_LIST_ID,
+  AV_TO_DO_LIST_NAME,
   DEFAULT_LIST_ID,
   applyPatch,
   cellsForUpdate,
   emptySchema,
   initialFields,
+  isListId,
   isSlackUserId,
   isTaskId,
   parseItem,
+  preferredListId,
   resolveSchema,
   schemaFromListPayload,
   setupSteps,
@@ -21,13 +25,16 @@ import {
   type Member,
   type NewTaskInput,
   type RawItem,
+  type SlackListChoice,
   type Task,
   type TaskPatch,
   type TaskSchema,
   type TasksBoard,
 } from "./schema";
 
-const TASK_CACHE = "tasks:slack-inbox:v1";
+function taskCacheKey(listId: string): string {
+  return `tasks:slack-list:v2:${listId}`;
+}
 const MEMBER_CACHE = "tasks:slack-members:v1";
 const DEMO_KEY = "tasks:demo:v1";
 const TASK_TTL_SECONDS = 45;
@@ -53,7 +60,7 @@ function slackError(body: SlackFailure, response: Response): UserFacingError {
     return new UserFacingError("Slack did not accept SLACK_BOT_TOKEN. Check the token on the fdc-dashboard project in Vercel.", 503);
   }
   if (code === "list_not_found" || code === "file_not_found" || code === "access_denied" || code === "no_permission" || code === "permission_denied") {
-    return new UserFacingError("The Slack app cannot open the Inbox list. Share that list with the app, then refresh.", 403);
+    return new UserFacingError("The Slack app cannot open that list. Share the list with the app, then refresh.", 403);
   }
   if (code === "ratelimited") return new UserFacingError("Slack is busy. Wait a moment and try again.", 429);
   return new UserFacingError(`Slack could not save that change (${code}). Try again.`, 502);
@@ -89,13 +96,33 @@ async function slackCall<T>(method: string, init: { method: "GET" | "POST"; body
   }
 }
 
-function blankBoard(today: string, error: string | null, warning: string | null = null): TasksBoard {
+const FALLBACK_LISTS: SlackListChoice[] = [
+  { id: AV_TO_DO_LIST_ID, name: AV_TO_DO_LIST_NAME },
+  { id: DEFAULT_LIST_ID, name: "Inbox" },
+  { id: "F0CLV4Q0R32", name: "Client Requests" },
+  { id: "F0CLWU355S4", name: "To Do" },
+  { id: "F0CKKC1SZGF", name: "Team Setup Guide" },
+  { id: "F0CL2KXPPMX", name: "Clients" },
+  { id: "F0CL0HQEQKU", name: "Admin" },
+  { id: "F0CLV4RQVPA", name: "Personal" },
+];
+
+function fallbackLists(): SlackListChoice[] {
+  const lists = FALLBACK_LISTS.map((list) => ({ ...list }));
+  const configured = slackListId();
+  if (!lists.some((list) => list.id === configured)) lists.push({ id: configured, name: "Inbox" });
+  return lists;
+}
+
+function blankBoard(today: string, listId: string, lists: SlackListChoice[], error: string | null, warning: string | null = null): TasksBoard {
+  const name = lists.find((list) => list.id === listId)?.name ?? "Tasks";
   return {
     today,
     demo: false,
     tasks: [],
     members: [],
-    schema: emptySchema(slackListId()),
+    lists,
+    schema: { ...emptySchema(listId), listName: name },
     error,
     warning,
     steps: error || warning ? setupSteps() : [],
@@ -122,9 +149,9 @@ async function writeCache(key: string, value: unknown, ttl: number): Promise<voi
   }
 }
 
-export async function invalidateTaskCache(): Promise<void> {
+export async function invalidateTaskCache(listId = slackListId()): Promise<void> {
   try {
-    await store.del(TASK_CACHE);
+    await store.del(taskCacheKey(listId));
   } catch (error) {
     console.error("Task cache clear skipped", error instanceof Error ? error.message : error);
   }
@@ -137,8 +164,46 @@ type ListPage = {
   response_metadata?: { next_cursor?: string };
 };
 
-async function fetchList(): Promise<{ schema: TaskSchema; tasks: Task[] }> {
-  const listId = slackListId();
+type FilesPage = {
+  ok: true;
+  files?: Array<{ id?: string; title?: string; name?: string; filetype?: string }>;
+  paging?: { pages?: number };
+};
+
+/** Lists this app can already open. files.list is preferred; the known workspace lists are the fallback. */
+export async function listChoices(): Promise<SlackListChoice[]> {
+  if (demoMode() || !token()) return fallbackLists();
+  try {
+    const found: SlackListChoice[] = [];
+    for (let page = 1; page <= 5; page += 1) {
+      const data = await slackCall<FilesPage>("files.list", {
+        method: "GET",
+        query: { types: "lists", count: "100", page: String(page) },
+      });
+      for (const file of data.files ?? []) {
+        const id = file.id?.trim() ?? "";
+        if (!isListId(id) || found.some((list) => list.id === id)) continue;
+        if (file.filetype && file.filetype !== "list") continue;
+        const name = (file.title || file.name || "List").trim() || "List";
+        found.push({ id, name });
+      }
+      const pages = data.paging?.pages ?? 1;
+      if (page >= pages) break;
+    }
+    found.sort((a, b) => a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id));
+    return found.length > 0 ? found : fallbackLists();
+  } catch (error) {
+    console.error("Slack list catalog skipped", error instanceof Error ? error.message : error);
+    return fallbackLists();
+  }
+}
+
+function chooseList(lists: SlackListChoice[], requested?: string | null): string {
+  if (requested && isListId(requested) && lists.some((list) => list.id === requested)) return requested;
+  return preferredListId(lists);
+}
+
+async function fetchList(listId: string): Promise<{ schema: TaskSchema; tasks: Task[] }> {
   const teamId = slackTeamId();
   const items: RawItem[] = [];
   let schema = emptySchema(listId);
@@ -239,10 +304,16 @@ async function members(fresh = false): Promise<Member[]> {
   return loaded;
 }
 
-function withAccess(board: Omit<TasksBoard, "canWrite" | "canAssign" | "members" | "warning" | "steps"> & { warning?: string | null }, people: Member[], warning: string | null): TasksBoard {
-  const canAssign = Boolean(board.schema.assigneeColumnId || board.schema.assigneeFallbackColumnId) && people.some((person) => person.active);
+function withAccess(
+  board: Omit<TasksBoard, "canWrite" | "canAssign" | "members" | "warning" | "steps" | "lists"> & { warning?: string | null },
+  people: Member[],
+  lists: SlackListChoice[],
+  warning: string | null,
+): TasksBoard {
+  const canAssign = Boolean(board.schema.assigneeColumnId || board.schema.assigneeFallbackColumnId || board.schema.assigneeTextColumnId) && people.some((person) => person.active);
   return {
     ...board,
+    lists,
     members: people,
     warning,
     steps: warning ? setupSteps() : [],
@@ -251,15 +322,15 @@ function withAccess(board: Omit<TasksBoard, "canWrite" | "canAssign" | "members"
   };
 }
 
-async function liveBoard(today: string, fresh: boolean): Promise<TasksBoard> {
+async function liveBoard(today: string, fresh: boolean, listId: string, lists: SlackListChoice[]): Promise<TasksBoard> {
   if (!token()) {
-    return blankBoard(today, "Slack is not connected yet. The Inbox list is still the source of truth once the bot can read it.");
+    return blankBoard(today, listId, lists, "Slack is not connected yet. The list is still the source of truth once the bot can read it.");
   }
   try {
-    let loaded = fresh ? null : await readCache<{ schema: TaskSchema; tasks: Task[] }>(TASK_CACHE);
+    let loaded = fresh ? null : await readCache<{ schema: TaskSchema; tasks: Task[] }>(taskCacheKey(listId));
     if (!loaded) {
-      loaded = await fetchList();
-      await writeCache(TASK_CACHE, loaded, TASK_TTL_SECONDS);
+      loaded = await fetchList(listId);
+      await writeCache(taskCacheKey(listId), loaded, TASK_TTL_SECONDS);
     }
     let people: Member[] = [];
     let warning: string | null = null;
@@ -269,11 +340,11 @@ async function liveBoard(today: string, fresh: boolean): Promise<TasksBoard> {
       warning = error instanceof UserFacingError ? error.message : "The people list could not be loaded.";
       console.error("Slack members failed", error instanceof Error ? error.message : error);
     }
-    return withAccess({ today, demo: false, tasks: loaded.tasks, schema: loaded.schema, error: null }, people, warning);
+    return withAccess({ today, demo: false, tasks: loaded.tasks, schema: loaded.schema, error: null }, people, lists, warning);
   } catch (error) {
-    const message = error instanceof UserFacingError ? error.message : "The Inbox list could not be loaded.";
+    const message = error instanceof UserFacingError ? error.message : "That Slack list could not be loaded.";
     console.error("Slack list failed", error instanceof Error ? error.message : error);
-    return blankBoard(today, message);
+    return blankBoard(today, listId, lists, message);
   }
 }
 
@@ -409,27 +480,35 @@ function sampleTasks(today: string, schema: TaskSchema): Task[] {
   ];
 }
 
-async function demoTasks(today: string, schema: TaskSchema): Promise<Task[]> {
-  const cached = await readCache<Task[]>(DEMO_KEY);
+function demoKey(listId: string): string {
+  return `${DEMO_KEY}:${listId}`;
+}
+
+function schemaFor(choice: SlackListChoice): TaskSchema {
+  return { ...sampleSchema(), listId: choice.id, listName: choice.name };
+}
+
+async function demoTasks(today: string, schema: TaskSchema, listId: string): Promise<Task[]> {
+  const cached = await readCache<Task[]>(demoKey(listId));
   if (cached && Array.isArray(cached) && cached.every((item) => item && typeof item.id === "string" && typeof item.title === "string")) {
     return cached;
   }
   const seeded = sampleTasks(today, schema);
-  await writeCache(DEMO_KEY, seeded, 60 * 60 * 24 * 30);
+  await writeCache(demoKey(listId), seeded, 60 * 60 * 24 * 30);
   return seeded;
 }
 
-async function saveDemo(tasks: Task[]): Promise<void> {
-  await store.set(DEMO_KEY, JSON.stringify(tasks));
+async function saveDemo(listId: string, tasks: Task[]): Promise<void> {
+  await store.set(demoKey(listId), JSON.stringify(tasks));
 }
 
-function demoBoard(today: string, tasks: Task[]): TasksBoard {
-  const schema = sampleSchema();
+function demoBoard(today: string, tasks: Task[], schema: TaskSchema, lists: SlackListChoice[]): TasksBoard {
   return {
     today,
     demo: true,
     tasks,
     members: sampleMembers(),
+    lists,
     schema,
     error: null,
     warning: null,
@@ -445,24 +524,63 @@ function assertAssignee(patch: TaskPatch, people: Member[]): void {
   if (!person) throw new UserFacingError("Choose a person from the Slack workspace.");
 }
 
-export async function loadBoard(today: string, options?: { fresh?: boolean }): Promise<TasksBoard> {
-  if (demoMode()) {
-    const schema = sampleSchema();
-    return demoBoard(today, await demoTasks(today, schema));
+/** People column first. The text Assignee mention is separate so a rejected mention does not drop the person. */
+async function saveCells(listId: string, schema: TaskSchema, cells: Record<string, unknown>[]): Promise<void> {
+  const mentionId = schema.assigneeTextColumnId;
+  const mention = mentionId ? cells.filter((cell) => cell.column_id === mentionId) : [];
+  const rest = mentionId ? cells.filter((cell) => cell.column_id !== mentionId) : cells;
+  if (rest.length > 0) {
+    await slackCall("slackLists.items.update", {
+      method: "POST",
+      body: { list_id: listId, cells: rest },
+    });
   }
-  return liveBoard(today, Boolean(options?.fresh));
+  if (mention.length === 0) return;
+  try {
+    await slackCall("slackLists.items.update", {
+      method: "POST",
+      body: { list_id: listId, cells: mention },
+    });
+  } catch (error) {
+    console.error("Assignee mention skipped", error instanceof Error ? error.message : error);
+  }
 }
 
-async function reload(today: string): Promise<TasksBoard> {
-  if (demoMode()) return loadBoard(today);
-  await invalidateTaskCache();
-  return liveBoard(today, true);
+export async function loadBoard(today: string, options?: { fresh?: boolean; listId?: string | null }): Promise<TasksBoard> {
+  const lists = await listChoices();
+  if (options?.listId && isListId(options.listId) && !lists.some((list) => list.id === options.listId)) {
+    throw new UserFacingError("Choose a Slack list this app can open.");
+  }
+  const listId = chooseList(lists, options?.listId);
+  const choice = lists.find((list) => list.id === listId) ?? { id: listId, name: "Tasks" };
+  if (demoMode()) {
+    const schema = schemaFor(choice);
+    return demoBoard(today, await demoTasks(today, schema, listId), schema, lists);
+  }
+  return liveBoard(today, Boolean(options?.fresh), listId, lists);
+}
+
+async function reload(today: string, listId: string): Promise<TasksBoard> {
+  if (demoMode()) return loadBoard(today, { listId });
+  await invalidateTaskCache(listId);
+  const lists = await listChoices();
+  return liveBoard(today, true, listId, lists);
+}
+
+async function openList(today: string, requested: string | null): Promise<TasksBoard> {
+  const lists = await listChoices();
+  if (requested && isListId(requested) && !lists.some((list) => list.id === requested)) {
+    throw new UserFacingError("Choose a Slack list this app can open.");
+  }
+  const listId = chooseList(lists, requested);
+  if (demoMode()) return loadBoard(today, { listId });
+  return liveBoard(today, true, listId, lists);
 }
 
 export async function createTask(today: string, input: NewTaskInput): Promise<TasksBoard> {
+  const current = await openList(today, input.listId);
   if (demoMode()) {
-    const schema = sampleSchema();
-    const tasks = await demoTasks(today, schema);
+    const tasks = current.tasks;
     assertAssignee({ assigneeId: input.assigneeId }, sampleMembers());
     const id = `demo-${randomBytes(6).toString("hex")}`;
     const created: Task = {
@@ -477,12 +595,11 @@ export async function createTask(today: string, input: NewTaskInput): Promise<Ta
       priorityIds: [],
       statusIds: [],
       parentId: null,
-      slackUrl: slackRecordUrl(slackTeamId(), schema.listId, id),
+      slackUrl: slackRecordUrl(slackTeamId(), current.schema.listId, id),
     };
-    await saveDemo([created, ...tasks]);
-    return demoBoard(today, [created, ...tasks]);
+    await saveDemo(current.schema.listId, [created, ...tasks]);
+    return demoBoard(today, [created, ...tasks], current.schema, current.lists);
   }
-  const current = await liveBoard(today, true);
   if (current.error || !current.canWrite) throw new UserFacingError(current.error || "Slack is not ready to add tasks.", 503);
   assertAssignee({ assigneeId: input.assigneeId }, current.members);
   let fields: Record<string, unknown>[];
@@ -492,28 +609,31 @@ export async function createTask(today: string, input: NewTaskInput): Promise<Ta
     if (error instanceof UserFacingError) throw error;
     throw new UserFacingError("That task could not be added.");
   }
-  await slackCall("slackLists.items.create", {
+  const created = await slackCall<{ item?: { id?: string } }>("slackLists.items.create", {
     method: "POST",
     body: { list_id: current.schema.listId, initial_fields: fields },
   });
-  return reload(today);
+  const itemId = created.item?.id;
+  if (itemId && input.assigneeId) {
+    await saveCells(current.schema.listId, current.schema, cellsForUpdate(itemId, current.schema, { assigneeId: input.assigneeId }));
+  }
+  return reload(today, current.schema.listId);
 }
 
-export async function updateTask(today: string, id: string, patch: TaskPatch): Promise<TasksBoard> {
+export async function updateTask(today: string, id: string, patch: TaskPatch, requestedListId?: string | null): Promise<TasksBoard> {
   if (!isTaskId(id)) throw new UserFacingError("That task was not found.", 404);
+  const current = await openList(today, requestedListId ?? null);
   if (demoMode()) {
     if (!id.startsWith("demo-")) throw new UserFacingError("That task was not found.", 404);
-    const schema = sampleSchema();
-    const tasks = await demoTasks(today, schema);
+    const tasks = current.tasks;
     const index = tasks.findIndex((item) => item.id === id);
     if (index < 0) throw new UserFacingError("That task was not found.", 404);
     assertAssignee(patch, sampleMembers());
     const next = tasks.slice();
     next[index] = applyPatch(tasks[index], patch);
-    await saveDemo(next);
-    return demoBoard(today, next);
+    await saveDemo(current.schema.listId, next);
+    return demoBoard(today, next, current.schema, current.lists);
   }
-  const current = await liveBoard(today, false);
   if (current.error || !current.canWrite) throw new UserFacingError(current.error || "Slack is not ready to edit tasks.", 503);
   if (!current.tasks.some((item) => item.id === id)) throw new UserFacingError("That task was not found.", 404);
   assertAssignee(patch, current.members);
@@ -524,9 +644,6 @@ export async function updateTask(today: string, id: string, patch: TaskPatch): P
     if (error instanceof UserFacingError) throw error;
     throw new UserFacingError("That change could not be saved.");
   }
-  await slackCall("slackLists.items.update", {
-    method: "POST",
-    body: { list_id: current.schema.listId, cells },
-  });
-  return reload(today);
+  await saveCells(current.schema.listId, current.schema, cells);
+  return reload(today, current.schema.listId);
 }
