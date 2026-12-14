@@ -239,11 +239,36 @@ test("new tasks send the assignee to the people column and the text assignee col
   assert.equal(fields.some((field) => field.column_id === "ColAssignText"), false);
   const written = cellsForUpdate("RecTASK0003", resolved, { assigneeId: "U0CN0ULUC3G" });
   const text = written.find((field) => field.column_id === "ColAssignText");
-  assert.match(JSON.stringify(text?.rich_text), /<@U0CN0ULUC3G>/);
+  assert.deepEqual(text?.rich_text, [
+    {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [{ type: "user", user_id: "U0CN0ULUC3G" }],
+        },
+      ],
+    },
+  ]);
+  const cleared = cellsForUpdate("RecTASK0003", resolved, { assigneeId: null });
+  const clearedText = cleared.find((field) => field.column_id === "ColAssignText");
+  assert.deepEqual(clearedText?.rich_text, [
+    { type: "rich_text", elements: [{ type: "rich_text_section", elements: [] }] },
+  ]);
   const mentioned = parseItem(
     {
       id: "RecTASK0003",
-      fields: [{ column_id: "ColAssignText", text: "Help <@U0CN0ULUC3G> this week" }],
+      fields: [
+        {
+          column_id: "ColAssignText",
+          rich_text: [
+            {
+              type: "rich_text",
+              elements: [{ type: "rich_text_section", elements: [{ type: "user", user_id: "U0CN0ULUC3G" }] }],
+            },
+          ],
+        },
+      ],
     },
     resolved,
     "T08L8K3088L",
