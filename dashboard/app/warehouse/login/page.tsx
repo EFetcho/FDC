@@ -51,7 +51,7 @@ export default async function WarehouseLoginPage({ searchParams }: { searchParam
           <img className="logo" src="/brand/logo" alt="FDC Event Technology" />
           <h1>Warehouse</h1>
           <p className="lead">
-            Jobs, pulls, returns, and RFID tags. Sign in with Google. Accounts on {domains.map((domain) => `@${domain}`).join(" and ")} can enter. An admin sets the Warehouse role on CRM Settings.
+            Jobs, pulls, returns, and assets. Sign in with Google. Accounts on {domains.map((domain) => `@${domain}`).join(" and ")} can enter. An admin sets the Warehouse role on CRM Settings.
           </p>
           {error ? <p className="error">{error}</p> : null}
           {demo ? (
