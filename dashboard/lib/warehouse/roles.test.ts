@@ -80,7 +80,7 @@ test("warehouse roles from the small team key match the full CRM record", async 
     assert.equal(resolveRole(OCHOA, fromKey), "WAREHOUSE");
     assert.equal(resolveRole(ERIC, fromKey), "SALES");
     assert.equal(hasPermission({ email: NIX, role: resolveRole(NIX, fromKey) }, WAREHOUSE_LASSO_WRITE), true);
-    assert.equal(hasPermission({ email: OCHOA, role: resolveRole(OCHOA, fromKey) }, WAREHOUSE_LASSO_WRITE), false);
+    assert.equal(hasPermission({ email: OCHOA, role: resolveRole(OCHOA, fromKey) }, WAREHOUSE_LASSO_WRITE), true);
     assert.equal(hasPermission({ email: JORDAN, role: resolveRole(JORDAN, fromKey) }, CRM_PL_VIEW), true);
     assert.equal(hasPermission({ email: ALEX, role: resolveRole(ALEX, fromKey) }, CRM_PL_VIEW), false);
 

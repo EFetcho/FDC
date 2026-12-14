@@ -80,7 +80,7 @@ Lasso nx/v1 accepts and returns `manufacturer_serial_number` (a nullable string)
 
 `LASSO_WRITES_ENABLED` defaults off. A live confirm needs that flag and `warehouse.lasso.write` for the signed-in person. Otherwise confirm is a dry run: it shows the PATCH url and JSON body and does not call Lasso. The low-level PATCH still refuses when the flag is off. The write fields are `manufacturer_serial_number` and `asset_serial_code`. Override the serial name with `LASSO_SERIAL_FIELD` if a test write shows a different name.
 
-`warehouse.lasso.write` is granted to owner emails and to nix@firstduecom.com. The warehouse role does not get it, so other warehouse accounts stay on dry run while the flag is on. The banner on `/warehouse/rfid` follows the signed-in person. The sheet log's `lasso_write` column is `live` only for a change that was actually sent by someone who may write. Development and tests do not set this flag.
+`warehouse.lasso.write` is granted to owner emails and to nix@firstduecom.com and ochoa@firstduecom.com. The warehouse role does not get it, so other warehouse accounts stay on dry run while the flag is on. The banner on `/warehouse/rfid` follows the signed-in person. The sheet log's `lasso_write` column is `live` only for a change that was actually sent by someone who may write. Development and tests do not set this flag.
 
 ```
 LASSO_WRITES_ENABLED=true

@@ -43,7 +43,8 @@ export function companySignInAddress(email: string): string | null {
 /**
  * Named permissions. crm.pl.view is per-project profit and loss.
  * It is granted to the owner and to the Sales role, not to a list of people.
- * warehouse.lasso.write is a live barcode-to-RFID write. Owners, plus one email.
+ * warehouse.lasso.write is a live barcode-to-RFID write. Owners, plus
+ * nix@firstduecom.com and ochoa@firstduecom.com.
  * The warehouse role does not receive it.
  */
 export const CRM_PL_VIEW = "crm.pl.view" as const;
@@ -60,7 +61,7 @@ export type PermissionGrant = {
 
 export const PERMISSION_GRANTS: Record<NamedPermission, PermissionGrant> = {
   [CRM_PL_VIEW]: { owners: true, roles: ["SALES"] },
-  [WAREHOUSE_LASSO_WRITE]: { owners: true, roles: [], emails: ["nix@firstduecom.com"] },
+  [WAREHOUSE_LASSO_WRITE]: { owners: true, roles: [], emails: ["nix@firstduecom.com", "ochoa@firstduecom.com"] },
 };
 
 export type PermissionSubject = {
