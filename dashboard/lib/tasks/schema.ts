@@ -454,8 +454,20 @@ export function parseItem(item: RawItem, schema: TaskSchema, teamId: string): Ta
   };
 }
 
+/** Slack renders a person when the rich text element is type "user", not a literal <@U…> string. */
 export function assigneeMentionBlocks(userId: string | null): unknown[] {
-  return richTextBlocks(userId ? `<@${userId}>` : "");
+  if (!userId) return richTextBlocks("");
+  return [
+    {
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [{ type: "user", user_id: userId }],
+        },
+      ],
+    },
+  ];
 }
 
 export function richTextBlocks(text: string): unknown[] {
