@@ -59,7 +59,7 @@ export default function WarehouseChrome({
           <div className="wh-drawer" id="warehouse-menu">
             <p className="quiet">{who}</p>
             <Link href="/warehouse" onClick={() => setOpen(false)}>Jobs</Link>
-            <Link href="/warehouse/rfid" onClick={() => setOpen(false)}>RFID transition</Link>
+            <Link href="/warehouse/assets" onClick={() => setOpen(false)}>Assets</Link>
             {showTasks ? <Link href="/tasks" onClick={() => setOpen(false)}>Tasks</Link> : null}
             {showOps ? <Link href="/">Operations</Link> : null}
             {showOps ? <Link href="/crm">Sales CRM</Link> : null}

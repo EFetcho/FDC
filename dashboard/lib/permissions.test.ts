@@ -98,7 +98,7 @@ test("Nix's menu is warehouse and tasks, without quotes or the rest of the dashb
 });
 
 test("a finished Nix session is blocked from every other page and API", () => {
-  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/159330", "/api/warehouse/refresh", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
+  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/assets", "/warehouse/159330", "/api/warehouse/refresh", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
   for (const path of allow) {
     assert.equal(limitedMiddlewareDecision(path, "full", NIX).type, "next", path);
   }
