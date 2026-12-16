@@ -90,9 +90,23 @@ RF power (Low, Medium, High) is at the top of this task. Low only reads what is 
 
 ### Item lookup
 
-`?mode=lookup`. Read only. Scan or type one tag or barcode. The screen shows the item name, asset tag (Mfr Serial Number), RFID code, status, and warehouse when those fields are on the serialized item.
+`?mode=lookup`. Read only. One box takes a barcode, an RFID tag, or an asset tag / old barcode. A keyboard-wedge scan submits by itself. Typing still needs Enter or **Look up**. This does not change Lasso.
 
-The lookup is `GET serialized_items?asset_serial_code=`. If that misses, and this is a lookup or a Find target rather than an identification burst, one more GET tries `manufacturer_serial_number`. A row counts only when that field matches exactly. If the first page is full and not every row matches, the filter was ignored and the tag is treated as not found. Identification scan does not make that second call.
+The current barcode or RFID tag is `GET serialized_items?asset_serial_code=`. A row counts when `asset_serial_code` matches, ignoring case and surrounding spaces. A 24-character hex serial is labeled "Matched RFID tag". Any other current serial is "Matched barcode".
+
+Lasso nx/v1 is not used as a partial search on `manufacturer_serial_number`. The exact query is already untrusted: a full page that is not all exact matches means the filter was ignored (`matchingAssetTags`). An unauthenticated GET of `/serialized_items` from this environment is HTTP 403 from the load balancer, so a contains or `search` parameter could not be confirmed on a live body. Item lookup does not send `manufacturer_serial_number`, `__icontains`, or `search`.
+
+The manufacturer serial is matched from a slim index. The server pages `GET serialized_items?page_size=100`, follows `next` or `page`, and stores that index in Upstash for 2 minutes (`warehouse:lasso:serialized-lookup:v1`). A later lookup in that window reads the cache instead of scanning again. Paging stops after 250 pages. Past that, the screen says the list is too long, unless the current barcode or RFID tag already matched. Each hit is read again with `GET serialized_items/{id}` and kept only when that record still matches. Find it and identification scan do not use this index.
+
+A manufacturer serial matches when the search is trimmed and compared without regard to case:
+
+- The whole value equals the search. That is the asset tag #, or an old barcode saved by itself. The card says "Matched Mfr Serial Number".
+- The first space-separated word equals the search. RFID conversion writes the old barcode that way (`012345 Old tag 77`). The card says "Matched old barcode in Mfr Serial Number".
+- A later whole word equals the search. The card says "Matched a word in Mfr Serial Number".
+
+A piece of a word does not count. On one item, a current serial match wins over a manufacturer-serial match.
+
+One match shows the item name, asset tag, RFID code, status, and warehouse, plus which field matched. Several matches are listed. Tap one to open that card. **Other matches** returns to the list. Nothing matched says "Nothing matches that code."
 
 **Scan another** clears the card. **Find it** opens Find it for that item's RFID code, or for its asset serial when it has no RFID.
 
@@ -102,7 +116,7 @@ Order lines are shown only when the serialized item record itself includes them 
 
 `?mode=find`. Read only. Pick a target by scanning or typing its asset tag or RFID code, or by tapping **Find** / **Find it** on Identification scan or Item lookup. The target is the `target` query, so the link can be shared. **Pick another** clears it.
 
-Each time the wand's text contains that tag, the screen flashes and plays a short beep. Other tags in the burst are ignored. There is no Lasso call on those hits. The first lookup is the same read as Item lookup.
+Each time the wand's text contains that tag, the screen flashes and plays a short beep. Other tags in the burst are ignored. There is no Lasso call on those hits. The first lookup is still `GET serialized_items?asset_serial_code=`, then one exact `manufacturer_serial_number` check. A full page that is not all exact matches is treated as not found. Find it does not use Item lookup's old-barcode word match.
 
 #### How close the tag is
 

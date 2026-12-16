@@ -46,6 +46,59 @@ function asItem(value: unknown): AssetItem | null {
   };
 }
 
+export type LookupCard = { item: AssetItem; matched: string };
+
+export type ItemLookupResult =
+  | { ok: true; unknown: true; message: string }
+  | { ok: true; unknown: false; matches: LookupCard[]; total: number }
+  | { ok: false; transient: boolean; message: string };
+
+function asMatch(value: unknown): LookupCard | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const item = asItem(row.item);
+  const matched = typeof row.matched === "string" ? row.matched.trim() : "";
+  if (!item || !matched) return null;
+  return { item, matched };
+}
+
+/** GET only. Item lookup. Identification and Find it keep fetchAssetRead. */
+export async function fetchItemLookup(code: string): Promise<ItemLookupResult> {
+  let response: Response;
+  try {
+    const params = new URLSearchParams({ code });
+    response = await fetch(`/api/warehouse/assets/lookup?${params.toString()}`, { cache: "no-store" });
+  } catch (error) {
+    return {
+      ok: false,
+      transient: true,
+      message: error instanceof Error ? error.message : "That read did not finish.",
+    };
+  }
+  const body = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    unknown?: boolean;
+    message?: string;
+    error?: string;
+    total?: number;
+    matches?: unknown;
+    asset?: { productName?: string };
+  };
+  if (response.ok && body.unknown === true) {
+    return { ok: true, unknown: true, message: body.message?.trim() || "Nothing matches that code." };
+  }
+  if (response.ok && body.ok === true && Array.isArray(body.matches)) {
+    const matches = body.matches.map(asMatch).filter((match): match is LookupCard => Boolean(match));
+    const total = typeof body.total === "number" && body.total >= matches.length ? body.total : matches.length;
+    if (matches.length === 0) {
+      return { ok: true, unknown: true, message: "Nothing matches that code." };
+    }
+    return { ok: true, unknown: false, matches, total };
+  }
+  const outcome: ReadOutcome = outcomeFromLookup(response.status, body, code);
+  return { ok: false, transient: outcome.transient, message: outcome.message };
+}
+
 /** GET only. Identification leaves matchTag off so each tag is one asset-serial lookup. */
 export async function fetchAssetRead(code: string, matchTag: boolean): Promise<AssetReadResult> {
   let response: Response;
