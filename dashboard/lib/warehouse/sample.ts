@@ -119,6 +119,21 @@ export function sampleAssets(): SampleAsset[] {
     { id: "sample-onorder", product_name: "Mackie DL32R", asset_serial_code: "FD-ORDER-1", status: "Available", order_id: 4502 },
     { id: "sample-dup-a", product_name: "Duplex mic A", asset_serial_code: "FD-DUP", status: "Available" },
     { id: "sample-dup-b", product_name: "Duplex mic B", asset_serial_code: "FD-DUP", status: "Available" },
+    {
+      id: "sample-converted",
+      product_name: "Converted wedge",
+      asset_serial_code: "E280116060000209A1B2C3D6",
+      status: "Available",
+      manufacturer_serial_number: "012345 Old tag 77",
+      warehouse_name: "Main shop",
+    },
+    {
+      id: "sample-converted-b",
+      product_name: "Second wedge",
+      asset_serial_code: "FD-OLD-2",
+      status: "Out",
+      manufacturer_serial_number: "77 spare tag",
+    },
   ];
 }
 

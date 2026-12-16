@@ -5,6 +5,7 @@ import { appendChange, loadChanges, markUndone, type RfidChange } from "./change
 import { lassoBase, lassoConfigured, lassoList, lassoRequest, lassoWritesEnabledFor, serialField } from "./lasso";
 import {
   assessAsset,
+  assetIdFrom,
   assetView,
   describeProduct,
   isEpc,
@@ -26,8 +27,9 @@ import {
   type SavedFields,
 } from "./rfid";
 import { itemFacts, listenCodeFor, matchingAssetTags, preferFacts, type ItemOrder } from "./item-facts";
+import { collectLookupMatches, loadLookupIndex, matchKindFor, LOOKUP_MATCH_LIMIT, type LookupDeps } from "./item-lookup";
 import { displayStatus } from "./identify";
-import { findSampleAssets, findSampleByAssetTag, sampleLookup, sampleTagTaken } from "./sample";
+import { findSampleAssets, findSampleByAssetTag, sampleAssets, sampleLookup, sampleTagTaken } from "./sample";
 import { scheduleRfidSheetLog, sheetLogFromChange } from "./sheet-log";
 
 export type Actor = { email: string; name: string };
@@ -38,8 +40,8 @@ function serialMatches(record: Record<string, unknown>, code: string): boolean {
   return serial === code.trim().toLowerCase();
 }
 
-async function liveMatches(code: string): Promise<Record<string, unknown>[]> {
-  const rows = await lassoList("/serialized_items", { asset_serial_code: code.trim() });
+async function liveMatches(code: string, deps?: LookupDeps): Promise<Record<string, unknown>[]> {
+  const rows = await lassoList("/serialized_items", { asset_serial_code: code.trim() }, deps);
   const records = rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row));
   const matched = records.filter((row) => serialMatches(row, code));
   if (matched.length > 0) return matched;
@@ -200,10 +202,11 @@ export type AssetRead =
   | { ok: false; unknown: boolean; message: string };
 
 /**
- * Read one serialized item for identification, lookup, and find.
+ * Read one serialized item for identification and find.
  * Same asset_serial_code GET as a pull scan. Does not apply conversion rules,
  * so an RFID serial that is already converted still comes back.
  * matchTag also tries manufacturer_serial_number, and only keeps an exact match.
+ * Item lookup uses lookupSerializedItems instead.
  */
 export async function readSerializedItem(code: string, options?: { matchTag?: boolean }): Promise<AssetRead> {
   const trimmed = code.trim();
@@ -223,38 +226,138 @@ export async function readSerializedItem(code: string, options?: { matchTag?: bo
   }
   const record = matches[0];
   if (!record) return { ok: false, unknown: false, message: "That asset record is missing an id." };
+  const item = await presentRead(record, trimmed);
+  if (!item) return { ok: false, unknown: false, message: "That asset record is missing an id." };
+  return { ok: true, item };
+}
+
+export type LookupCard = {
+  item: ReadItem;
+  matched: string;
+};
+
+export type ItemLookupResult =
+  | { ok: true; matches: LookupCard[]; total: number }
+  | { ok: false; unknown: boolean; message: string };
+
+/**
+ * Item lookup. GET only.
+ * Current barcode or RFID comes from asset_serial_code.
+ * Manufacturer serial, including an old barcode stored in that field, comes from
+ * a short-lived cached page of serialized items. Find and identify do not call this.
+ */
+export async function lookupSerializedItems(code: string, deps?: LookupDeps): Promise<ItemLookupResult> {
+  const trimmed = code.trim();
+  if (!trimmed || trimmed.length > 80 || /[\r\n]/.test(trimmed)) {
+    return { ok: false, unknown: false, message: "Enter a barcode, or scan one." };
+  }
+  const records = lassoConfigured() ? await lookupRecords(trimmed, deps) : sampleAssets();
+  const hits = collectLookupMatches(records, trimmed);
+  if (hits.length === 0) return { ok: false, unknown: true, message: "Nothing matches that code." };
+  const chosen = hits.slice(0, LOOKUP_MATCH_LIMIT);
+  const byId = new Map(records.flatMap((record) => {
+    const id = assetIdFrom(record);
+    return id ? [[id, record] as const] : [];
+  }));
+  const matches = (await mapPool(chosen, 4, async (hit) => {
+    const record = byId.get(hit.id);
+    if (!record) return null;
+    const detail = await readDetail(hit.id, deps);
+    const source = withDetail(record, detail);
+    const fresh = matchKindFor(source, trimmed);
+    if (!fresh) return null;
+    const item = await presentRead(record, trimmed, deps, detail);
+    if (!item) return null;
+    return { item, matched: fresh.label };
+  })).filter((match): match is LookupCard => Boolean(match));
+  if (matches.length === 0) return { ok: false, unknown: true, message: "Nothing matches that code." };
+  return { ok: true, matches, total: hits.length };
+}
+
+async function lookupRecords(code: string, deps?: LookupDeps): Promise<Record<string, unknown>[]> {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const row of await liveMatches(code, deps)) {
+    const id = assetIdFrom(row);
+    if (!id || !matchKindFor(row, code)) continue;
+    byId.set(id, row);
+  }
+  try {
+    const index = await loadLookupIndex(deps);
+    for (const row of index) {
+      if (byId.has(row.id)) continue;
+      const stub: Record<string, unknown> = {
+        id: row.id,
+        asset_serial_code: row.asset_serial_code,
+        manufacturer_serial_number: row.manufacturer_serial_number,
+      };
+      if (!matchKindFor(stub, code)) continue;
+      byId.set(row.id, stub);
+    }
+  } catch (error) {
+    if (byId.size === 0) throw error;
+  }
+  return [...byId.values()];
+}
+
+async function readDetail(id: string, deps?: LookupDeps): Promise<unknown | null> {
+  if (!lassoConfigured()) return null;
+  try {
+    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(id)}`, { method: "GET" }, deps);
+    if (page.status >= 200 && page.status < 300) {
+      const rows = matchRecords(page.body);
+      return rows[0] ?? page.body;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function withDetail(record: Record<string, unknown>, detail: unknown): Record<string, unknown> {
+  const row = asProduct(detail);
+  if (!row) return record;
+  return { ...record, ...row };
+}
+
+async function presentRead(
+  record: Record<string, unknown>,
+  scanned: string,
+  deps?: LookupDeps,
+  detail?: unknown | null,
+): Promise<ReadItem | null> {
   const preliminary = assetView(record);
-  if (!preliminary) return { ok: false, unknown: false, message: "That asset record is missing an id." };
-  let detail: unknown = null;
-  if (lassoConfigured()) {
-    try {
-      const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(preliminary.id)}`, { method: "GET" });
-      if (page.status >= 200 && page.status < 300) {
-        const rows = matchRecords(page.body);
-        detail = rows[0] ?? page.body;
-      }
-    } catch {
-      detail = null;
+  if (!preliminary) return null;
+  const resolved = detail === undefined ? await readDetail(preliminary.id, deps) : detail;
+  const view = (await namedAsset(record, resolved)) ?? preliminary;
+  const detailRecord = asProduct(resolved);
+  const facts = preferFacts(detailRecord ? itemFacts(detailRecord) : itemFacts({}), itemFacts(record));
+  const serial = view.serial || scanned;
+  return {
+    id: view.id,
+    productName: view.productName,
+    productDetail: view.productDetail,
+    serial,
+    assetTag: facts.assetTag,
+    status: displayStatus(view.status),
+    warehouse: facts.warehouse,
+    orders: facts.orders,
+    listenCode: listenCodeFor(serial, scanned),
+  };
+}
+
+async function mapPool<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  async function worker(): Promise<void> {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await run(items[index] as T);
     }
   }
-  const view = (await namedAsset(record, detail)) ?? preliminary;
-  const detailRecord = asProduct(detail);
-  const facts = preferFacts(detailRecord ? itemFacts(detailRecord) : itemFacts({}), itemFacts(record));
-  const serial = view.serial || trimmed;
-  return {
-    ok: true,
-    item: {
-      id: view.id,
-      productName: view.productName,
-      productDetail: view.productDetail,
-      serial,
-      assetTag: facts.assetTag,
-      status: displayStatus(view.status),
-      warehouse: facts.warehouse,
-      orders: facts.orders,
-      listenCode: listenCodeFor(serial, trimmed),
-    },
-  };
+  const workers = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return results;
 }
 
 async function readMatches(code: string, matchTag: boolean): Promise<Record<string, unknown>[]> {

@@ -16,7 +16,7 @@ const TASKS: { mode: Mode; title: string; detail: string; needsAdd?: boolean }[]
   { mode: "convert", title: "RFID conversion", detail: "Scan one barcode, then the new tag." },
   { mode: "add", title: "Add asset", detail: "Add a new unit to an item.", needsAdd: true },
   { mode: "identify", title: "Identification scan", detail: "See what is in a case." },
-  { mode: "lookup", title: "Item lookup", detail: "Look up one tag or barcode." },
+  { mode: "lookup", title: "Item lookup", detail: "Look up a barcode, RFID tag, or asset tag." },
   { mode: "find", title: "Find it", detail: "Home in on one tag." },
 ];
 
