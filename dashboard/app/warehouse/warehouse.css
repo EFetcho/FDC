@@ -176,7 +176,7 @@ a.wh-go, a.wh-secondary {
   margin: 8px 0;
 }
 
-.wh-tabs a, .wh-tabs button, .wh-tabs span, .wh-chip, .wh-refresh {
+.wh-tabs a, .wh-tabs button, .wh-tabs span, .wh-scope a, .wh-scope span, .wh-chip, .wh-refresh {
   min-height: 52px;
   border-radius: 14px;
   border: 1px solid var(--line);
@@ -191,7 +191,7 @@ a.wh-go, a.wh-secondary {
   padding: 8px 12px;
 }
 
-.wh-tabs a[aria-current="page"], .wh-tabs button[aria-current="page"], .wh-tabs span[aria-current="page"], .wh-chip[aria-pressed="true"] {
+.wh-tabs a[aria-current="page"], .wh-tabs button[aria-current="page"], .wh-tabs span[aria-current="page"], .wh-scope a[aria-current="page"], .wh-scope span[aria-current="page"], .wh-chip[aria-pressed="true"] {
   background: var(--btn-bg);
   color: var(--btn-ink);
   border-color: transparent;
@@ -202,6 +202,20 @@ a.wh-go, a.wh-secondary {
   grid-template-columns: 1fr auto;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+.wh-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wh-scope-note {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
 }
 
 .wh-updated { margin: 4px 0 10px; color: var(--muted); font-size: 14px; }
@@ -242,6 +256,11 @@ a.wh-go, a.wh-secondary {
 
 .wh-card time { color: var(--muted); font-size: 16px; }
 
+.wh-card.unconfirmed {
+  border-color: var(--warn-line);
+  background: color-mix(in srgb, var(--warn-bg) 70%, var(--card));
+}
+
 .wh-status {
   justify-self: start;
   border-radius: 999px;
@@ -252,6 +271,11 @@ a.wh-go, a.wh-secondary {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 4px 8px;
+}
+
+.wh-status.unconfirmed {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 
 .wh-pull {

@@ -8,6 +8,7 @@ import { warehouseMenu } from "../../../../lib/warehouse/access";
 import { requireWarehousePage } from "../../../../lib/warehouse/guard";
 import { loadJob } from "../../../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../../../lib/warehouse/lasso";
+import { jobListPath, jobPagePath, jobScopeFromParam } from "../../../../lib/warehouse/job-links";
 import { includeStatus } from "../../../../lib/warehouse/orders";
 import { buildPullView, createSheet, sheetLinesFromGroups } from "../../../../lib/warehouse/pull-sheet";
 import { readSheet, saveSheet } from "../../../../lib/warehouse/pull-store";
@@ -19,16 +20,17 @@ export default async function WarehouseSheetPage({
   searchParams,
 }: {
   params: Promise<{ orderId: string }>;
-  searchParams: Promise<{ kind?: string }>;
+  searchParams: Promise<{ kind?: string; quoting?: string }>;
 }) {
   const viewer = await requireWarehousePage();
   const menu = warehouseMenu(viewer);
   const { orderId } = await params;
   const query = await searchParams;
   const kind = query.kind === "return" ? "return" : "pull";
+  const scope = jobScopeFromParam(query.quoting);
   const [job, existing] = await Promise.all([loadJob(orderId), readSheet(orderId, kind)]);
   if (!job) notFound();
-  if (!menu.quotes && !includeStatus(job.order.statusId, false)) notFound();
+  if (!menu.quotes && !includeStatus(job.order.statusId, true)) notFound();
 
   let sheet = existing;
   if (!sheet) {
@@ -53,9 +55,9 @@ export default async function WarehouseSheetPage({
       title={`${word} sheet`}
     >
       <p className="wh-lead">
-        <Link href="/warehouse">Jobs</Link>
+        <Link href={jobListPath(kind, scope)}>Jobs</Link>
         {" · "}
-        <Link href={`/warehouse/${orderId}?kind=${kind}`}>{title}</Link>
+        <Link href={jobPagePath(orderId, kind, scope, false)}>{title}</Link>
       </p>
       <RfPower compact profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       <PullSheet orderId={orderId} kind={kind} initial={view} />

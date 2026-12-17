@@ -125,6 +125,47 @@ test("visible jobs are the only names looked up, and those lookups overlap", () 
     }
   }));
 
+test("All includes unconfirmed quotes and still drops completed and cancelled", () =>
+  solo(async () => {
+    const previous = process.env.LASSO_API_KEY;
+    process.env.LASSO_API_KEY = "test-key";
+    const rows = [
+      rawOrder("1", "8101", ORDER_STATUS.confirmed, TODAY),
+      rawOrder("q1", "8201", ORDER_STATUS.quoting, TODAY),
+      rawOrder("c1", "8301", ORDER_STATUS.cancelled, TODAY),
+      rawOrder("d1", "8401", ORDER_STATUS.completed, TODAY),
+    ];
+    const urls: string[] = [];
+    try {
+      await clearOrderCache();
+      await forgetNames(["8101", "8201", "8301", "8401"]);
+      const list = await loadJobList("pull", true, false, {
+        now: () => NOW,
+        list: async (path) => (path === "/orders" ? rows : []),
+        get: async (url) => {
+          urls.push(url);
+          const id = url.split("/").pop() ?? "";
+          return { status: 200, body: { name: `Event ${id}`, client: { id: 7, name: "Named Client" } } };
+        },
+        defer: () => undefined,
+      });
+      const shown = list.groups.flatMap((group) => group.jobs);
+      assert.deepEqual(
+        shown.map((job) => job.orderId).sort(),
+        ["1", "q1"],
+      );
+      assert.equal(shown.find((job) => job.orderId === "1")?.statusLabel, "Confirmed");
+      assert.equal(shown.find((job) => job.orderId === "q1")?.statusLabel, "Quoting");
+      assert.equal(shown.find((job) => job.orderId === "q1")?.statusId, ORDER_STATUS.quoting);
+      assert.equal(urls.some((url) => url.endsWith("/events/8201")), true);
+      assert.equal(urls.some((url) => url.endsWith("/events/8301")), false);
+      assert.equal(urls.some((url) => url.endsWith("/events/8401")), false);
+    } finally {
+      await clearOrderCache();
+      restore("LASSO_API_KEY", previous);
+    }
+  }));
+
 test("a saved job list returns immediately and one refresh runs behind it", () =>
   solo(async () => {
     const previous = process.env.LASSO_API_KEY;

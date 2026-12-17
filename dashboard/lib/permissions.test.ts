@@ -82,11 +82,12 @@ test("Nix cannot open financials even if his email is added to CRM_ADMIN_EMAILS"
   else process.env.CRM_ADMIN_EMAILS = previous;
 });
 
-test("Nix's menu is warehouse and tasks, without quotes or the rest of the dashboard", () => {
+test("Nix's menu is warehouse and tasks, without the rest of the dashboard", () => {
   const menu = warehouseMenu({ email: NIX, role: "SALES", demo: false });
   assert.equal(menu.showOps, false);
   assert.equal(menu.showFinance, false);
   assert.equal(menu.showTasks, true);
+  // This flag no longer hides the job list. Confirmed / All is a read on that page for every warehouse sign-in.
   assert.equal(menu.quotes, false);
   assert.equal(menu.signOutOps, true);
   assert.equal(menu.accountTitle, "Senior Event Technician");

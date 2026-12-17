@@ -8,7 +8,7 @@ import { lassoAuthorization, lassoRequest, lassoWritesEnabled, lassoWritesEnable
 import { PERMISSION_GRANTS, WAREHOUSE_LASSO_WRITE, hasPermission, CRM_PL_VIEW } from "../permissions.ts";
 import { attachEvents, readClientName, readEventInfo } from "./events.ts";
 import { applyStartToggle } from "./starts.ts";
-import { groupJobs, includeStatus, jobCards, normalizeOrder, ORDER_STATUS } from "./orders.ts";
+import { groupJobs, includeStatus, jobCards, listStatusLabel, normalizeOrder, ORDER_STATUS } from "./orders.ts";
 import { parseDwResult, powerIntent } from "./rf-power.ts";
 import { zonedDateTime } from "../time.ts";
 import {
@@ -266,7 +266,12 @@ test("orders keep confirmed work and drop completed and cancelled", () => {
   assert.equal(pulls[0]?.bucket, "today");
   assert.match(pulls[0]?.whenLabel ?? "", /Prep/);
   const withQuotes = jobCards(orders, "pull", true, today);
-  assert.equal(withQuotes.some((job) => job.name === "Botanical"), true);
+  const botanical = withQuotes.find((job) => job.name === "Botanical");
+  assert.equal(botanical?.statusId, ORDER_STATUS.quoting);
+  assert.equal(botanical?.statusLabel, "Quoting");
+  assert.equal(listStatusLabel(ORDER_STATUS.quoting), "Unconfirmed");
+  assert.equal(listStatusLabel(ORDER_STATUS.confirmed), "Confirmed");
+  assert.equal(withQuotes.some((job) => job.statusId === ORDER_STATUS.completed || job.statusId === ORDER_STATUS.cancelled), false);
   const returns = groupJobs(jobCards(orders, "return", false, today));
   assert.equal(returns[0]?.id, "tomorrow");
   assert.equal(returns[0]?.jobs[0]?.name, "Parkview Summit");

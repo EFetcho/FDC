@@ -10,7 +10,8 @@ import { warehouseMenu } from "../../../lib/warehouse/access";
 import { requireWarehousePage } from "../../../lib/warehouse/guard";
 import { loadJob } from "../../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../../lib/warehouse/lasso";
-import { includeStatus, statusLabel, whenLabel } from "../../../lib/warehouse/orders";
+import { jobListPath, jobScopeFromParam } from "../../../lib/warehouse/job-links";
+import { includeStatus, listStatusLabel, ORDER_STATUS, whenLabel } from "../../../lib/warehouse/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -19,21 +20,24 @@ export default async function WarehouseJobPage({
   searchParams,
 }: {
   params: Promise<{ orderId: string }>;
-  searchParams: Promise<{ kind?: string }>;
+  searchParams: Promise<{ kind?: string; quoting?: string }>;
 }) {
   const viewer = await requireWarehousePage();
   const menu = warehouseMenu(viewer);
   const { orderId } = await params;
   const query = await searchParams;
+  const scope = jobScopeFromParam(query.quoting);
+  const kind = query.kind === "return" ? "return" : "pull";
   const [job, pullSheet, returnSheet] = await Promise.all([
     loadJob(orderId),
     readSheet(orderId, "pull"),
     readSheet(orderId, "return"),
   ]);
   if (!job) notFound();
-  if (!menu.quotes && !includeStatus(job.order.statusId, false)) notFound();
+  if (!menu.quotes && !includeStatus(job.order.statusId, true)) notFound();
   const today = dateKey(new Date());
-  const from = query.kind === "return" ? "Returns" : "Pulls";
+  const from = kind === "return" ? "Returns" : "Pulls";
+  const unconfirmed = job.order.statusId === ORDER_STATUS.quoting;
 
   return (
     <WarehouseChrome
@@ -49,13 +53,13 @@ export default async function WarehouseJobPage({
       title={job.order.eventName || job.order.name}
     >
       <p className="wh-lead">
-        <Link href="/warehouse">Jobs</Link>
+        <Link href={jobListPath(kind, scope)}>Jobs</Link>
         {" · "}
         {from}
       </p>
       <RfPower compact profile={process.env.DATAWEDGE_PROFILE?.trim() || RF_POWER.profile} />
       <section className="wh-asset">
-        <span className="wh-status">{statusLabel(job.order.statusId)}</span>
+        <span className={unconfirmed ? "wh-status unconfirmed" : "wh-status"}>{listStatusLabel(job.order.statusId)}</span>
         <h2>{job.order.eventName || job.order.name}</h2>
         {job.order.eventName && job.order.eventName !== job.order.name ? <p>{job.order.name}</p> : null}
         <p>{job.order.client}</p>
@@ -67,6 +71,7 @@ export default async function WarehouseJobPage({
         orderId={job.order.id}
         pullProgress={pullSheet?.status ?? null}
         returnProgress={returnSheet?.status ?? null}
+        scope={scope}
       />
       <div className="wh-lines">
         {job.groups.length === 0 ? <p className="empty">No line items on this order.</p> : null}
