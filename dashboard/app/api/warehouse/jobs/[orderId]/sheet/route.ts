@@ -12,11 +12,11 @@ import {
   pauseSheet,
   resumeSheet,
   setAddResult,
-  sheetLinesFromGroups,
   type PullSheet,
   type SheetActor,
 } from "../../../../../../lib/warehouse/pull-sheet";
 import { readSheet, saveSheet } from "../../../../../../lib/warehouse/pull-store";
+import { sheetLinesForGroups } from "../../../../../../lib/warehouse/scan-catalog";
 import { identifyForPull } from "../../../../../../lib/warehouse/rfid-service";
 import { normalizeRead, splitReads } from "../../../../../../lib/warehouse/scan-queue";
 import { sendWarehouseAdd, warehouseAddsEnabled, warehouseForAdd } from "../../../../../../lib/warehouse/warehouse-adds";
@@ -41,7 +41,7 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
     if (!kind) return json({ error: "Choose a pull or a return." }, 400);
     const job = await loadJob(orderId);
     if (!job) return json({ error: "That order was not found." }, 404);
-    const lines = sheetLinesFromGroups(job.groups);
+    const lines = await sheetLinesForGroups(job.groups);
     const actor = actorFrom(viewer);
     const existing = await readSheet(orderId, kind);
     if (!existing) return json({ error: "Open the sheet before scanning." }, 409);

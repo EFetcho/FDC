@@ -141,7 +141,7 @@ export async function lassoRequest(
 export async function lassoList(
   path: string,
   query: Record<string, string> = {},
-  deps?: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; pageLimit?: number },
+  deps?: { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; pageLimit?: number; complete?: boolean },
 ): Promise<unknown[]> {
   const base = lassoBase();
   const first = new URL(`${base}${path.startsWith("/") ? path : `/${path}`}`);
@@ -174,9 +174,16 @@ export async function lassoList(
     rows.push(...batch);
     const next = nextListRequest(result.body, rows.length, page);
     if (!next) break;
+    if (page >= limit) {
+      if (deps?.complete) throw new UserFacingError("Lasso's list was too long to finish.", 503);
+      break;
+    }
     if (next.url) {
       const safe = safeLassoUrl(next.url, base);
-      if (!safe) break;
+      if (!safe) {
+        if (deps?.complete) throw new UserFacingError("Lasso's list was too long to finish.", 503);
+        break;
+      }
       url = safe;
       continue;
     }
