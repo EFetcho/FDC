@@ -6,12 +6,14 @@ import {
   duplicateAssetTag,
   duplicateTagWarning,
   filterProductsByName,
+  formatUnitCount,
   isAssetEpc,
   normalizeAssetEpc,
   parsePurchasePrice,
   untrackedLine,
   type AssetProduct,
 } from "../../lib/warehouse/asset-fields";
+import { rapidFireRequest, rapidFireScan, rememberTaggedEpc } from "../../lib/warehouse/rapid-fire";
 import { ScanField, type ScanFieldHandle } from "./ScanField";
 
 type StockState = "idle" | "loading" | "ready" | "error";
@@ -47,6 +49,9 @@ function asProducts(data: Record<string, unknown>): AssetProduct[] {
 export default function AddAsset({ today }: { today: string }) {
   const scanRef = useRef<ScanFieldHandle>(null);
   const tagRef = useRef<HTMLInputElement>(null);
+  const busyRef = useRef(false);
+  const seenRef = useRef<string[]>([]);
+  const productRef = useRef<AssetProduct | null>(null);
   const [products, setProducts] = useState<AssetProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -62,6 +67,10 @@ export default function AddAsset({ today }: { today: string }) {
   const [banner, setBanner] = useState<{ tone: "ok" | "bad" | "warn"; text: string } | null>(null);
   const [success, setSuccess] = useState<Success | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rapid, setRapid] = useState(false);
+  const [tagged, setTagged] = useState(0);
+  const [focusNonce, setFocusNonce] = useState(0);
+  productRef.current = product;
 
   useEffect(() => {
     let cancel = false;
@@ -110,9 +119,15 @@ export default function AddAsset({ today }: { today: string }) {
     if (product) scanRef.current?.focus();
   }, [product]);
 
+  useEffect(() => {
+    if (!product || busy || focusNonce === 0) return;
+    scanRef.current?.focus();
+  }, [focusNonce, product, busy]);
+
   const matches = filterProductsByName(products, query);
-  const tagTaken = stockState === "ready" && duplicateAssetTag(serials, tag);
-  const untracked = stockState === "ready" ? untrackedLine(units) : null;
+  const tagTaken = !rapid && stockState === "ready" && duplicateAssetTag(serials, tag);
+  const untracked = !rapid && stockState === "ready" ? untrackedLine(units) : null;
+  const suggestRapid = stockState === "ready" && units > 0;
   let priceError = "";
   if (price.trim()) {
     try {
@@ -123,6 +138,7 @@ export default function AddAsset({ today }: { today: string }) {
   }
   const canSubmit = Boolean(
     product &&
+      !rapid &&
       isAssetEpc(epc) &&
       !assetTagError(tag) &&
       purchaseDate &&
@@ -131,7 +147,20 @@ export default function AddAsset({ today }: { today: string }) {
       !busy,
   );
 
+  function armScanFocus() {
+    setFocusNonce((nonce) => nonce + 1);
+  }
+
+  function clearSession() {
+    seenRef.current = [];
+    setTagged(0);
+  }
+
   function pick(next: AssetProduct) {
+    clearSession();
+    setUnits(0);
+    setSerials([]);
+    setStockState("idle");
     setProduct(next);
     setEpc("");
     setTag("");
@@ -139,7 +168,40 @@ export default function AddAsset({ today }: { today: string }) {
     setBanner(null);
   }
 
+  function clearItem() {
+    clearSession();
+    setProduct(null);
+    setEpc("");
+    setTag("");
+    setUnits(0);
+    setSerials([]);
+    setStockState("idle");
+    setSuccess(null);
+    setBanner(null);
+  }
+
   function onScan(code: string) {
+    if (rapid) {
+      const decision = rapidFireScan({
+        busy: busyRef.current,
+        code,
+        seen: seenRef.current,
+        purchaseDate,
+        purchasePrice: price,
+      });
+      if (decision.action === "ignore") return;
+      setSuccess(null);
+      if (decision.action === "reject") {
+        setEpc("");
+        setBanner({ tone: decision.tone, text: decision.message });
+        buzz(false);
+        armScanFocus();
+        return;
+      }
+      void submitRapid(decision.epc);
+      return;
+    }
+
     const next = normalizeAssetEpc(code);
     setSuccess(null);
     if (!isAssetEpc(next)) {
@@ -154,9 +216,50 @@ export default function AddAsset({ today }: { today: string }) {
     tagRef.current?.focus();
   }
 
+  async function submitRapid(epcCode: string) {
+    const current = productRef.current;
+    if (!current || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setBanner(null);
+    setEpc("");
+    const payload = rapidFireRequest({
+      productId: current.id,
+      epc: epcCode,
+      purchaseDate,
+      purchasePrice: price,
+    });
+    try {
+      const data = await readJson("/api/warehouse/assets", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (productRef.current?.id !== current.id) return;
+      const id = typeof data.id === "string" ? data.id : "";
+      const message = typeof data.message === "string" ? data.message : `Asset ${id} added.`;
+      if (!id) throw new Error("Lasso did not return the new asset.");
+      seenRef.current = rememberTaggedEpc(seenRef.current, epcCode);
+      setTagged(seenRef.current.length);
+      setSuccess({ id, message, demo: data.demo === true });
+      setBanner(null);
+      buzz(true);
+    } catch (error) {
+      if (productRef.current?.id !== current.id) return;
+      setSuccess(null);
+      setBanner({ tone: "bad", text: error instanceof Error ? error.message : "Lasso did not add that asset." });
+      buzz(false);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+      if (productRef.current?.id === current.id) armScanFocus();
+    }
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!product || !canSubmit) return;
+    if (rapid || !product || !canSubmit || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setBanner(null);
     try {
@@ -181,18 +284,29 @@ export default function AddAsset({ today }: { today: string }) {
       setSuccess({ id, message, demo: data.demo === true });
       setBanner(null);
       buzz(true);
-      scanRef.current?.focus();
+      armScanFocus();
     } catch (error) {
       setBanner({ tone: "bad", text: error instanceof Error ? error.message : "Lasso did not add that asset." });
       buzz(false);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
+  const rapidDetail = rapid
+    ? "Each scan adds one. Tap again for one at a time."
+    : suggestRapid
+      ? "This item has untracked units. Tap to scan and add."
+      : "For cables and other items with no asset tag #.";
+
   return (
     <form className="wh-stack" onSubmit={(event) => void onSubmit(event)}>
-      <p className="wh-lead">Add a serialized asset to an item already in Lasso. Scan the RFID tag, then enter the asset tag number.</p>
+      <p className="wh-lead">
+        {rapid && product
+          ? "Rapid-fire is on. Scan each sticker and it is added right away, with no asset tag #."
+          : "Add a serialized asset to an item already in Lasso. Scan the RFID tag, then enter the asset tag number."}
+      </p>
       {loadError ? <p className="wh-banner bad" role="status">{loadError}</p> : null}
       {success ? (
         <div className="wh-banner ok" role="status">
@@ -233,22 +347,43 @@ export default function AddAsset({ today }: { today: string }) {
         <>
           <section className="wh-asset" aria-label="Selected item">
             <h2 className="wh-item-name">{product.name}</h2>
-            <p className="quiet">Serialized asset</p>
+            <p className="quiet">{rapid ? "No asset tag #" : "Serialized asset"}</p>
             {untracked ? <p className="wh-aside">{untracked}</p> : null}
+            {suggestRapid && !rapid ? (
+              <p className="wh-aside">No asset tag # on these. Rapid-fire scans and adds each sticker.</p>
+            ) : null}
+            {rapid ? (
+              <div className={stockState === "ready" ? "wh-session" : "wh-session solo"} aria-live="polite">
+                <p>
+                  <b>{formatUnitCount(tagged)}</b>
+                  tagged this session
+                </p>
+                {stockState === "ready" ? (
+                  <p>
+                    <b>{formatUnitCount(units)}</b>
+                    untracked in Lasso
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <button
+              className={suggestRapid && !rapid ? "wh-rapid suggest" : "wh-rapid"}
+              type="button"
+              aria-pressed={rapid}
+              disabled={busy}
+              onClick={() => {
+                setRapid((on) => !on);
+                armScanFocus();
+              }}
+            >
+              {rapid ? "Rapid-fire is on" : "Rapid-fire (scan & add)"}
+              <small>{rapidDetail}</small>
+            </button>
             {stockState === "loading" ? <p className="quiet">Checking this item…</p> : null}
             {stockState === "error" ? (
               <p className="wh-banner warn" role="status">Couldn&apos;t check this item&apos;s existing asset tags.</p>
             ) : null}
-            <button
-              className="wh-text-btn"
-              type="button"
-              onClick={() => {
-                setProduct(null);
-                setEpc("");
-                setTag("");
-                setStockState("idle");
-              }}
-            >
+            <button className="wh-text-btn" type="button" disabled={busy} onClick={clearItem}>
               Change item
             </button>
           </section>
@@ -258,26 +393,31 @@ export default function AddAsset({ today }: { today: string }) {
               ref={scanRef}
               name="epc"
               aria-label="RFID tag"
-              disabled={busy}
+              disabled={busy && !rapid}
               onScan={onScan}
             />
           </label>
-          {epc ? <p className="wh-item-barcode">EPC {epc}</p> : null}
-          <label className="wh-field">
-            Asset tag #
-            <input
-              ref={tagRef}
-              name="assetTag"
-              value={tag}
-              required
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              disabled={busy}
-              onChange={(event) => setTag(event.target.value)}
-            />
-          </label>
-          {tagTaken ? <p className="wh-banner warn" role="status">{duplicateTagWarning(tag)}</p> : null}
+          {epc && !rapid ? <p className="wh-item-barcode">EPC {epc}</p> : null}
+          {rapid && busy ? <p className="quiet">Adding that sticker…</p> : null}
+          {!rapid ? (
+            <>
+              <label className="wh-field">
+                Asset tag #
+                <input
+                  ref={tagRef}
+                  name="assetTag"
+                  value={tag}
+                  required
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={busy}
+                  onChange={(event) => setTag(event.target.value)}
+                />
+              </label>
+              {tagTaken ? <p className="wh-banner warn" role="status">{duplicateTagWarning(tag)}</p> : null}
+            </>
+          ) : null}
           <label className="wh-field">
             Purchase date
             <input
@@ -304,9 +444,11 @@ export default function AddAsset({ today }: { today: string }) {
             />
           </label>
           {priceError ? <p className="wh-banner bad" role="status">{priceError}</p> : null}
-          <button className="wh-go" type="submit" disabled={!canSubmit}>
-            {busy ? "Adding…" : "Add asset"}
-          </button>
+          {!rapid ? (
+            <button className="wh-go" type="submit" disabled={!canSubmit}>
+              {busy ? "Adding…" : "Add asset"}
+            </button>
+          ) : null}
         </>
       )}
     </form>

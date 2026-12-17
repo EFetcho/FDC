@@ -7,7 +7,9 @@ import {
   duplicateAssetTag,
   duplicateTagWarning,
   epcConflictCount,
+  assetCreateInput,
   filterProductsByName,
+  formatUnitCount,
   isAssetEpc,
   normalizeAssetEpc,
   parsePurchasePrice,
@@ -84,7 +86,25 @@ test("the create body always includes disposal fields, and replacement price mat
   assert.equal(open.purchase_price, null);
   assert.equal(open.replacement_price, null);
   assert.throws(() => serializedItemBody({ ...openInput(), assetTag: "" }), /Asset tag/);
+  assert.throws(() => serializedItemBody({ ...openInput(), assetTag: "   " }), /Asset tag/);
   assert.throws(() => serializedItemBody({ ...openInput(), epc: "short" }), /24 hex/);
+
+  const blank = serializedItemBody({ ...openInput(), assetTag: "  ", noAssetTag: true });
+  assert.equal(blank.manufacturer_serial_number, "");
+  assert.equal(blank.asset_serial_code, EPC);
+  const fromBody = assetCreateInput({
+    productId: "101",
+    epc: EPC,
+    assetTag: "",
+    purchaseDate: "2026-12-14",
+    purchasePrice: "",
+    noAssetTag: true,
+  });
+  assert.equal(serializedItemBody(fromBody).manufacturer_serial_number, "");
+  assert.equal(assetCreateInput({ assetTag: "", noAssetTag: "yes" }).noAssetTag, false);
+  assert.throws(() => serializedItemBody(assetCreateInput({ ...openInput(), assetTag: "", noAssetTag: "true" })), /Asset tag/);
+  assert.throws(() => serializedItemBody({ ...openInput(), assetTag: "line\nbreak", noAssetTag: true }), /Asset tag/);
+  assert.equal(serializedItemBody({ ...openInput(), assetTag: " TAG-1 ", noAssetTag: true }).manufacturer_serial_number, "TAG-1");
 });
 
 type SerializedEcho = { disposal_date: null; disposal_price: null };
@@ -131,6 +151,8 @@ test("a duplicate asset tag warns, and untracked units are a neutral count", () 
   assert.match(duplicateTagWarning("A-100"), /already uses asset tag A-100/);
   assert.equal(unserializedUnitCount([{ quantity: 50 }, { quantity: "8" }, { qty: 0 }, { on_hand: -3 }]), 58);
   assert.equal(unserializedUnitCount([{ id: 1 }, { quantity: 2 }]), 3);
+  assert.equal(formatUnitCount(36), "36");
+  assert.equal(formatUnitCount(1250), "1,250");
   assert.equal(untrackedLine(58), "Also has 58 untracked units");
   assert.equal(untrackedLine(1), "Also has 1 untracked unit");
   assert.equal(untrackedLine(0), null);
@@ -154,4 +176,29 @@ test("read-back confirms the id, EPC, asset tag, and product", () => {
     manufacturer_serial_number: "OTHER",
     product: 101,
   }, body, "4242"), false);
+
+  const untagged = serializedItemBody({ ...openInput(), assetTag: "", noAssetTag: true });
+  assert.equal(readBackConfirms({
+    id: 5,
+    asset_serial_code: EPC,
+    manufacturer_serial_number: "",
+    product: 101,
+  }, untagged, "5"), true);
+  assert.equal(readBackConfirms({
+    id: 5,
+    asset_serial_code: EPC,
+    manufacturer_serial_number: null,
+    product: 101,
+  }, untagged, "5"), true);
+  assert.equal(readBackConfirms({
+    id: 5,
+    asset_serial_code: EPC,
+    product: 101,
+  }, untagged, "5"), true);
+  assert.equal(readBackConfirms({
+    id: 5,
+    asset_serial_code: EPC,
+    manufacturer_serial_number: "TAG",
+    product: 101,
+  }, untagged, "5"), false);
 });

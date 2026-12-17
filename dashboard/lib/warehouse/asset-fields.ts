@@ -7,6 +7,10 @@ import { zonedDateTime, zonedParts } from "../time";
  *
  * Lasso allows serialized and unserialized units on the same product.
  * Untracked stock is a count, not a warning.
+ *
+ * One-at-a-time adds require an asset tag. Rapid-fire (no asset tag) sends
+ * manufacturer_serial_number as "" only when noAssetTag is set. A blank tag
+ * without that flag is still rejected. A non-empty tag is validated either way.
  */
 
 /** Indianapolis. The legacy zone name matches the clock used on the floor. */
@@ -35,6 +39,8 @@ export type AssetCreateInput = {
   assetTag: string;
   purchaseDate: string;
   purchasePrice: string;
+  /** Blank asset tag is intentional. Sent as manufacturer_serial_number: "". */
+  noAssetTag?: boolean;
 };
 
 export type SerializedItemBody = {
@@ -107,11 +113,23 @@ export function isAssetEpc(value: string): boolean {
   return /^[0-9A-F]{24}$/.test(normalizeAssetEpc(value));
 }
 
-export function assetTagError(value: string): string | null {
+export function assetTagError(value: string, options?: { allowBlank?: boolean }): string | null {
   const tag = value.trim();
-  if (!tag) return "Asset tag # is required.";
+  if (!tag) return options?.allowBlank ? null : "Asset tag # is required.";
   if (tag.length > 80 || /[\u0000-\u001f]/.test(tag)) return "Asset tag # is too long or has a line break.";
   return null;
+}
+
+/** JSON body from the add-asset screen. noAssetTag is only the boolean true. */
+export function assetCreateInput(body: Record<string, unknown>): AssetCreateInput {
+  return {
+    productId: typeof body.productId === "string" ? body.productId : "",
+    epc: typeof body.epc === "string" ? body.epc : "",
+    assetTag: typeof body.assetTag === "string" ? body.assetTag : "",
+    purchaseDate: typeof body.purchaseDate === "string" ? body.purchaseDate : "",
+    purchasePrice: typeof body.purchasePrice === "string" ? body.purchasePrice : "",
+    noAssetTag: body.noAssetTag === true,
+  };
 }
 
 /** Blank is null. A present price is a non-negative number with at most two decimal places. */
@@ -144,7 +162,8 @@ export function serializedItemBody(input: AssetCreateInput): SerializedItemBody 
   if (!/^\d+$/.test(productId)) throw new UserFacingError("Pick an item.");
   const epc = normalizeAssetEpc(input.epc);
   if (!isAssetEpc(epc)) throw new UserFacingError("RFID tags are 24 hex characters.");
-  const tagError = assetTagError(input.assetTag);
+  const noTag = input.noAssetTag === true;
+  const tagError = assetTagError(input.assetTag, { allowBlank: noTag });
   if (tagError) throw new UserFacingError(tagError);
   const price = parsePurchasePrice(input.purchasePrice);
   return {
@@ -202,13 +221,16 @@ export function unserializedUnitCount(rows: readonly unknown[]): number {
   return total;
 }
 
+export function formatUnitCount(units: number): string {
+  if (!Number.isFinite(units)) return "0";
+  const shown = Number.isInteger(units) ? units : Math.round(units * 100) / 100;
+  return shown.toLocaleString("en-US");
+}
+
 /** Neutral line. Null when there is nothing untracked to mention. */
 export function untrackedLine(units: number): string | null {
   if (!Number.isFinite(units) || units <= 0) return null;
-  const shown = Number.isInteger(units)
-    ? units.toLocaleString("en-US")
-    : (Math.round(units * 100) / 100).toLocaleString("en-US");
-  return `Also has ${shown} untracked ${units === 1 ? "unit" : "units"}`;
+  return `Also has ${formatUnitCount(units)} untracked ${units === 1 ? "unit" : "units"}`;
 }
 
 function listRows(body: unknown): Record<string, unknown>[] {
@@ -288,8 +310,13 @@ export function readBackConfirms(body: unknown, expected: SerializedItemBody, id
   if (textValue(body, ["id", "pk"]) !== id) return false;
   const serial = serialText(body);
   if (!serial || normalizeAssetEpc(serial) !== expected.asset_serial_code) return false;
-  const tag = body.manufacturer_serial_number;
-  if (typeof tag !== "string" || tag.trim() !== expected.manufacturer_serial_number) return false;
+  if (!manufacturerSerialMatches(body.manufacturer_serial_number, expected.manufacturer_serial_number)) return false;
   if (productText(body) !== String(expected.product)) return false;
   return true;
+}
+
+/** A blank tag matches "" or a null from Lasso. Any other tag must match exactly. */
+function manufacturerSerialMatches(actual: unknown, expected: string): boolean {
+  if (typeof actual === "string") return actual.trim() === expected;
+  return expected === "" && (actual === null || actual === undefined);
 }

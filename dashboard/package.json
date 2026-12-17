@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "tsx --test lib/*.test.ts lib/crm/*.test.ts lib/finance/*.test.ts lib/tasks/*.test.ts lib/warehouse/*.test.ts"
+    "test": "tsx --tsconfig tsconfig.test.json --test lib/*.test.ts lib/crm/*.test.ts lib/finance/*.test.ts lib/tasks/*.test.ts lib/warehouse/*.test.ts"
   },
   "dependencies": {
     "@upstash/redis": "^1.35.6",
@@ -22,6 +22,7 @@
     "@types/react-dom": "^19.1.9",
     "eslint": "^8.57.1",
     "eslint-config-next": "^15.5.6",
+    "happy-dom": "^21.0.4",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"
   }
