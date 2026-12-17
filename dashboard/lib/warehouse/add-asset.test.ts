@@ -77,10 +77,6 @@ async function settle() {
   });
 }
 
-function sessionNumbers(): string[] {
-  return [...document.querySelectorAll(".wh-session b")].map((node) => node.textContent ?? "");
-}
-
 function scanField(): HTMLInputElement {
   const input = document.querySelector('input[name="epc"]');
   assert.ok(input instanceof dom.HTMLInputElement, "scan field");
@@ -123,6 +119,20 @@ async function pickItem(query: string, name: string) {
   await act(async () => {
     buttonNamed(name).click();
     await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+}
+
+async function clickLabel(label: string) {
+  await act(async () => {
+    buttonNamed(label).click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+}
+
+function queuedEpcs(): string[] {
+  return [...document.querySelectorAll(".wh-batch li")].map((row) => {
+    const code = row.querySelector(".wh-batch-epc")?.textContent ?? "";
+    return code;
   });
 }
 
@@ -182,15 +192,11 @@ test("one-at-a-time mode still requires an asset tag and does not add on the sca
   container.remove();
 });
 
-test("rapid-fire adds on scan, counts the session, and holds a second scan until the first finishes", async () => {
+const FOURTH = "E2801160600002043E8832AE";
+
+test("rapid-fire stages scans on the wand and does not write until confirmed", async () => {
   const calls: Call[] = [];
   const buzzes: number[] = [];
-  const control = {
-    hold: false,
-    error: "",
-    waiters: [] as Array<(response: Response) => void>,
-    added: 70,
-  };
   dom.navigator.vibrate = ((pattern: number[]) => {
     buzzes.push(pattern.length);
     return true;
@@ -200,21 +206,108 @@ test("rapid-fire adds on scan, counts the session, and holds a second scan until
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     calls.push({ url, method, body });
-    if (url.endsWith("/products")) {
-      return json({
-        products: [
-          { id: "201", name: "HDMI 25ft" },
-          { id: "202", name: "XLR 10ft" },
-        ],
-      });
-    }
-    if (url.includes("/products/201")) return json({ manufacturerSerials: [], unserializedUnits: 36 });
-    if (url.includes("/products/202")) return json({ manufacturerSerials: [], unserializedUnits: 0 });
+    if (url.endsWith("/products")) return json({ products: [{ id: "201", name: "HDMI 25ft" }, { id: "202", name: "XLR 10ft" }] });
+    if (url.includes("/products/")) return json({ manufacturerSerials: [], unserializedUnits: 36 });
+    return json({ ok: true, id: "1", message: "Asset 1 added.", demo: false });
+  }) as typeof fetch;
+
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(createElement(AddAsset, { today: "2026-12-17" }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  await pickItem("hdmi", "HDMI 25ft");
+  await clickLabel("Rapid-fire (scan & add)");
+  assert.equal(buttonNamed("Review & add 0 to Lasso").disabled, true);
+
+  await scan("not-a-tag");
+  assert.equal(posts(calls).length, 0);
+  assert.match(document.body.textContent ?? "", /24 hex/);
+  assert.equal(document.activeElement, scanField());
+  assert.ok(buzzes.includes(5));
+
+  await scan(EPC.toLowerCase());
+  assert.equal(posts(calls).length, 0);
+  assert.deepEqual(queuedEpcs(), [EPC]);
+  assert.match(document.body.textContent ?? "", /1 queued · 0 added this session · 36 untracked in Lasso/);
+  assert.equal(document.activeElement, scanField());
+  assert.ok(buzzes.includes(3));
+
+  await scan(OTHER);
+  assert.deepEqual(queuedEpcs(), [OTHER, EPC]);
+  assert.match(document.body.textContent ?? "", /2 queued · 0 added this session · 36 untracked in Lasso/);
+
+  await scan(EPC);
+  assert.equal(posts(calls).length, 0);
+  assert.deepEqual(queuedEpcs(), [OTHER, EPC]);
+  assert.match(document.body.textContent ?? "", /already in this batch/);
+  assert.equal(document.activeElement, scanField());
+
+  const otherRow = [...document.querySelectorAll(".wh-batch li")].find((row) => row.textContent?.includes(OTHER));
+  const remove = otherRow?.querySelector("button");
+  assert.ok(remove instanceof dom.HTMLButtonElement);
+  await act(async () => {
+    remove.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.deepEqual(queuedEpcs(), [EPC]);
+
+  await clickLabel("Clear batch");
+  assert.deepEqual(queuedEpcs(), []);
+  assert.match(document.body.textContent ?? "", /0 queued · 0 added this session · 36 untracked in Lasso/);
+
+  await scan(EPC);
+  await clickLabel("Change item");
+  assert.equal(document.querySelector('input[name="item"]'), null);
+  assert.match(document.body.textContent ?? "", /1 sticker is queued and has not been added to Lasso/);
+  await clickLabel("Keep scanning");
+  assert.deepEqual(queuedEpcs(), [EPC]);
+  assert.match(document.body.textContent ?? "", /HDMI 25ft/);
+
+  await clickLabel("Change item");
+  await clickLabel("Clear and change item");
+  assert.ok(document.querySelector('input[name="item"]'));
+  assert.equal(posts(calls).length, 0);
+
+  await pickItem("hdmi", "HDMI 25ft");
+  await scan(OTHER);
+  await clickLabel("Rapid-fire is on");
+  assert.match(document.body.textContent ?? "", /1 sticker is queued and has not been added to Lasso/);
+  await clickLabel("Keep scanning");
+  assert.equal(document.querySelector('input[name="assetTag"]'), null);
+  await clickLabel("Rapid-fire is on");
+  await clickLabel("Clear batch and turn off");
+  assert.ok(document.querySelector('input[name="assetTag"]'));
+  assert.equal(document.querySelector(".wh-batch"), null);
+
+  await act(async () => {
+    root.unmount();
+  });
+  container.remove();
+});
+
+test("confirming a rapid-fire batch writes one sticker at a time and keeps failures queued", async () => {
+  const calls: Call[] = [];
+  const control = {
+    hold: false,
+    waiters: [] as Array<(response: Response) => void>,
+    failEpcs: new Set<string>(),
+    added: 70,
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
+    calls.push({ url, method, body });
+    if (url.endsWith("/products")) return json({ products: [{ id: "201", name: "HDMI 25ft" }] });
+    if (url.includes("/products/")) return json({ manufacturerSerials: [], unserializedUnits: 36 });
     if (control.hold) return new Promise<Response>((resolve) => control.waiters.push(resolve));
-    if (control.error) {
-      const message = control.error;
-      control.error = "";
-      return json({ error: message }, 409);
+    const epc = String(body?.epc ?? "");
+    if (control.failEpcs.has(epc)) {
+      control.failEpcs.delete(epc);
+      return json({ error: "That RFID tag is already on an asset." }, 409);
     }
     control.added += 1;
     return json({ ok: true, id: String(control.added), message: `Asset ${control.added} added.`, demo: false });
@@ -228,76 +321,67 @@ test("rapid-fire adds on scan, counts the session, and holds a second scan until
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
   await pickItem("hdmi", "HDMI 25ft");
-  assert.match(document.body.textContent ?? "", /Also has 36 untracked units/);
-  await act(async () => {
-    buttonNamed("Rapid-fire (scan & add)").click();
-  });
-
-  assert.equal(buttonNamed("Rapid-fire is on").getAttribute("aria-pressed"), "true");
-  assert.equal(document.querySelector('input[name="assetTag"]'), null);
-  assert.deepEqual(sessionNumbers(), ["0", "36"]);
+  await clickLabel("Rapid-fire (scan & add)");
   await typeInput("purchasePrice", "12.50");
+  await scan(EPC);
+  await scan(OTHER);
 
-  await scan("not-a-tag");
+  await clickLabel("Review & add 2 to Lasso");
+  assert.match(document.body.textContent ?? "", /Add 2 serialized assets to HDMI 25ft in Lasso\?/);
+  await clickLabel("Go back");
   assert.equal(posts(calls).length, 0);
-  assert.match(document.body.textContent ?? "", /24 hex/);
-  assert.equal(document.activeElement, scanField());
-  assert.ok(buzzes.includes(5));
+  assert.equal(document.body.textContent?.includes("Add 2 serialized assets"), false);
+  assert.deepEqual(queuedEpcs(), [OTHER, EPC]);
 
   control.hold = true;
-  await scan(EPC.toLowerCase());
+  await clickLabel("Review & add 2 to Lasso");
+  await clickLabel("Yes, add to Lasso");
   assert.equal(posts(calls).length, 1);
-  assert.match(document.body.textContent ?? "", /Adding that sticker/);
-  await scan(OTHER);
-  assert.equal(posts(calls).length, 1, "a scan during the add does not send a second request");
+  assert.match(document.body.textContent ?? "", /Adding 1 of 2…/);
+  assert.equal(posts(calls)[0]?.body?.epc, EPC);
+  assert.equal(posts(calls)[0]?.body?.assetTag, "");
+  assert.equal(posts(calls)[0]?.body?.noAssetTag, true);
+  assert.equal(posts(calls)[0]?.body?.purchaseDate, "2026-12-17");
+  assert.equal(posts(calls)[0]?.body?.purchasePrice, "12.50");
+  assert.equal(buttonNamed("Clear batch").disabled, true);
 
   control.hold = false;
   await act(async () => {
     const resolve = control.waiters.shift();
     assert.ok(resolve);
     resolve(json({ ok: true, id: "71", message: "Asset 71 added.", demo: false }));
-    await new Promise((done) => setTimeout(done, 20));
+    await new Promise((done) => setTimeout(done, 40));
   });
   await settle();
+  assert.equal(posts(calls).length, 2);
+  assert.equal(posts(calls)[1]?.body?.epc, OTHER);
+  assert.equal(posts(calls)[1]?.body?.noAssetTag, true);
+  assert.match(document.body.textContent ?? "", /Added 2 to Lasso/);
+  assert.match(document.body.textContent ?? "", /0 queued · 2 added this session · 36 untracked in Lasso/);
+  assert.equal(document.querySelector(".wh-batch"), null);
 
-  const first = posts(calls)[0]?.body;
-  assert.equal(first?.productId, "201");
-  assert.equal(first?.epc, EPC);
-  assert.equal(first?.assetTag, "");
-  assert.equal(first?.noAssetTag, true);
-  assert.equal(first?.purchaseDate, "2026-12-17");
-  assert.equal(first?.purchasePrice, "12.50");
-  assert.deepEqual(sessionNumbers(), ["1", "36"]);
-  assert.match(document.body.textContent ?? "", /Asset 71 added/);
-  assert.equal(document.activeElement, scanField());
-  assert.ok(buzzes.includes(3));
-
-  const beforeRepeat = posts(calls).length;
   await scan(EPC);
-  assert.equal(posts(calls).length, beforeRepeat);
-  assert.match(document.body.textContent ?? "", /already tagged this session/);
-  assert.deepEqual(sessionNumbers(), ["1", "36"]);
-  assert.equal(document.activeElement, scanField());
+  assert.match(document.body.textContent ?? "", /already added this session/);
+  assert.equal(posts(calls).length, 2);
 
-  await scan(OTHER);
-  await settle();
-  assert.equal(posts(calls).at(-1)?.body?.epc, OTHER);
-  assert.equal(posts(calls).at(-1)?.body?.assetTag, "");
-  assert.deepEqual(sessionNumbers(), ["2", "36"]);
-
-  control.error = "That RFID tag is already on an asset.";
+  control.failEpcs.add(THIRD);
   await scan(THIRD);
+  await scan(FOURTH);
+  await clickLabel("Review & add 2 to Lasso");
+  await clickLabel("Yes, add to Lasso");
   await settle();
-  assert.equal(document.querySelector(".wh-banner.bad")?.textContent, "That RFID tag is already on an asset.");
-  assert.deepEqual(sessionNumbers(), ["2", "36"]);
-  assert.equal(document.activeElement, scanField());
+  assert.match(document.body.textContent ?? "", /1 added\. 1 still queued/);
+  assert.deepEqual(queuedEpcs(), [THIRD]);
+  assert.match(document.body.textContent ?? "", /already on an asset/);
+  assert.match(document.body.textContent ?? "", /1 queued · 3 added this session · 36 untracked in Lasso/);
 
-  await act(async () => {
-    buttonNamed("Change item").click();
-  });
-  await pickItem("xlr", "XLR 10ft");
-  assert.deepEqual(sessionNumbers(), ["0", "0"]);
-  assert.doesNotMatch(document.body.textContent ?? "", /Asset 71 added/);
+  await clickLabel("Review & add 1 to Lasso");
+  assert.match(document.body.textContent ?? "", /Add 1 serialized asset to HDMI 25ft in Lasso\?/);
+  await clickLabel("Yes, add to Lasso");
+  await settle();
+  assert.equal(posts(calls).at(-1)?.body?.epc, THIRD);
+  assert.match(document.body.textContent ?? "", /0 queued · 4 added this session · 36 untracked in Lasso/);
+  assert.equal(document.querySelector(".wh-batch"), null);
 
   await act(async () => {
     root.unmount();

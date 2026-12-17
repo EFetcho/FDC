@@ -1,4 +1,5 @@
 import {
+  formatUnitCount,
   isAssetEpc,
   normalizeAssetEpc,
   parsePurchasePrice,
@@ -7,38 +8,112 @@ import {
 } from "./asset-fields";
 
 /**
- * Rapid-fire adds one RFID sticker at a time with no asset tag #.
- * The scan decides; the screen does not add while a request is in flight.
+ * Rapid-fire queues RFID stickers on the wand. Nothing is sent to Lasso
+ * until the batch is confirmed. A blank asset tag is intentional.
  */
+
+export type QueuedSticker = {
+  epc: string;
+  error: string;
+};
 
 export type RapidFireDecision =
   | { action: "ignore" }
   | { action: "reject"; tone: "bad" | "warn"; message: string }
-  | { action: "submit"; epc: string };
+  | { action: "stage"; epc: string };
 
-const SESSION_DUPLICATE = "That sticker was already tagged this session.";
+const IN_BATCH = "That sticker is already in this batch.";
+const ALREADY_ADDED = "That sticker was already added this session.";
 
 export function rapidFireScan(input: {
   busy: boolean;
   code: string;
-  seen: readonly string[];
+  queued: readonly string[];
+  added: readonly string[];
   purchaseDate: string;
   purchasePrice: string;
 }): RapidFireDecision {
   if (input.busy) return { action: "ignore" };
   const epc = normalizeAssetEpc(input.code);
   if (!isAssetEpc(epc)) return { action: "reject", tone: "bad", message: "RFID tags are 24 hex characters." };
-  if (input.seen.some((item) => normalizeAssetEpc(item) === epc)) {
-    return { action: "reject", tone: "warn", message: SESSION_DUPLICATE };
+  if (input.queued.some((item) => normalizeAssetEpc(item) === epc)) {
+    return { action: "reject", tone: "warn", message: IN_BATCH };
   }
+  if (input.added.some((item) => normalizeAssetEpc(item) === epc)) {
+    return { action: "reject", tone: "warn", message: ALREADY_ADDED };
+  }
+  const problem = batchReady(input);
+  if (problem) return { action: "reject", tone: "bad", message: problem };
+  return { action: "stage", epc };
+}
+
+export function batchReady(input: { purchaseDate: string; purchasePrice: string }): string | null {
   try {
     purchaseDateUtc(input.purchaseDate);
     parsePurchasePrice(input.purchasePrice);
+    return null;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Check the purchase date and price.";
-    return { action: "reject", tone: "bad", message };
+    return error instanceof Error ? error.message : "Check the purchase date and price.";
   }
-  return { action: "submit", epc };
+}
+
+/** Newest scan first, so the last sticker is at the top of the list. */
+export function stageSticker(queued: readonly QueuedSticker[], epc: string): QueuedSticker[] {
+  const code = normalizeAssetEpc(epc);
+  if (!isAssetEpc(code)) return [...queued];
+  return [{ epc: code, error: "" }, ...queued.filter((item) => normalizeAssetEpc(item.epc) !== code)];
+}
+
+export function removeSticker(queued: readonly QueuedSticker[], epc: string): QueuedSticker[] {
+  const code = normalizeAssetEpc(epc);
+  return queued.filter((item) => normalizeAssetEpc(item.epc) !== code);
+}
+
+export function markStickerError(queued: readonly QueuedSticker[], epc: string, error: string): QueuedSticker[] {
+  const code = normalizeAssetEpc(epc);
+  return queued.map((item) => (normalizeAssetEpc(item.epc) === code ? { epc: item.epc, error } : item));
+}
+
+/** Oldest scan first. The first cable in the pile is written first. */
+export function stickersToSend(queued: readonly QueuedSticker[]): QueuedSticker[] {
+  return [...queued].reverse();
+}
+
+export function batchProgress(current: number, total: number): string {
+  return `Adding ${current} of ${total}…`;
+}
+
+export function batchConfirmLine(count: number, productName: string): string {
+  const noun = count === 1 ? "serialized asset" : "serialized assets";
+  return `Add ${formatUnitCount(count)} ${noun} to ${productName} in Lasso?`;
+}
+
+export function reviewButtonLabel(count: number): string {
+  return `Review & add ${formatUnitCount(count)} to Lasso`;
+}
+
+export function batchSummary(queued: number, added: number, untracked: number | null): string {
+  const line = `${formatUnitCount(queued)} queued · ${formatUnitCount(added)} added this session`;
+  if (untracked == null || !Number.isFinite(untracked)) return line;
+  return `${line} · ${formatUnitCount(untracked)} untracked in Lasso`;
+}
+
+export function batchResultLine(added: number, stillQueued: number): string {
+  if (stillQueued <= 0) {
+    return added === 1 ? "Added 1 to Lasso." : `Added ${formatUnitCount(added)} to Lasso.`;
+  }
+  const left = stillQueued === 1 ? "1 still queued" : `${formatUnitCount(stillQueued)} still queued`;
+  return `${formatUnitCount(added)} added. ${left}.`;
+}
+
+export function leaveBatchLine(count: number): string {
+  if (count === 1) return "1 sticker is queued and has not been added to Lasso.";
+  return `${formatUnitCount(count)} stickers are queued and have not been added to Lasso.`;
+}
+
+/** A rate limit should stop the rest of the batch instead of hammering Lasso. */
+export function shouldStopBatch(message: string): boolean {
+  return /limiting requests/i.test(message);
 }
 
 /** One rapid-fire add. The asset tag is blank on purpose. */
