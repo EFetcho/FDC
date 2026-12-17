@@ -10,7 +10,8 @@ import { loadJob } from "../../../../lib/warehouse/jobs";
 import { lassoConfigured } from "../../../../lib/warehouse/lasso";
 import { jobListPath, jobPagePath, jobScopeFromParam } from "../../../../lib/warehouse/job-links";
 import { includeStatus } from "../../../../lib/warehouse/orders";
-import { buildPullView, createSheet, sheetLinesFromGroups } from "../../../../lib/warehouse/pull-sheet";
+import { buildPullView, createSheet } from "../../../../lib/warehouse/pull-sheet";
+import { sheetLinesForGroups } from "../../../../lib/warehouse/scan-catalog";
 import { readSheet, saveSheet } from "../../../../lib/warehouse/pull-store";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export default async function WarehouseSheetPage({
     sheet = createSheet(orderId, kind);
     await saveSheet(sheet);
   }
-  const view = buildPullView(sheet, sheetLinesFromGroups(job.groups));
+  const view = buildPullView(sheet, await sheetLinesForGroups(job.groups));
   const title = job.order.eventName || job.order.name;
   const word = kind === "pull" ? "Pull" : "Return";
 
