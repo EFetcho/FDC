@@ -33,7 +33,10 @@ function JobsSkeleton() {
         <span>Returns</span>
       </div>
       <div className="wh-tools" aria-hidden="true">
-        <span className="wh-chip">Confirmed only</span>
+        <div className="wh-scope">
+          <span aria-current="page">Confirmed</span>
+          <span>All</span>
+        </div>
         <span className="wh-refresh">Refresh</span>
       </div>
       <section className="wh-group" aria-hidden="true">

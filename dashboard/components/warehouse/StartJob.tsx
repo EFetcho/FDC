@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { jobPagePath, type JobScope } from "../../lib/warehouse/job-links";
 import type { SheetProgress } from "../../lib/warehouse/orders";
 
 function label(kind: "pull" | "return", progress: SheetProgress | null): string {
@@ -12,15 +13,17 @@ export default function StartJob({
   orderId,
   pullProgress,
   returnProgress,
+  scope = "confirmed",
 }: {
   orderId: string;
   pullProgress: SheetProgress | null;
   returnProgress: SheetProgress | null;
+  scope?: JobScope;
 }) {
   return (
     <div className="wh-stack">
-      <Link className="wh-go" href={`/warehouse/${orderId}/sheet?kind=pull`}>{label("pull", pullProgress)}</Link>
-      <Link className="wh-secondary" href={`/warehouse/${orderId}/sheet?kind=return`}>{label("return", returnProgress)}</Link>
+      <Link className="wh-go" href={jobPagePath(orderId, "pull", scope, true)}>{label("pull", pullProgress)}</Link>
+      <Link className="wh-secondary" href={jobPagePath(orderId, "return", scope, true)}>{label("return", returnProgress)}</Link>
     </div>
   );
 }

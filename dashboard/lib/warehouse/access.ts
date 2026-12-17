@@ -62,6 +62,7 @@ export function warehouseMenu(input: { email: string; role: Role; demo: boolean 
     showTasks: Boolean(grant?.sections.includes("tasks")),
     accountTitle: grant?.title,
     signOutOps: locked,
+    // Listed accounts stay out of the rest of the dashboard. The job list Confirmed / All control does not use this flag.
     quotes: !locked,
   };
 }

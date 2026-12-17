@@ -60,6 +60,12 @@ export function statusLabel(id: number): string {
   return STATUS_NAMES[id] ?? `Status ${id}`;
 }
 
+/** Quoting is the unconfirmed Lasso status. The job list says Unconfirmed so those cards stand apart from Confirmed. */
+export function listStatusLabel(id: number): string {
+  if (id === ORDER_STATUS.quoting) return "Unconfirmed";
+  return statusLabel(id);
+}
+
 export function includeStatus(id: number, includeQuoting: boolean): boolean {
   if (id === ORDER_STATUS.confirmed) return true;
   if (id === ORDER_STATUS.quoting) return includeQuoting;
