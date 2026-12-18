@@ -64,6 +64,10 @@ describe("asset adds stay off the wire until both flags are on", { concurrency: 
         () => createSerializedAsset(input(), { email: OWNER, role: "ADMIN" }, { fetchImpl }),
         (error: unknown) => error instanceof UserFacingError && error.status === 404,
       );
+      await assert.rejects(
+        () => createSerializedAsset({ ...input(), assetTag: "", noAssetTag: true }, { email: OWNER, role: "ADMIN" }, { fetchImpl }),
+        (error: unknown) => error instanceof UserFacingError && error.status === 404,
+      );
       assert.equal(called, false);
 
       process.env.LASSO_WRITES_ENABLED = "true";
@@ -332,6 +336,54 @@ describe("asset catalog and create use a mocked nx/v1 client", { concurrency: fa
         /reading it back did not confirm/,
       );
       assert.equal(posts, 1);
+    } finally {
+      resetEnv(saved);
+    }
+  });
+
+  test("rapid-fire posts a blank manufacturer serial and still refuses a blank tag without that flag", async () => {
+    const saved = saveEnv();
+    enableWrites();
+    process.env.LASSO_API_KEY = "test-key";
+    const calls: { method: string; body: unknown }[] = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const href = String(url);
+      const body = init?.body ? JSON.parse(String(init.body)) as unknown : null;
+      calls.push({ method: init?.method ?? "GET", body });
+      if (href.includes("asset_serial_code=")) return json({ count: 0, results: [] });
+      if ((init?.method ?? "GET") === "POST") return json({ id: 88 }, 201);
+      return json({
+        id: 88,
+        product: 101,
+        asset_serial_code: EPC,
+        manufacturer_serial_number: "",
+      });
+    };
+    try {
+      await assert.rejects(
+        () => createSerializedAsset({ ...input(), assetTag: "  " }, { email: OWNER, role: "ADMIN" }, { fetchImpl }),
+        /Asset tag/,
+      );
+      assert.equal(calls.length, 0);
+      await assert.rejects(
+        () => createSerializedAsset({ ...input(), assetTag: "bad\ntag", noAssetTag: true }, { email: OWNER, role: "ADMIN" }, { fetchImpl }),
+        /Asset tag/,
+      );
+      assert.equal(calls.length, 0);
+
+      const created = await createSerializedAsset(
+        { ...input(), assetTag: "", purchasePrice: "12.50", noAssetTag: true },
+        { email: OWNER, role: "ADMIN" },
+        { fetchImpl },
+      );
+      assert.equal(created.demo, false);
+      assert.equal(created.id, "88");
+      const posted = calls.find((call) => call.method === "POST")?.body as Record<string, unknown>;
+      assert.equal(posted.manufacturer_serial_number, "");
+      assert.equal(posted.asset_serial_code, EPC);
+      assert.equal(posted.purchase_price, 12.5);
+      assert.equal(posted.replacement_price, 12.5);
+      assert.equal(posted.product, 101);
     } finally {
       resetEnv(saved);
     }
