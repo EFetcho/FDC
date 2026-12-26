@@ -1,10 +1,9 @@
 import { errorResponse, json, readJson } from "../../../../../../lib/guard";
-import { UserFacingError, friendlyError } from "../../../../../../lib/errors";
+import { archwayView } from "../../../../../../lib/warehouse/archway";
 import { requireWarehouseApi } from "../../../../../../lib/warehouse/guard";
 import { loadJob } from "../../../../../../lib/warehouse/jobs";
 import {
   applyOverride,
-  applyScan,
   approveAdd,
   buildPullView,
   finishSheet,
@@ -13,12 +12,13 @@ import {
   resumeSheet,
   setAddResult,
   type PullSheet,
+  type ScanEffect,
   type SheetActor,
 } from "../../../../../../lib/warehouse/pull-sheet";
 import { readSheet, saveSheet } from "../../../../../../lib/warehouse/pull-store";
 import { sheetLinesForGroups } from "../../../../../../lib/warehouse/scan-catalog";
-import { identifyForPull } from "../../../../../../lib/warehouse/rfid-service";
 import { normalizeRead, splitReads } from "../../../../../../lib/warehouse/scan-queue";
+import { scanOneCode } from "../../../../../../lib/warehouse/sheet-scan";
 import { sendWarehouseAdd, warehouseAddsEnabled, warehouseForAdd } from "../../../../../../lib/warehouse/warehouse-adds";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +27,23 @@ function actorFrom(viewer: { email: string; name: string }): SheetActor {
   return { email: viewer.email, name: viewer.name, at: new Date().toISOString() };
 }
 
-function busy(error: unknown): boolean {
-  return error instanceof UserFacingError && (error.status === 429 || /limiting requests/i.test(error.message));
+export async function GET(request: Request, context: { params: Promise<{ orderId: string }> }) {
+  try {
+    await requireWarehouseApi();
+    const { orderId } = await context.params;
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(orderId)) return json({ error: "That order was not found." }, 404);
+    const kindParam = new URL(request.url).searchParams.get("kind");
+    const kind = kindParam === "return" ? "return" : kindParam === "pull" ? "pull" : null;
+    if (!kind) return json({ error: "Choose a pull or a return." }, 400);
+    const job = await loadJob(orderId);
+    if (!job) return json({ error: "That order was not found." }, 404);
+    const sheet = await readSheet(orderId, kind);
+    if (!sheet) return json({ error: "Open the sheet before scanning." }, 409);
+    const lines = await sheetLinesForGroups(job.groups);
+    return json({ ok: true, ...(await archwayView(orderId, kind, sheet, lines)) });
+  } catch (error) {
+    return errorResponse(error);
+  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ orderId: string }> }) {
@@ -52,35 +67,22 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       const pieces = splitReads(String(body.code ?? "")).map((piece) => normalizeRead(piece)).filter(Boolean);
       if (pieces.length === 0) return json({ error: "Scan a barcode or an RFID tag." }, 400);
       let current = existing;
-      let effect: "counted" | "duplicate" | "unmatched" | "error" = "error";
+      let effect: ScanEffect = "error";
       let message = "That scan could not be read.";
       for (const code of pieces) {
-        let identified;
-        try {
-          identified = await identifyForPull(code);
-        } catch (error) {
-          if (busy(error)) {
-            if (current !== existing) await saveSheet(current);
-            return json({
-              ok: false,
-              transient: true,
-              message: "Lasso is busy. Trying again.",
-              view: buildPullView(current, lines),
-            }, 429);
-          }
-          identified = { ok: false as const, message: friendlyError(error, "That scan could not be checked.") };
+        const scanned = await scanOneCode(current, lines, actor, code);
+        if (scanned.transient) {
+          if (current !== existing) await saveSheet(current);
+          return json({
+            ok: false,
+            transient: true,
+            message: scanned.message,
+            view: buildPullView(current, lines),
+          }, 429);
         }
-        const applied = applyScan(
-          current,
-          lines,
-          actor,
-          identified.ok
-            ? { ok: true, code, assetId: identified.assetId, productId: identified.productId, productName: identified.productName }
-            : { ok: false, code, message: identified.message },
-        );
-        current = applied.sheet;
-        effect = applied.effect;
-        message = applied.message;
+        current = scanned.sheet;
+        effect = scanned.effect;
+        message = scanned.message;
       }
       await saveSheet(current);
       return json({ ok: true, effect, message, view: buildPullView(current, lines) });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatWhen } from "../../lib/time";
 import { arrangePullGroups, pullTotals, type PullView } from "../../lib/warehouse/pull-sheet";
 import { CountBadges } from "./CountBadges";
@@ -17,6 +17,22 @@ import { useScanFocus } from "./useScanFocus";
 
 type Mode = "sheet" | "errors" | "complete";
 type ResultTone = "idle" | "ok" | "bad" | "dup" | "warn";
+
+type ArchwayState = {
+  loaded: boolean;
+  listening: boolean;
+  readCount: number;
+  other: boolean;
+};
+
+function sheetProgress(view: PullView): number {
+  const scanned = view.groups.reduce((sum, group) => sum + group.lines.reduce((lineSum, line) => lineSum + line.scanned, 0), 0);
+  return scanned + view.unmatched.length + view.errors.length + view.adds.length + view.overrides.length;
+}
+
+function cameThrough(count: number): string {
+  return count === 1 ? "1 item came through." : `${count} items came through.`;
+}
 
 export default function PullSheet({
   orderId,
@@ -37,6 +53,12 @@ export default function PullSheet({
   const [result, setResult] = useState<{ tone: ResultTone; text: string }>({ tone: "idle", text: "Ready to scan." });
   const [busy, setBusy] = useState("");
   const [showNothing, setShowNothing] = useState(false);
+  const [archway, setArchway] = useState<ArchwayState>({ loaded: true, listening: false, readCount: 0, other: false });
+  const viewRef = useRef(view);
+  const archwayRef = useRef(archway);
+  const holdView = useRef(false);
+  viewRef.current = view;
+  archwayRef.current = archway;
   useScanFocus(fieldRef, {
     enabled: view.status === "active",
     onBlockedScan: () => setResult({ tone: "warn", text: "Paused. Tap Resume to scan." }),
@@ -44,6 +66,7 @@ export default function PullSheet({
 
   const word = kind === "pull" ? "Pull" : "Return";
   const scanning = queue.items.some((item) => item.status === "queued" || item.status === "working");
+  holdView.current = busy !== "" || scanning;
   const failed = queue.items.some((item) => item.status === "error");
   const errorCount = view.errors.length + view.unmatched.length + view.adds.filter((add) => add.status === "failed").length;
   const lines = view.groups.flatMap((group) => group.lines);
@@ -53,6 +76,58 @@ export default function PullSheet({
     failedAdds: view.adds.filter((add) => add.status === "failed").length,
   });
   const arranged = arrangePullGroups(view.groups);
+
+  useEffect(() => {
+    let cancel = false;
+    async function pullLatest() {
+      try {
+        const response = await fetch(`/api/warehouse/jobs/${orderId}/sheet?kind=${kind}`, { cache: "no-store" });
+        if (cancel) return;
+        if (!response.ok) {
+          setArchway((current) => (current.loaded ? current : { ...current, loaded: true }));
+          return;
+        }
+        const data = (await response.json()) as {
+          view?: PullView;
+          archway?: { listening?: boolean; readCount?: number; other?: unknown };
+        };
+        if (cancel) return;
+        if (data.view && !holdView.current) {
+          const incoming = data.view;
+          const current = viewRef.current;
+          if (incoming.status !== current.status || sheetProgress(incoming) >= sheetProgress(current)) {
+            viewRef.current = incoming;
+            setView(incoming);
+          }
+        }
+        if (data.archway) {
+          const next: ArchwayState = {
+            loaded: true,
+            listening: data.archway.listening === true,
+            readCount: typeof data.archway.readCount === "number" ? data.archway.readCount : 0,
+            other: Boolean(data.archway.other),
+          };
+          setArchway((current) =>
+            current.loaded === next.loaded &&
+            current.listening === next.listening &&
+            current.readCount === next.readCount &&
+            current.other === next.other
+              ? current
+              : next,
+          );
+        }
+      } catch {
+        if (!cancel) setArchway((current) => (current.loaded ? current : { ...current, loaded: true }));
+      }
+    }
+    void pullLatest();
+    if (!archway.listening) return () => { cancel = true; };
+    const id = window.setInterval(() => { void pullLatest(); }, 1000);
+    return () => {
+      cancel = true;
+      window.clearInterval(id);
+    };
+  }, [archway.listening, orderId, kind]);
 
   function publish(next: ScanQueue) {
     queueRef.current = next;
@@ -72,7 +147,10 @@ export default function PullSheet({
       transient?: boolean;
       effect?: string;
     };
-    if (data.view) setView(data.view);
+    if (data.view) {
+      viewRef.current = data.view;
+      setView(data.view);
+    }
     if (data.transient || response.status === 429 || response.status >= 500) {
       const message = data.message || data.error || "Lasso is busy. Trying again.";
       setResult({ tone: "bad", text: message });
@@ -96,7 +174,10 @@ export default function PullSheet({
         transient?: boolean;
         effect?: string;
       };
-      if (data.view) setView(data.view);
+      if (data.view) {
+        viewRef.current = data.view;
+        setView(data.view);
+      }
       const message = data.message || data.error || "That scan did not count.";
       if (data.transient || response.status === 429 || response.status >= 500) {
         setResult({ tone: "bad", text: message });
@@ -147,6 +228,45 @@ export default function PullSheet({
     void pump();
   }
 
+  async function setArchwayMode(action: "start" | "stop") {
+    setBusy(action === "start" ? "archway-on" : "archway-off");
+    try {
+      const response = await fetch("/api/warehouse/archway/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action, orderId, kind }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        replaced?: unknown;
+        view?: PullView;
+        archway?: { listening?: boolean; readCount?: number; other?: unknown };
+      };
+      if (!response.ok) throw new Error(data.error || "The archway did not change.");
+      if (data.view) {
+        viewRef.current = data.view;
+        setView(data.view);
+      }
+      if (data.archway) {
+        setArchway({
+          loaded: true,
+          listening: data.archway.listening === true,
+          readCount: typeof data.archway.readCount === "number" ? data.archway.readCount : 0,
+          other: Boolean(data.archway.other),
+        });
+      }
+      if (action === "start") {
+        setResult({ tone: "ok", text: data.replaced ? "Archway switched to this sheet." : "Archway is listening." });
+      } else {
+        setResult({ tone: "idle", text: "Archway is off." });
+      }
+    } catch (caught) {
+      setResult({ tone: "bad", text: caught instanceof Error ? caught.message : "The archway did not change." });
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function run(action: string, extra: Record<string, string> = {}) {
     setBusy(action);
     try {
@@ -159,6 +279,18 @@ export default function PullSheet({
       if (action === "complete" && next?.status === "complete") {
         setResult({ tone: "ok", text: `${word} complete.` });
         setMode("sheet");
+        if (archwayRef.current.listening) {
+          try {
+            await fetch("/api/warehouse/archway/session", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ action: "stop", orderId, kind }),
+            });
+            setArchway({ loaded: true, listening: false, readCount: 0, other: false });
+          } catch {
+            // The sheet is already complete. Stop stays available if this did not land.
+          }
+        }
       }
     } catch (caught) {
       setResult({ tone: "bad", text: caught instanceof Error ? caught.message : "That did not save." });
@@ -203,6 +335,34 @@ export default function PullSheet({
           ]}
         />
       </div>
+
+      {archway.loaded && (view.status !== "complete" || archway.listening) ? (
+        <div className={archway.listening ? "wh-archway on" : "wh-archway"} role="status" aria-live="polite">
+          <span className="wh-archway-dot" aria-hidden="true" />
+          <p>
+            {archway.listening && view.status === "paused"
+              ? `Archway is listening, and this sheet is paused. Resume to keep counting. ${cameThrough(archway.readCount)}`
+              : archway.listening
+                ? archway.readCount === 0
+                  ? "Archway is listening. Push the case through."
+                  : `Archway is listening. ${cameThrough(archway.readCount)}`
+                : archway.other
+                  ? "Archway is running on another sheet. Start it here to switch over."
+                  : view.status === "paused"
+                    ? "Archway is off. Resume the sheet before starting it."
+                    : "Archway is off."}
+          </p>
+          {archway.listening ? (
+            <button className="wh-secondary" type="button" disabled={busy !== ""} onClick={() => void setArchwayMode("stop")}>
+              {busy === "archway-off" ? "Stopping…" : "Stop archway"}
+            </button>
+          ) : (
+            <button className="wh-go" type="button" disabled={busy !== "" || view.status !== "active"} onClick={() => void setArchwayMode("start")}>
+              {busy === "archway-on" ? "Starting…" : "Start archway"}
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {mode === "sheet" ? (
         <>
