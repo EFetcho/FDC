@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
-import { eventTimeLabel } from "../lib/time";
+import { eventStartLabel, eventTimeLabel } from "../lib/time";
 import type { DashboardData, DraftItem, FollowUpItem, TaskItem } from "../lib/types";
 
 function googleNeedsReconnect(data: DashboardData): boolean {
@@ -205,9 +205,10 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
                 <h3>{day.label}</h3>
                 {day.events.map((event) => (
                   <article className="event" key={event.id}>
-                    <time>{eventTimeLabel(event.start, event.end, event.allDay)}</time>
-                    <div>
+                    <time className="event-when">{eventTimeLabel(event.start, event.end, event.allDay)}</time>
+                    <div className="event-main">
                       <strong>
+                        <span className="event-start">{eventStartLabel(event.start, event.allDay)}</span>
                         {event.link ? (
                           <a href={event.link} target="_blank" rel="noreferrer">
                             {event.title}
@@ -255,8 +256,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
               />
               <input
                 name="due"
-                aria-label="Due"
-                placeholder="Due, optional"
+                aria-label="Due, optional"
+                placeholder="Due"
+                title="Due, optional"
                 value={taskDue}
                 onChange={(event) => setTaskDue(event.target.value)}
                 maxLength={80}
@@ -268,7 +270,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             {data.tasks.error ? <p className="error">{data.tasks.error}</p> : null}
             {!data.tasks.error && data.tasks.items.length === 0 ? <p className="empty">No open tasks.</p> : null}
             {data.tasks.items.map((task) => (
-              <article className="row" key={task.id}>
+              <article className="row task-row" key={task.id}>
                 <Check
                   label={`Complete ${task.content}`}
                   disabled={busy === task.id}
@@ -338,7 +340,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             {data.drafts.error ? <p className="error">{data.drafts.error}</p> : null}
             {!data.drafts.error && data.drafts.items.length === 0 ? <p className="empty">No drafts to show.</p> : null}
             {data.drafts.items.map((draft) => (
-              <article className="row" key={draft.id}>
+              <article className="row mail-row" key={draft.id}>
                 <Check
                   label={`Hide draft ${draft.subject}`}
                   disabled={busy === draft.id}
@@ -390,7 +392,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
                 />
                 <div className="row-main">
                   <strong>{draft.subject}</strong>
-                  <p className="meta">
+                  <p className="meta preview">
                     To {draft.to} · {draft.dateLabel}
                   </p>
                 </div>
@@ -556,15 +558,18 @@ function Check({ label, disabled, onClick }: { label: string; disabled?: boolean
 
 function FollowRow({ item, disabled, onDone }: { item: FollowUpItem; disabled: boolean; onDone: () => void }) {
   return (
-    <article className="row">
+    <article className="row mail-row follow-row">
       <Check label={`Mark ${item.subject} done`} disabled={disabled} onClick={onDone} />
       <div className="row-main">
-        <strong>{item.subject}</strong>
+        <strong>
+          <span className="mail-from">{item.from}</span>
+          {item.subject}
+        </strong>
         <p className="meta">
-          {item.from}
-          {item.email ? ` · ${item.email}` : ""} · {item.dateLabel}
+          {item.email ? <span className="mail-email">{item.email} · </span> : null}
+          {item.dateLabel}
         </p>
-        {item.snippet ? <p className="snippet">{item.snippet}</p> : null}
+        {item.snippet ? <p className="snippet preview">{item.snippet}</p> : null}
       </div>
       <div className="row-side">
         <a className="open-link" href={item.link} target="_blank" rel="noreferrer">

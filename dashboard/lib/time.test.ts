@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addDays, chicagoWeekday, civilWeekday, dateKey, diffDays, isChicagoWeekend, zonedDateTime } from "./time.ts";
+import { addDays, chicagoWeekday, civilWeekday, dateKey, diffDays, eventStartLabel, isChicagoWeekend, zonedDateTime } from "./time.ts";
 
 test("Indianapolis date key respects Eastern offset and daylight time", () => {
   assert.equal(dateKey(new Date("2026-11-14T03:30:00Z")), "2026-11-13");
@@ -43,4 +43,11 @@ test("Chicago weekend follows Central time, including the UTC date change and da
   assert.equal(civilWeekday("2026-12-05"), 6);
   assert.equal(civilWeekday("2026-12-06"), 0);
   assert.equal(civilWeekday("2024-01-01"), 1);
+});
+
+test("compact event start labels use the clock time or All day", () => {
+  assert.equal(eventStartLabel(zonedDateTime("2026-12-26", 8).toISOString(), false), "8:00 AM");
+  assert.equal(eventStartLabel(zonedDateTime("2026-12-26", 13, 30).toISOString(), false), "1:30 PM");
+  assert.equal(eventStartLabel("2026-12-26", true), "All day");
+  assert.equal(eventStartLabel("not-a-date", false), "");
 });
