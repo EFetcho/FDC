@@ -1,0 +1,10 @@
+[
+  ["Type", "Date", "Merchant / contractor", "Amount", "Suggested show", "Confidence", "Why", "Eric's decision", "ID"],
+  ["AMEX", "2026-04-15", "Home Depot", "$186.42", "Parkview Leadership Summit", "high", "Gaffer tape and distro, day before Parkview load-in", "", "chg-1001"],
+  ["AMEX", "2026-05-01", "Uber", "$42.18", "Embassy Theatre Gala", "medium", "Ride from the shop to Embassy the afternoon of the gala", "", "chg-1002"],
+  ["bill", "2026-04-14", "Penske Truck Rental", "$640.00", "Parkview Leadership Summit", "high", "26-ft truck reserved for Parkview load-in", "", "chg-1003"],
+  ["AMEX", "2026-04-18", "Sweetwater", "$1,249.00", "", "low", "Wireless pack that could be a show rental or shop inventory", "", "chg-1004"],
+  ["AMEX", "2026-03-20", "Menards", "$318.77", "", "medium", "Corrugated plastic and vinyl rolls, looks like FDC Emergency Vinyl Co", "", "chg-1005"],
+  ["AMEX", "2026-04-02", "Amazon", "$89.15", "", "low", "Household order with no show name on the receipt", "", "chg-1006"],
+  ["AMEX", "2026-03-21", "Hilton Fort Wayne", "$412.60", "Clyde Theatre Concert", "high", "Already reviewed sample row", "ok", "chg-1000"]
+]

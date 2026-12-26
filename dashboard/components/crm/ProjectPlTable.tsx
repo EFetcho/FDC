@@ -173,7 +173,21 @@ function KnownPayrollRow({ total, known }: { total: number; known: PayrollKnown 
   );
 }
 
-export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableRow[]; totals: RollupTotals }) {
+export default function ProjectPlTable({
+  rows,
+  totals,
+  canManage = false,
+  busyId = null,
+  onMarkFinal,
+  onReopen,
+}: {
+  rows: ProjectPlTableRow[];
+  totals: RollupTotals;
+  canManage?: boolean;
+  busyId?: string | null;
+  onMarkFinal?: (lassoEventId: string) => void;
+  onReopen?: (lassoEventId: string) => void;
+}) {
   const [sort, setSort] = useState<SortState<ColumnKey>>({ key: "date", dir: "desc" });
   const ordered = useMemo(() => {
     return rows
@@ -224,7 +238,33 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
                       beforePayroll={row.netAfterHouseBeforePayroll}
                     />
                   </td>
-                  <td data-label="Status"><PlStatus status={row.status} /></td>
+                  <td data-label="Status">
+                    <PlStatus status={row.status} />
+                    {canManage && (row.status === "In progress" || row.status === "Estimate") ? (
+                      <p>
+                        <button
+                          className="primary solid"
+                          type="button"
+                          disabled={busyId === row.lassoEventId}
+                          onClick={() => onMarkFinal?.(row.lassoEventId)}
+                        >
+                          Mark Final
+                        </button>
+                      </p>
+                    ) : null}
+                    {canManage && row.status === "Final" ? (
+                      <p>
+                        <button
+                          className="text-action"
+                          type="button"
+                          disabled={busyId === row.lassoEventId}
+                          onClick={() => onReopen?.(row.lassoEventId)}
+                        >
+                          Reopen
+                        </button>
+                      </p>
+                    ) : null}
+                  </td>
                 </tr>
               );
             })}

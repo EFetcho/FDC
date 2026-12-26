@@ -7,6 +7,8 @@ export const DEFAULT_ALLOWED_EMAILS = ["fetcho@firstduecom.com"];
 
 export const DEFAULT_SHEET_ID = "1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc";
 export const DEFAULT_SHEET_TAB = "Project Tracker";
+export const DEFAULT_PL_SHEET_ID = "1fHUpty80AJtD74MCewGC5yipWzvL3sWcYYgIELQmyOc";
+export const PL_NEEDS_ROUTING_TAB = "Needs Routing";
 
 export const GOOGLE_SCOPES = [
   "openid",
@@ -65,6 +67,11 @@ export function sheetId(): string {
 
 export function sheetTab(): string {
   return process.env.PROJECTS_SHEET_TAB?.trim() || DEFAULT_SHEET_TAB;
+}
+
+/** FDC Event P&L workbook. Blank PL_SHEET_ID uses the same sheet already wired for Project Tracker. */
+export function plSheetId(): string {
+  return process.env.PL_SHEET_ID?.trim() || DEFAULT_PL_SHEET_ID;
 }
 
 export function sessionSecret(): string | null {

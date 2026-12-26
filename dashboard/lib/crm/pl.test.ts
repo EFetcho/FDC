@@ -3,7 +3,7 @@ import test from "node:test";
 import eventFixture from "../../fixtures/crm-pl-event.json" with { type: "json" };
 import indexFixture from "../../fixtures/crm-pl-index.json" with { type: "json" };
 import { crmNavLinks } from "../finance/nav.ts";
-import { limitedMiddlewareDecision, PERMISSION_GRANTS, projectPlHttpStatus, CRM_PL_VIEW } from "../permissions.ts";
+import { limitedMiddlewareDecision, PERMISSION_GRANTS, projectPlHttpStatus, projectPlManageHttpStatus, CRM_PL_MANAGE, CRM_PL_VIEW } from "../permissions.ts";
 import {
   COSTS_UNTRACKED_WARNING,
   ESTIMATE_TAG,
@@ -81,6 +81,11 @@ test("crm.pl.view is the owner and the Sales role, not a person list", () => {
   assert.equal(limitedMiddlewareDecision("/api/crm/pl", "full", NIX).type, "json");
   assert.equal(limitedMiddlewareDecision("/api/crm/pl/1021467", "full", OCHOA).type, "json");
   assert.equal(limitedMiddlewareDecision("/financials", "full", DAJNOWSKI).type, "redirect");
+  assert.equal(CRM_PL_MANAGE, "crm.pl.manage");
+  assert.equal(projectPlManageHttpStatus({ email: ERIC, role: "ADMIN" }), 200);
+  assert.equal(projectPlManageHttpStatus({ email: DAJNOWSKI, role: "SALES" }), 403);
+  assert.equal(limitedMiddlewareDecision("/api/crm/pl/needs-routing", "full", DAJNOWSKI).type, "next");
+  assert.equal(limitedMiddlewareDecision("/api/crm/pl/1021467/status", "full", DAJNOWSKI).type, "next");
 });
 
 test("a Lasso event URL matches the numeric id and a quote URL does not", () => {

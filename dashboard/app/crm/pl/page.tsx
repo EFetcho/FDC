@@ -1,13 +1,12 @@
 import { redirect } from "next/navigation";
 import CrmFrame from "../../../components/crm/CrmFrame";
 import FinanceChrome from "../../../components/finance/FinanceChrome";
-import ProjectPlTable, { type ProjectPlTableRow } from "../../../components/crm/ProjectPlTable";
+import ProjectPlBoard from "../../../components/crm/ProjectPlBoard";
 import { financeDenialPath } from "../../../lib/finance/access";
 import { financePrincipal } from "../../../lib/finance/guard";
-import { formatEventWhen } from "../../../lib/crm/format";
-import { loadDealIdsByLassoEvent, loadProjectPlIndex, type PlDealLink } from "../../../lib/crm/pl-store";
-import { canViewProjectPl, accountGrant, homePath } from "../../../lib/permissions";
-import { HOUSE_OVERHEAD_RATE, formatMarginPct, houseAllocation, rollupTotals } from "../../../lib/crm/pl";
+import { loadDealIdsByLassoEvent, loadProjectPlIndex, projectPlShowNames } from "../../../lib/crm/pl-store";
+import { loadNeedsRouting } from "../../../lib/crm/needs-routing-store";
+import { canManageProjectPl, canViewProjectPl, accountGrant, homePath } from "../../../lib/permissions";
 import { isWarehouseOnly } from "../../../lib/warehouse/access";
 
 export const dynamic = "force-dynamic";
@@ -24,17 +23,65 @@ const HEADING = {
   sub: "Contracted revenue, direct costs, payroll, and house overhead by Lasso event.",
 };
 
-export default async function ProjectPlPage() {
+export default async function ProjectPlPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const principal = await financePrincipal();
   if (!principal) redirect("/crm/login");
-  if (!canViewProjectPl({ email: principal.email, role: principal.role })) {
+  const subject = { email: principal.email, role: principal.role };
+  if (!canViewProjectPl(subject)) {
     if (accountGrant(principal.email)) redirect(homePath(principal.email));
     if (principal.role !== "owner" && isWarehouseOnly({ email: principal.email, role: principal.role })) redirect("/warehouse");
     redirect(financeDenialPath(principal.source));
   }
 
+  const canManage = canManageProjectPl(subject);
+  const params = await searchParams;
   const [loaded, links] = await Promise.all([loadProjectPlIndex(), loadDealIdsByLassoEvent()]);
-  const body = <Board loaded={loaded} links={links} />;
+  const shows = loaded.status === "ready" ? projectPlShowNames(loaded.index) : [];
+  const routing = canManage
+    ? await loadNeedsRouting(principal.email, shows)
+    : { status: "ready" as const, pending: [], count: 0, shows: [] };
+
+  const deals: Record<string, { id: string; eventName: string }[]> = {};
+  for (const [id, list] of links) deals[id] = list;
+
+  let body: React.ReactNode;
+  if (loaded.status === "error") {
+    body = (
+      <section className="card">
+        <header>
+          <h2>Project P&L could not be read</h2>
+          <p>{loaded.message}</p>
+        </header>
+      </section>
+    );
+  } else if ((loaded.status === "empty" || loaded.index.events.length === 0) && !canManage) {
+    body = (
+      <section className="card">
+        <header>
+          <h2>Project P&L</h2>
+        </header>
+        <p>No P&L data yet</p>
+      </section>
+    );
+  } else {
+    body = (
+      <ProjectPlBoard
+        events={loaded.status === "ready" ? loaded.index.events : []}
+        deals={deals}
+        canManage={canManage}
+        initialTab={canManage && params.tab === "routing" ? "routing" : "pl"}
+        routing={{
+          pending: routing.status === "ready" ? routing.pending : [],
+          shows: routing.status === "ready" ? routing.shows : shows,
+          error: routing.status === "error" ? routing.message : undefined,
+        }}
+      />
+    );
+  }
 
   if (principal.crm) {
     return (
@@ -47,72 +94,5 @@ export default async function ProjectPlPage() {
     <FinanceChrome email={principal.email} demo={principal.demo} heading={HEADING}>
       {body}
     </FinanceChrome>
-  );
-}
-
-function Board({
-  loaded,
-  links,
-}: {
-  loaded: Awaited<ReturnType<typeof loadProjectPlIndex>>;
-  links: Map<string, PlDealLink[]>;
-}) {
-  if (loaded.status === "error") {
-    return (
-      <section className="card">
-        <header>
-          <h2>Project P&L could not be read</h2>
-          <p>{loaded.message}</p>
-        </header>
-      </section>
-    );
-  }
-  if (loaded.status === "empty" || loaded.index.events.length === 0) {
-    return (
-      <section className="card">
-        <header>
-          <h2>Project P&L</h2>
-        </header>
-        <p>No P&L data yet</p>
-      </section>
-    );
-  }
-
-  const rows: ProjectPlTableRow[] = loaded.index.events.map((row) => {
-    const house = houseAllocation({
-      contracted: row.revenue,
-      grossProfit: row.grossProfit,
-      inHousePayroll: row.inHousePayroll,
-    });
-    return {
-      lassoEventId: row.lassoEventId,
-      eventName: row.eventName,
-      lassoCode: row.lassoCode,
-      client: row.client,
-      startDate: row.startDate,
-      dateLabel: formatEventWhen(row.startDate, row.endDate),
-      revenue: row.revenue,
-      directCosts: row.directCosts,
-      inHousePayroll: row.inHousePayroll,
-      netAfterPayroll: row.netAfterPayroll,
-      houseOverhead: house.houseOverhead,
-      netAfterHouse: house.netAfterHouse,
-      netAfterHousePct: house.pctOfRevenue,
-      netAfterHouseBeforePayroll: house.beforePayroll,
-      status: row.status,
-      deals: links.get(row.lassoEventId) ?? [],
-    };
-  });
-
-  return (
-    <section className="card">
-      <header>
-        <h2>Projects</h2>
-        <p>
-          Revenue is contracted, before tax. Payroll is in-house wages for the project and is not part of direct costs. House overhead is {formatMarginPct(HOUSE_OVERHEAD_RATE * 100)} of each show&apos;s contracted revenue, a benchmark for rent, utilities, and other general overhead.
-        </p>
-      </header>
-      <ProjectPlTable rows={rows} totals={rollupTotals(loaded.index.events)} />
-    </section>
   );
 }
