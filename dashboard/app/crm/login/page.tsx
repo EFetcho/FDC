@@ -77,7 +77,7 @@ export default async function CrmLoginPage({ searchParams }: { searchParams: Pro
             ) : null}
           </div>
           <p className="note" style={{ marginTop: 14 }}>
-            This sign-in is separate from the operations dashboard and does not ask for Gmail or Calendar access. <Link href="/login">Operations dashboard</Link>
+            Sales and warehouse accounts can sign in here without Gmail or Calendar access. A finished operations dashboard sign-in also opens the CRM when that Google account is allowed. <Link href="/login">Operations dashboard</Link>
           </p>
         </section>
       </div>
