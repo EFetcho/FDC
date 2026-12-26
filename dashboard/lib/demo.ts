@@ -162,21 +162,21 @@ function seed(): DemoDb {
       subject: "Load-in schedule and dock access",
       to: "events@example.com",
       dateLabel: formatWhen(zonedDateTime(today, 9, 10), today),
-      link: "https://mail.google.com/mail/u/0/#drafts",
+      link: "https://mail.google.com/mail/u/0/#drafts?compose=demo-draft-1",
     },
     {
       id: "demo-draft-2",
       subject: "Revised AV quote — leadership summit",
       to: "planner@example.com",
       dateLabel: formatWhen(zonedDateTime(yesterday, 16, 40), today),
-      link: "https://mail.google.com/mail/u/0/#drafts",
+      link: "https://mail.google.com/mail/u/0/#drafts?compose=demo-draft-2",
     },
     {
       id: "demo-draft-3",
       subject: "Hybrid streaming diagram",
       to: "av@example.com",
       dateLabel: formatWhen(zonedDateTime(day(-2), 11, 5), today),
-      link: "https://mail.google.com/mail/u/0/#drafts",
+      link: "https://mail.google.com/mail/u/0/#drafts?compose=demo-draft-3",
     },
   ];
 
@@ -281,7 +281,7 @@ export function demoDashboard(name: string): DashboardData {
     tasks: { items: data.tasks.filter((task) => task.id) },
     drafts: { items: data.drafts.filter((draft) => !data.hiddenDrafts.has(draft.id) && !data.deletedDrafts.has(draft.id)) },
     followups: { items: data.followups },
-    projects: { items: data.projects.filter((project) => project.status.toLowerCase() === "open") },
+    projects: { items: [] },
   };
 }
 
