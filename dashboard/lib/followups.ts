@@ -1,9 +1,9 @@
 /**
  * Decides which inbox threads are real follow-ups.
- * Marketing mail, automated notices, cold pitches, and emergency-services
- * QuickBooks estimates/invoices are skipped. Event-division QuickBooks mail,
- * direct human mail to Eric, event/lead mail, and threads Eric already joined
- * are kept.
+ * Marketing mail, automated notices, bank/order/shipping mail, generic holiday
+ * blasts, cold pitches, and emergency-services QuickBooks estimates/invoices
+ * are skipped. Event-division QuickBooks mail, direct human mail to Eric,
+ * event/lead mail, and threads Eric already joined are kept.
  */
 
 export type HeaderBag = Record<string, string>;
@@ -15,16 +15,23 @@ export type FollowUpDecisionInput = {
   ericAddresses: Iterable<string>;
   ericParticipated: boolean;
   eventDivisionQuickBooks?: boolean;
+  labelIds?: string[];
 };
 
 const AUTOMATED_LOCAL_PART =
-  /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|orders?|shipping|tracking|receipts?|billing|notifications?|automated|alerts?|updates?|newsletter|marketing|mailer|bounce|mailer-daemon|postmaster)(?:[+._-].*)?$/i;
+  /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|orders?|order[-_.]?status|shipping|tracking|receipts?|transaction[-_.]?receipts?|billing|notifications?|automated|alerts?|updates?|newsletter|marketing|mailer|bounce|mailer-daemon|postmaster|fcswebsales|mcinfo|auto[-_.]?confirm)(?:[+._-].*)?$/i;
 
 const CARRIER_OR_RETAIL_DOMAIN =
   /(?:^|\.)(?:ups\.com|fedex\.com|usps\.com|usps\.gov|dhl\.com|ontrac\.com|lasership\.com|amazon\.com|ebay\.com|shopify\.com|squareup\.com|stripe\.com|paypal\.com)$/i;
 
+const AUTOMATED_ACCOUNT_DOMAIN =
+  /(?:^|\.)(?:americanexpress\.com|xpresstrak\.com)$/i;
+
 const AUTOMATED_SUBJECT =
-  /\b(order confirmation|your order(?:\s+#|\s+number)?|order\s+#\s*\w+|has shipped|have shipped|was shipped|shipment (?:update|notification|confirmation)|out for delivery|tracking number|track your (?:package|order|shipment)|package (?:delivered|has been delivered)|delivery (?:update|notification|confirmation)|payment receipt|your receipt|receipt for your|invoice receipt|case (?:created|opened)|ticket (?:created|opened)|support ticket|we(?:'ve| have) received your (?:request|ticket|case)|verification code|security code|one[- ]time (?:code|passcode|password)|(?:your|the) (?:otp|2fa|login) code|password reset|confirm your email)\b/i;
+  /\b(order confirmation|your order(?:\s+#|\s+number)?|order\s*#\s*\w+|sales order\s*#?\s*\w+|thank you for (?:your )?order(?:ing)?|order (?:placed|status(?: update)?)|has shipped|have shipped|was shipped|has been shipped|have been shipped|partially shipped|shipment (?:update|notification|confirmation)|out for delivery|tracking number|track your (?:package|order|shipment)|package (?:was |has been )?delivered|packages? have shipped|package is coming today|your package is coming|delivery (?:update|notification|confirmation)|payment receipt|your receipt|receipt for your|receipt for (?:settled|authorized) charge|invoice receipt|credit released|weekly account snapshot|statement is ready|large purchase approved|case (?:created|opened)|ticket (?:created|opened)|support ticket|we(?:'ve| have) received your (?:request|ticket|case|order)|verification code|security code|one[- ]time (?:code|passcode|password)|(?:your|the) (?:otp|2fa|login) code|password reset|confirm your email)\b/i;
+
+const HOLIDAY_GREETING_SUBJECT =
+  /\b(season'?s greetings|happy holidays|merry christmas|happy new year|happy hanukkah|holiday greetings)\b/i;
 
 const COLD_PITCH_HEADER = /^(x-outreach|x-campaign(?:-id)?|x-mailer-campaign|x-sg-eid|x-mailgun-tag)$/i;
 
@@ -35,7 +42,7 @@ const COLD_PITCH_OPT_OUT =
   /\b(unsubscribe|opt[- ]out|remove me|stop receiving|if you(?:'d| would) rather not|no longer wish|calendly\.com|book a (?:demo|time)|schedule a demo|15[- ]min(?:ute)?s?(?: call)?|quick call|grab (?:15|fifteen) minutes)\b/i;
 
 const EVENT_OR_LEAD =
-  /\b(event|events|av\b|audio|video|lighting|stage plot|stage|venue|ballroom|convention|gala|summit|conference|load[- ]?in|dock|quote|rfp|proposal|lead|production|crew|rental|projector|microphone|streaming|hybrid|power drop|site walk|advance)\b/i;
+  /\b(event|events|av\b|audio|video|lighting|stage plot|stage|venue|ballroom|convention|gala|summit|conference|load[- ]?in|dock|quote|rfp|proposal|lead|production|crew|rental|projector|microphone|streaming|hybrid|power drop|site walk|advance|captions?)\b/i;
 
 export function headerBag(headers: { name?: string; value?: string }[] | undefined): HeaderBag {
   const bag: HeaderBag = {};
@@ -85,16 +92,21 @@ export function isAutomatedSender(value: string): boolean {
     if (AUTOMATED_LOCAL_PART.test(local) || /no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply/.test(local)) {
       return true;
     }
-    if (CARRIER_OR_RETAIL_DOMAIN.test(domain) && /order|ship|track|receipt|notif|alert|update|confirm|invoice|billing/.test(local)) {
-      return true;
-    }
-    if (CARRIER_OR_RETAIL_DOMAIN.test(domain) && /^(?:ups|fedex|usps|dhl)$/i.test(local)) return true;
+    if (CARRIER_OR_RETAIL_DOMAIN.test(domain) || AUTOMATED_ACCOUNT_DOMAIN.test(domain)) return true;
   }
   return false;
 }
 
 export function isAutomatedSubject(subject: string): boolean {
   return AUTOMATED_SUBJECT.test(subject);
+}
+
+export function isGenericHolidayGreeting(subject: string): boolean {
+  return HOLIDAY_GREETING_SUBJECT.test(subject);
+}
+
+export function isUpdatesCategory(labelIds: string[] | undefined): boolean {
+  return (labelIds ?? []).includes("CATEGORY_UPDATES");
 }
 
 export function isColdOutreach(headers: HeaderBag, text: string): boolean {
@@ -106,7 +118,8 @@ export function isColdOutreach(headers: HeaderBag, text: string): boolean {
 }
 
 export function isEventOrLeadEmail(text: string): boolean {
-  return EVENT_OR_LEAD.test(text);
+  const cleaned = text.replace(/\bevent\s*ids?:?\s*[\w-]+/gi, " ");
+  return EVENT_OR_LEAD.test(cleaned);
 }
 
 export function addressedToEric(toHeader: string, ericAddresses: Iterable<string>): boolean {
@@ -149,7 +162,8 @@ export function isEventDivisionQuickBooks(text: string): boolean {
 
 /**
  * Keep a thread when it is a real follow-up for Eric.
- * Automated mail and cold pitches drop unless Eric already joined the thread.
+ * Automated mail, Updates-tab notices, holiday blasts, and cold pitches drop
+ * unless Eric already joined the thread or the mail is event-division QuickBooks.
  */
 export function shouldKeepFollowUp(input: FollowUpDecisionInput): boolean {
   const last = input.lastHeaders;
@@ -158,9 +172,11 @@ export function shouldKeepFollowUp(input: FollowUpDecisionInput): boolean {
   if (input.eventDivisionQuickBooks || isEventDivisionQuickBooks(blob)) return true;
   if (input.ericParticipated) return true;
 
+  if (isUpdatesCategory(input.labelIds)) return false;
   if (isNewsletter(last)) return false;
   if (isAutomatedNotice(last)) return false;
   if (isAutomatedSubject(input.subject) || isAutomatedSubject(last.subject ?? "")) return false;
+  if (isGenericHolidayGreeting(input.subject) || isGenericHolidayGreeting(last.subject ?? "")) return false;
   if (isColdOutreach(last, blob)) return false;
 
   if (isEventOrLeadEmail(blob)) return true;
