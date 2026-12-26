@@ -814,6 +814,8 @@
   background: var(--note-bg);
   padding: 8px;
 }
+.pl-deal-links { margin: 0 0 6px; }
+.pl-deal-links a { font-weight: 600; }
 .pl-charges { display: grid; gap: 6px; }
 .pl-charge-table { font-size: 12.5px; }
 .pl-charge-table th, .pl-charge-table td { padding: 4px 6px; }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useMemo, useState, type MouseEvent } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { formatMoney } from "../../lib/crm/format";
 import { compareNumber, compareText, type SortDir, type SortState } from "../../lib/crm/sort";
 import { MobileSort, SortableTh, type SortColumn } from "./SortHeader";
@@ -133,24 +133,28 @@ function NetAfterHouseTotal({ slice }: { slice: RollupSlice }) {
   return <NetAfterHouseCell value={display.amount} pct={display.pctOfRevenue} beforePayroll={display.beforePayroll} />;
 }
 
-function stopRowToggle(event: MouseEvent) {
-  event.stopPropagation();
-}
-
-function DealLinks({ name, deals }: { name: string; deals: { id: string; eventName: string }[] }) {
-  if (deals.length === 0) return <strong>{name}</strong>;
+function DealPanelLinks({ deals }: { deals: { id: string; eventName: string }[] }) {
+  if (deals.length === 0) return null;
   return (
-    <>
-      <Link href={`/crm/deals/${deals[0].id}`} onClick={stopRowToggle}>{name}</Link>
-      {deals.length > 1 ? (
-        <p className="quiet">
-          +{deals.length - 1}{" "}
-          {deals.slice(1).map((deal) => (
-            <Link key={deal.id} href={`/crm/deals/${deal.id}`} onClick={stopRowToggle}>{deal.eventName}</Link>
+    <p className="quiet pl-deal-links">
+      {deals.length === 1 ? (
+        <>
+          <Link href={`/crm/deals/${deals[0].id}`}>Open CRM deal</Link>
+          {" · "}
+          {deals[0].eventName}
+        </>
+      ) : (
+        <>
+          Open CRM deals:{" "}
+          {deals.map((deal, index) => (
+            <Fragment key={deal.id}>
+              {index > 0 ? " · " : null}
+              <Link href={`/crm/deals/${deal.id}`}>{deal.eventName}</Link>
+            </Fragment>
           ))}
-        </p>
-      ) : null}
-    </>
+        </>
+      )}
+    </p>
   );
 }
 
@@ -276,7 +280,7 @@ export default function ProjectPlTable({
                         {open ? "▾" : "▸"}
                       </button>
                       <div>
-                        <DealLinks name={row.eventName} deals={row.deals} />
+                        <strong>{row.eventName}</strong>
                         <p className="quiet">{row.lassoCode}</p>
                       </div>
                     </div>
@@ -329,6 +333,7 @@ export default function ProjectPlTable({
                 {open ? (
                   <tr className="pl-detail-row">
                     <td colSpan={COLUMNS.length} data-label="Charges">
+                      <DealPanelLinks deals={row.deals} />
                       <ProjectPlCharges state={charges[row.lassoEventId] ?? { status: "loading" }} />
                     </td>
                   </tr>
