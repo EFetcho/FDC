@@ -50,12 +50,12 @@ export default function CrmChrome({
         </div>
       ) : null}
       <div className="shell crm-shell">
-        <header className="top">
+        <header className="top crm-top">
           <a className="brand" href="https://fdcav.com" aria-label="FDC Event Technology website">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/logo" alt="FDC Event Technology" />
           </a>
-          <div>
+          <div className="crm-title">
             <p className="eyebrow">{eyebrow}</p>
             <h1>{title}</h1>
             {sub ? <p className="sub">{sub}</p> : null}
