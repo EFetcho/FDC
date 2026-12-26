@@ -1,8 +1,11 @@
 import { groupEvents } from "./calendar";
 import { UserFacingError } from "./errors";
+import { gmailIosConversationLink } from "./gmail";
 import { addDays, dateKey, formatDayLabel, formatLongDate, formatUpdated, formatWhen, zonedDateTime } from "./time";
 import { safeHttpUrl } from "./text";
 import type { CalendarEvent, DashboardData, DraftItem, FollowUpItem, ProjectItem, TaskItem } from "./types";
+
+const DEMO_EMAIL = "demo@fdcav.com";
 
 type DemoDb = {
   events: CalendarEvent[];
@@ -162,21 +165,24 @@ function seed(): DemoDb {
       subject: "Load-in schedule and dock access",
       to: "events@example.com",
       dateLabel: formatWhen(zonedDateTime(today, 9, 10), today),
-      link: "https://mail.google.com/mail/u/0/#drafts?compose=demo-draft-1",
+      link: "https://mail.google.com/mail/?authuser=demo%40fdcav.com#drafts?compose=demo-draft-1",
+      iosLink: gmailIosConversationLink("18c5e2a1b3d4f001", DEMO_EMAIL),
     },
     {
       id: "demo-draft-2",
       subject: "Revised AV quote — leadership summit",
       to: "planner@example.com",
       dateLabel: formatWhen(zonedDateTime(yesterday, 16, 40), today),
-      link: "https://mail.google.com/mail/u/0/#drafts?compose=demo-draft-2",
+      link: "https://mail.google.com/mail/?authuser=demo%40fdcav.com#drafts?compose=demo-draft-2",
+      iosLink: gmailIosConversationLink("18c5e2a1b3d4f002", DEMO_EMAIL),
     },
     {
       id: "demo-draft-3",
       subject: "Hybrid streaming diagram",
       to: "av@example.com",
       dateLabel: formatWhen(zonedDateTime(day(-2), 11, 5), today),
-      link: "https://mail.google.com/mail/u/0/#drafts?compose=demo-draft-3",
+      link: "https://mail.google.com/mail/?authuser=demo%40fdcav.com#drafts?compose=demo-draft-3",
+      iosLink: gmailIosConversationLink("18c5e2a1b3d4f003", DEMO_EMAIL),
     },
   ];
 
@@ -188,7 +194,8 @@ function seed(): DemoDb {
       subject: "Confidence monitors",
       snippet: "Can you confirm the confidence monitor count before we lock the stage plot?",
       dateLabel: formatWhen(zonedDateTime(today, 8, 12), today),
-      link: "https://mail.google.com/mail/u/0/#inbox/demo-fu-1",
+      link: "https://mail.google.com/mail/?authuser=demo%40fdcav.com#all/demo-fu-1",
+      iosLink: gmailIosConversationLink("18c5e2a1b3d4f101", DEMO_EMAIL),
     },
     {
       id: "demo-fu-2",
@@ -197,7 +204,8 @@ function seed(): DemoDb {
       subject: "Dock reservation",
       snippet: "The dock reservation needs a revised arrival time. What should we put on the form?",
       dateLabel: formatWhen(zonedDateTime(yesterday, 15, 2), today),
-      link: "https://mail.google.com/mail/u/0/#inbox/demo-fu-2",
+      link: "https://mail.google.com/mail/?authuser=demo%40fdcav.com#all/demo-fu-2",
+      iosLink: gmailIosConversationLink("18c5e2a1b3d4f102", DEMO_EMAIL),
     },
     {
       id: "demo-fu-3",
@@ -206,7 +214,8 @@ function seed(): DemoDb {
       subject: "Ballroom power",
       snippet: "Power in the ballroom is a 100A service. Is that enough for your lighting package?",
       dateLabel: formatWhen(zonedDateTime(day(-3), 10, 20), today),
-      link: "https://mail.google.com/mail/u/0/#inbox/demo-fu-3",
+      link: "https://mail.google.com/mail/?authuser=demo%40fdcav.com#all/demo-fu-3",
+      iosLink: gmailIosConversationLink("18c5e2a1b3d4f103", DEMO_EMAIL),
     },
   ];
 
@@ -272,7 +281,7 @@ export function demoDashboard(name: string): DashboardData {
   const days = groupEvents(data.events, now);
   return {
     demo: true,
-    email: "demo@fdcav.com",
+    email: DEMO_EMAIL,
     name,
     todayKey: dateKey(now),
     todayLabel: formatLongDate(now),

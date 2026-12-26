@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
 import { eventStartLabel, eventTimeLabel } from "../lib/time";
 import type { DashboardData, DraftItem, FollowUpItem, TaskItem } from "../lib/types";
@@ -34,6 +34,14 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
   const [pendingDelete, setPendingDelete] = useState<DraftItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+
+  useEffect(() => {
+    setIsIos(
+      /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+    );
+  }, []);
 
   const counts = useMemo(
     () => ({
@@ -397,10 +405,8 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
                   </p>
                 </div>
                 <div className="row-side">
-                  {draft.link ? (
-                    <a className="open-link" href={draft.link} target="_blank" rel="noreferrer">
-                      Open
-                    </a>
+                  {draft.link || draft.iosLink ? (
+                    <GmailOpenLink link={draft.link} iosLink={draft.iosLink} isIos={isIos} />
                   ) : null}
                   <button className="text-btn danger" type="button" onClick={() => setPendingDelete(draft)}>
                     Delete
@@ -422,6 +428,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
               <FollowRow
                 key={item.id}
                 item={item}
+                isIos={isIos}
                 disabled={busy === item.id}
                 onDone={() =>
                   void run(item.id, async () => {
@@ -556,7 +563,33 @@ function Check({ label, disabled, onClick }: { label: string; disabled?: boolean
   return <button type="button" className="check" aria-label={label} title={label} disabled={disabled} onClick={onClick} />;
 }
 
-function FollowRow({ item, disabled, onDone }: { item: FollowUpItem; disabled: boolean; onDone: () => void }) {
+function GmailOpenLink({ link, iosLink, isIos }: { link?: string; iosLink?: string; isIos: boolean }) {
+  if (isIos && iosLink) {
+    return (
+      <a className="open-link" href={iosLink}>
+        Open
+      </a>
+    );
+  }
+  if (!link) return null;
+  return (
+    <a className="open-link" href={link} target="_blank" rel="noreferrer">
+      Open
+    </a>
+  );
+}
+
+function FollowRow({
+  item,
+  isIos,
+  disabled,
+  onDone,
+}: {
+  item: FollowUpItem;
+  isIos: boolean;
+  disabled: boolean;
+  onDone: () => void;
+}) {
   return (
     <article className="row mail-row follow-row">
       <Check label={`Mark ${item.subject} done`} disabled={disabled} onClick={onDone} />
@@ -572,9 +605,7 @@ function FollowRow({ item, disabled, onDone }: { item: FollowUpItem; disabled: b
         {item.snippet ? <p className="snippet preview">{item.snippet}</p> : null}
       </div>
       <div className="row-side">
-        <a className="open-link" href={item.link} target="_blank" rel="noreferrer">
-          Open
-        </a>
+        <GmailOpenLink link={item.link} iosLink={item.iosLink} isIos={isIos} />
       </div>
     </article>
   );
