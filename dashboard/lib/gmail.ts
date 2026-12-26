@@ -9,6 +9,7 @@ import {
   shouldKeepFollowUp,
 } from "./followups";
 import { googleFetch } from "./google";
+import { SIGN_IN_EMAIL_ALIASES } from "./permissions";
 import { dateKey, formatWhen } from "./time";
 import { emailsIn, personFromHeader } from "./text";
 import type { DraftItem, FollowUpItem } from "./types";
@@ -74,7 +75,20 @@ function messageTime(message: GmailMessage): Date | null {
 }
 
 function ericAddresses(signedInEmail: string): Set<string> {
-  return new Set([...allowedEmails(), signedInEmail.toLowerCase()]);
+  const addresses = new Set(
+    [...allowedEmails(), signedInEmail.toLowerCase()].map((email) => email.toLowerCase()),
+  );
+  for (const [alias, canonical] of Object.entries(SIGN_IN_EMAIL_ALIASES)) {
+    if (addresses.has(alias) || addresses.has(canonical)) {
+      addresses.add(alias);
+      addresses.add(canonical);
+    }
+  }
+  if (addresses.has("fetcho@firstduecom.com") || addresses.has("fetcho@fdcav.com")) {
+    addresses.add("eric@firstduecom.com");
+    addresses.add("eric@fdcav.com");
+  }
+  return addresses;
 }
 
 function isFromEric(from: string, eric: Set<string>): boolean {
@@ -169,19 +183,37 @@ async function doneLabelId(email: string): Promise<string> {
   return created.id;
 }
 
-export async function loadFollowUps(email: string): Promise<FollowUpItem[]> {
-  const query = encodeURIComponent(
-    'in:inbox newer_than:14d -category:promotions -category:social -category:forums -label:"dashboard/done"',
+const FOLLOWUP_PRIMARY_QUERY =
+  'in:inbox newer_than:14d -category:promotions -category:social -category:forums -category:updates -label:"dashboard/done"';
+const FOLLOWUP_UPDATES_QUERY =
+  'in:inbox newer_than:14d category:updates -category:promotions -category:social -category:forums -label:"dashboard/done"';
+
+async function listFollowUpThreadIds(email: string, query: string, maxResults: number): Promise<string[]> {
+  const list = await gmailJson<{ threads?: { id?: string }[] }>(
+    email,
+    `/threads?maxResults=${maxResults}&q=${encodeURIComponent(query)}`,
   );
-  const list = await gmailJson<{ threads?: { id?: string }[] }>(email, `/threads?maxResults=25&q=${query}`);
-  const threads = (list.threads ?? []).filter((thread) => thread.id);
+  return (list.threads ?? []).map((thread) => thread.id).filter((id): id is string => Boolean(id));
+}
+
+export async function loadFollowUps(email: string): Promise<FollowUpItem[]> {
+  const [primaryIds, updateIds] = await Promise.all([
+    listFollowUpThreadIds(email, FOLLOWUP_PRIMARY_QUERY, 25),
+    listFollowUpThreadIds(email, FOLLOWUP_UPDATES_QUERY, 15),
+  ]);
+  const seen = new Set<string>();
+  const threads = [...primaryIds, ...updateIds].filter((id) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
   const eric = ericAddresses(email);
   const today = dateKey(new Date());
-  const loaded = await mapPool(threads, 4, async (thread) => {
+  const loaded = await mapPool(threads, 4, async (threadId) => {
     try {
       const full = await gmailJson<GmailThread>(
         email,
-        `/threads/${encodeURIComponent(thread.id!)}?format=metadata&${FOLLOWUP_METADATA_HEADERS}`,
+        `/threads/${encodeURIComponent(threadId)}?format=metadata&${FOLLOWUP_METADATA_HEADERS}`,
       );
       return await classifyThread(email, full, eric, today);
     } catch (error) {
@@ -204,7 +236,8 @@ async function classifyThread(
   const lastHeaders = headerBag(last.payload?.headers);
   if (isFromEric(lastHeaders.from ?? "", eric)) return null;
   if (messages.some((message) => isNewsletter(headerBag(message.payload?.headers)))) return null;
-  if ((last.labelIds ?? []).some((label) => label === "CATEGORY_PROMOTIONS" || label === "CATEGORY_SOCIAL")) {
+  const labelIds = last.labelIds ?? [];
+  if (labelIds.some((label) => label === "CATEGORY_PROMOTIONS" || label === "CATEGORY_SOCIAL")) {
     return null;
   }
 
@@ -230,6 +263,7 @@ async function classifyThread(
       ericAddresses: eric,
       ericParticipated,
       eventDivisionQuickBooks: isEventDivisionQuickBooks(blob),
+      labelIds,
     })
   ) {
     return null;

@@ -9,12 +9,14 @@ import {
   isColdOutreach,
   isEmergencyServicesQuickBooks,
   isEventOrLeadEmail,
+  isGenericHolidayGreeting,
   isNewsletter,
   isPublicSafetyCustomer,
+  isUpdatesCategory,
   shouldKeepFollowUp,
 } from "./followups.ts";
 
-const ERIC = ["fetcho@firstduecom.com", "eric@fdcav.com"];
+const ERIC = ["fetcho@firstduecom.com", "fetcho@fdcav.com", "eric@fdcav.com", "eric@firstduecom.com"];
 
 function keep(
   overrides: Partial<Parameters<typeof shouldKeepFollowUp>[0]> & {
@@ -80,8 +82,14 @@ test("skips automated and transactional senders", () => {
   assert.equal(isAutomatedSender("Billing <billing@saas.example>"), true);
   assert.equal(isAutomatedSender("Notifications <notifications@app.example>"), true);
   assert.equal(isAutomatedSender("UPS <auto-confirm@ups.com>"), true);
+  assert.equal(isAutomatedSender("UPS <mcinfo@ups.com>"), true);
+  assert.equal(isAutomatedSender("American Express <AmericanExpress@welcome.americanexpress.com>"), true);
+  assert.equal(isAutomatedSender("Full Compass <fcswebsales@fullcompass.com>"), true);
+  assert.equal(isAutomatedSender("TransactionReceipt@tdsynnex.com"), true);
+  assert.equal(isAutomatedSender("orderstatus@xpresstrak.com"), true);
   assert.equal(isAutomatedSender("Planner <planner@example.com>"), false);
   assert.equal(isAutomatedSender("Hotel AV <av@hotel.example>"), false);
+  assert.equal(isAutomatedSender("Patrick Aiken, CTS <paiken@roadcase.com>"), false);
 });
 
 test("skips automated mail headers", () => {
@@ -103,6 +111,19 @@ test("skips automated order, shipping, receipt, ticket, and security subjects", 
   assert.equal(isAutomatedSubject("Your verification code is 448291"), true);
   assert.equal(isAutomatedSubject("Revised quote for the leadership summit"), false);
   assert.equal(isAutomatedSubject("Dock reservation for load-in"), false);
+  assert.equal(isAutomatedSubject("Here's your weekly account snapshot"), true);
+  assert.equal(isAutomatedSubject("Your December 2026 statement is ready – please review important notices"), true);
+  assert.equal(isAutomatedSubject("Thank you for ordering with Full Compass"), true);
+  assert.equal(isAutomatedSubject("Receipt for Settled Charge (ICSReq#90611039)"), true);
+  assert.equal(isAutomatedSubject("Receipt for Authorized Charge (ICSReq#U48NXXSF4O28)"), true);
+  assert.equal(isAutomatedSubject("Order#180700551 has been shipped by TD SYNNEX Corp. - (Event ID:14197781)"), true);
+  assert.equal(isAutomatedSubject("Order#180700551 has been Credit Released by TD SYNNEX Corp. - (Event ID:14197781)"), true);
+  assert.equal(isAutomatedSubject("Your Package Was Delivered"), true);
+  assert.equal(isAutomatedSubject("Your Package Is Coming Today"), true);
+  assert.equal(isGenericHolidayGreeting("Re: Season's greetings from CLT/Vera"), true);
+  assert.equal(isGenericHolidayGreeting("RE: Gamma Iota Sigma Annual Conference – AV Request"), false);
+  assert.equal(isUpdatesCategory(["UNREAD", "CATEGORY_UPDATES", "INBOX"]), true);
+  assert.equal(isUpdatesCategory(["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"]), false);
 });
 
 test("skips unsolicited cold sales pitches", () => {
@@ -225,6 +246,221 @@ test("drops automated notices, cold pitches, and mail not addressed to Eric", ()
   assert.equal(addressedToEric("Eric <fetcho@firstduecom.com>", ERIC), true);
   assert.equal(addressedToEric("team@fdcav.com", ERIC), false);
   assert.equal(isEventOrLeadEmail("Please send the AV quote for the venue"), true);
+  assert.equal(isEventOrLeadEmail("Order#180700551 has been shipped by TD SYNNEX Corp. - (Event ID:14197781)"), false);
+});
+
+test("drops the live inbox order, bank, receipt, shipping, and holiday noise", () => {
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: '"American Express" <AmericanExpress@welcome.americanexpress.com>',
+        to: "fetcho@firstduecom.com",
+        subject: "Here's your weekly account snapshot",
+      },
+      snippet: "Here's your weekly account snapshot for your Business Platinum Card",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "vera <vera@cltchina.com>",
+        to: "eric@firstduecom.com",
+        subject: "Re: Season's greetings from CLT/Vera",
+      },
+      snippet: "Dear Eric Fetcho, Merry Christmas! This is Vera from CLT. Wishing you and your family a joyful holiday season!",
+      labelIds: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: '"American Express" <AmericanExpress@welcome.americanexpress.com>',
+        to: "fetcho@firstduecom.com",
+        subject: "Your December 2026 statement is ready – please review important notices",
+      },
+      snippet: "Your December 2026 statement is ready",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Full Compass <fcswebsales@fullcompass.com>",
+        to: "fetcho@firstduecom.com",
+        subject: "Thank you for ordering with Full Compass",
+      },
+      snippet: "Thank you for shopping at Full Compass, Eric We have received your order",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "TransactionReceipt@tdsynnex.com",
+        to: "FETCHO@FIRSTDUECOM.COM",
+        subject: "Receipt for Settled Charge (ICSReq#90611039)",
+      },
+      snippet: "Thank you for choosing TD Synnex Corporation. Credit Card Transaction Details",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "TransactionReceipt@tdsynnex.com",
+        to: "FETCHO@FIRSTDUECOM.COM",
+        subject: "Receipt for Settled Charge (ICSReq#90611155)",
+      },
+      snippet: "Thank you for choosing TD Synnex Corporation. Credit Card Transaction Details",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "orderstatus@xpresstrak.com",
+        to: "fetcho@firstduecom.com",
+        subject: "Order#180700551 has been shipped by TD SYNNEX Corp. - (Event ID:14197781)",
+      },
+      snippet: "Thank you for your Order. The following items have been shipped.",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "TransactionReceipt@tdsynnex.com",
+        to: "FETCHO@FIRSTDUECOM.COM",
+        subject: "Receipt for Authorized Charge (ICSReq#U48NXXSF4O28)",
+      },
+      snippet: "The credit card below was authorized",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "orderstatus@xpresstrak.com",
+        to: "fetcho@firstduecom.com",
+        subject: "Order#180700551 has been Credit Released by TD SYNNEX Corp. - (Event ID:14197781)",
+      },
+      snippet: "The following items have been Credit released.",
+      labelIds: ["CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "UPS <mcinfo@ups.com>",
+        to: "fetcho@firstduecom.com",
+        subject: "Your Package Was Delivered",
+      },
+      snippet: "Your package was delivered. From JOE LYONS",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "UPS <mcinfo@ups.com>",
+        to: "fetcho@firstduecom.com",
+        subject: "Your Package Is Coming Today",
+      },
+      snippet: "Your package is arriving today.",
+      labelIds: ["UNREAD", "CATEGORY_UPDATES", "INBOX"],
+    }),
+    false,
+  );
+});
+
+test("keeps Patrick Aiken, conference AV leads, caption replies, vendor quotes, and event QuickBooks", () => {
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: '"Patrick Aiken, CTS" <paiken@roadcase.com>',
+        to: "Eric Fetcho <fetcho@fdcav.com>",
+        subject: "Re: Chauvet COLORado Batten Q15 Trunk",
+      },
+      snippet: "Excellent! Here's the quote with estimated shipping for that.",
+      labelIds: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"],
+      ericParticipated: true,
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Ashley Ganoe <Ashley.Ganoe@gammaiotasigma.org>",
+        to: "Eric Fetcho <fetcho@fdcav.com>",
+        subject: "RE: Gamma Iota Sigma Annual Conference – AV Request",
+      },
+      snippet: "Hi Eric, Received! Thank you! I'll review and get back to you ASAP after the holiday! Happy Holidays!",
+      labelIds: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"],
+      ericParticipated: true,
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Cooper Gill <cooper@kalopai.com>",
+        to: "fetcho@fdcav.com",
+        subject: "Re: Captions for general sessions",
+      },
+      snippet: "Hi Eric, Here's what it looks like in the room. The captions run along the bottom of the screen as the speaker talks.",
+      labelIds: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"],
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Venue Events <events@hall.example>",
+        to: "Eric Fetcho <fetcho@fdcav.com>",
+        subject: "Need AV for the spring conference",
+      },
+      snippet: "Can you send a quote for ballroom audio and lighting?",
+      labelIds: ["CATEGORY_PERSONAL", "INBOX"],
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: '"Roadcase.com" <quickbooks@notification.intuit.com>',
+        to: "fetcho@fdcav.com",
+        subject: "New payment request from Roadcase.com - invoice RC-5329 Dep",
+      },
+      snippet: "QuickBooks invoice for the Chauvet case deposit",
+      labelIds: ["UNREAD", "CATEGORY_PERSONAL", "INBOX"],
+      eventDivisionQuickBooks: true,
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Pat Planner <planner@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Need a wireless count",
+      },
+      snippet: "Can you confirm how many handhelds you are bringing?",
+      labelIds: ["CATEGORY_UPDATES", "INBOX"],
+      ericParticipated: true,
+    }),
+    true,
+  );
 });
 
 test("gmail client never sends mail", () => {
@@ -236,4 +472,7 @@ test("gmail client never sends mail", () => {
   assert.match(source, /"Auto-Submitted"/);
   assert.match(source, /"X-Auto-Response-Suppress"/);
   assert.match(source, /"X-Autoreply"/);
+  assert.match(source, /-category:updates/);
+  assert.match(source, /SIGN_IN_EMAIL_ALIASES/);
+  assert.match(source, /eric@firstduecom\.com/);
 });
