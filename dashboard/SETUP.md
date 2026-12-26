@@ -1,6 +1,6 @@
 # Set up the FDC operations dashboard
 
-This is the private dashboard at **dash.firstduecom.com**. It shows today and the next two days of your own Google Calendar (America/Indiana/Indianapolis), open Todoist tasks, Gmail drafts, inbox threads that need a reply, and open rows on the Project Tracker sheet.
+This is the private dashboard at **dash.firstduecom.com**. It shows today and the next two days of your own Google Calendar (America/Indiana/Indianapolis), open Todoist tasks, Gmail drafts, and inbox threads that need a reply.
 
 You do not need to write any code. Work through the steps in order. Each step says what to click and what to copy.
 
@@ -206,14 +206,13 @@ Checking an item:
 - **Tasks:** completes the task in Todoist. Undo puts it back. A repeating task jumps to the next date instead of ending forever.
 - **Drafts:** hides the draft on the dashboard only. It stays in Gmail. Undo shows it again. **Delete** asks you to confirm, then permanently deletes that draft. It does not send it.
 - **Follow-ups:** adds the Gmail label `Dashboard/Done` (the dashboard creates the label the first time) and removes the thread from the list. Undo removes the label. The thread stays in the inbox.
-- **Projects:** sets the Status cell to `closed` on the sheet. Undo sets it back to `open`. **Add project** appends a row.
 - **Calendar:** view only. Nothing is changed in Google Calendar.
 
 The dashboard keeps you signed in for 30 days. Opening the site extends that, so using it day to day does not send you through Google again. After 30 days away, Google is required again. The sign-in cookie stays on this site, it is kept after the browser closes, and page scripts cannot read it. Google may still ask for its own 2-step verification when its session expires. That is Google, not a code stored by this site.
 
 If Google still asks for your password and 2-Step Verification every day, that is not this cookie. It is Google Workspace session control. A Workspace admin sets it in the Admin console under **Security → Access and data control → Google Cloud session control**. The longest interval there is 24 hours unless the admin turns on **Exempt trusted apps** and marks the FDC Dashboard OAuth client as **Trusted**. This site cannot override that. When it happens, use **Reconnect Google** on the dashboard. That repeats the Google step and leaves the dashboard sign-in in place.
 
-Follow-ups leave out newsletters and marketing mail. They also leave out QuickBooks estimates and invoices for fire departments, police departments, and sheriff’s offices (the emergency-services division). A QuickBooks invoice for an event client still shows up.
+Follow-ups keep direct human mail to you, event and lead threads, event-client QuickBooks invoices, and conversations you already joined. They leave out newsletters, marketing mail, automated order and shipping notices, receipts, ticket acknowledgements, security codes, and cold sales pitches. They also leave out QuickBooks estimates and invoices for fire departments, police departments, and sheriff’s offices (the emergency-services division). A QuickBooks invoice for an event client still shows up. Drafts and follow-ups **Open** links go straight to that Gmail thread or draft.
 
 ---
 

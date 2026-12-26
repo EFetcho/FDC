@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
 import { eventTimeLabel } from "../lib/time";
-import type { DashboardData, DraftItem, FollowUpItem, ProjectItem, TaskItem } from "../lib/types";
+import type { DashboardData, DraftItem, FollowUpItem, TaskItem } from "../lib/types";
 
 function googleNeedsReconnect(data: DashboardData): boolean {
-  return [data.calendar.error, data.drafts.error, data.followups.error, data.projects.error].some((message) =>
+  return [data.calendar.error, data.drafts.error, data.followups.error].some((message) =>
     message?.includes("Google access expired"),
   );
 }
@@ -31,11 +31,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [taskText, setTaskText] = useState("");
   const [taskDue, setTaskDue] = useState("");
-  const [projectName, setProjectName] = useState("");
-  const [projectDate, setProjectDate] = useState(initial.todayKey);
-  const [projectChat, setProjectChat] = useState("");
   const [pendingDelete, setPendingDelete] = useState<DraftItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const counts = useMemo(
     () => ({
@@ -43,7 +41,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
       tasks: data.tasks.items.length,
       drafts: data.drafts.items.length,
       followups: data.followups.items.length,
-      projects: data.projects.items.length,
     }),
     [data],
   );
@@ -90,18 +87,18 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           Sample data only. Nothing here is connected to Google or Todoist. Turn DEMO_MODE off before real use.
         </div>
       ) : null}
-      <div className="shell">
-        <header className="top">
+      <div className="shell ops-shell">
+        <header className="top ops-top">
           <a className="brand" href="https://fdcav.com" aria-label="FDC Event Technology website">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/logo" alt="FDC Event Technology" />
           </a>
-          <div>
+          <div className="ops-title">
             <p className="eyebrow">Operations</p>
             <h1>{data.todayLabel}</h1>
             <p className="sub">Eastern Time · Indianapolis · Updated {data.updatedLabel}</p>
           </div>
-          <div className="top-actions">
+          <div className="top-actions ops-desktop-actions">
             <span className="who">{data.email}</span>
             <Link className="ghost" href="/warehouse">
               Warehouse
@@ -132,7 +129,53 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
               </button>
             </form>
           </div>
+          <div className="ops-mobile-bar">
+            <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
+              {refreshing ? "…" : "Refresh"}
+            </button>
+            <button
+              className="ops-menu-button"
+              type="button"
+              aria-expanded={menuOpen}
+              aria-controls="ops-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? "Close" : "Menu"}
+            </button>
+          </div>
         </header>
+        {menuOpen ? (
+          <div className="ops-menu" id="ops-menu">
+            <p className="ops-menu-who">{data.email}</p>
+            <nav aria-label="Dashboard">
+              <Link href="/warehouse" onClick={() => setMenuOpen(false)}>
+                Warehouse
+              </Link>
+              <Link href="/crm" onClick={() => setMenuOpen(false)}>
+                Sales CRM
+              </Link>
+              <Link href="/tasks" onClick={() => setMenuOpen(false)}>
+                Tasks
+              </Link>
+              {showFinance ? (
+                <Link href="/financials" onClick={() => setMenuOpen(false)}>
+                  Financials
+                </Link>
+              ) : null}
+              {showFinance ? (
+                <Link href="/crm/pl" onClick={() => setMenuOpen(false)}>
+                  Project P&L
+                </Link>
+              ) : null}
+            </nav>
+            <ThemeToggle />
+            <form action="/api/auth/logout" method="post">
+              <button className="ghost" type="submit">
+                Sign out
+              </button>
+            </form>
+          </div>
+        ) : null}
 
         {googleNeedsReconnect(data) ? (
           <p className="warn">
@@ -141,22 +184,17 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           </p>
         ) : null}
 
-        <nav className="stats" aria-label="Summary">
+        <nav className="stats ops-stats" aria-label="Summary">
           <Stat n={counts.events} label="Events" onClick={() => scrollTo("calendar")} />
           <Stat n={counts.tasks} label="Tasks" onClick={() => scrollTo("tasks")} />
           <Stat n={counts.drafts} label="Drafts" onClick={() => scrollTo("drafts")} />
           <Stat n={counts.followups} label="Follow-ups" onClick={() => scrollTo("followups")} />
-          <Stat n={counts.projects} label="Projects" onClick={() => scrollTo("projects")} />
         </nav>
 
         <div className="grid">
           <section className="card" id="calendar">
             <header>
               <h2>Calendar</h2>
-              <p>
-                Today, tomorrow, and the day after in America/Indiana/Indianapolis. Only your primary calendar,
-                including Lasso events on it. View only.
-              </p>
             </header>
             {data.calendar.error ? <p className="error">{data.calendar.error}</p> : null}
             {!data.calendar.error && data.calendar.days.length === 0 ? (
@@ -190,7 +228,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           <section className="card" id="tasks">
             <header>
               <h2>Tasks</h2>
-              <p>Open Todoist tasks. Checking one completes it in Todoist. A repeating task moves to the next date.</p>
             </header>
             <form
               className="composer"
@@ -297,7 +334,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           <section className="card" id="drafts">
             <header>
               <h2>Drafts</h2>
-              <p>Unsent Gmail drafts. Checking one hides it here and leaves it in Gmail. Nothing is ever sent.</p>
             </header>
             {data.drafts.error ? <p className="error">{data.drafts.error}</p> : null}
             {!data.drafts.error && data.drafts.items.length === 0 ? <p className="empty">No drafts to show.</p> : null}
@@ -375,11 +411,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
           <section className="card" id="followups">
             <header>
               <h2>Follow-ups</h2>
-              <p>
-                Inbox threads from the last 14 days where the last message is not from you. Newsletters, and fire or
-                police department QuickBooks estimates and invoices, are left out. Checking one adds the Gmail label
-                Dashboard/Done.
-              </p>
             </header>
             {data.followups.error ? <p className="error">{data.followups.error}</p> : null}
             {!data.followups.error && data.followups.items.length === 0 ? (
@@ -439,128 +470,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
                   })
                 }
               />
-            ))}
-          </section>
-
-          <section className="card span-2" id="projects">
-            <header>
-              <h2>Projects</h2>
-              <p>Open rows on the Project Tracker sheet. Checking one sets Status to closed.</p>
-            </header>
-            <form
-              className="project-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const name = projectName;
-                const dateStarted = projectDate;
-                const chatLink = projectChat;
-                void run("project-add", async () => {
-                  const result = await post({ type: "project.add", name, dateStarted, chatLink });
-                  const project = result.project as ProjectItem;
-                  setData((current) => ({
-                    ...current,
-                    projects: { ...current.projects, items: [...current.projects.items, project] },
-                  }));
-                  setProjectName("");
-                  setProjectChat("");
-                });
-              }}
-            >
-              <input
-                name="name"
-                aria-label="Project name"
-                placeholder="Project name"
-                value={projectName}
-                onChange={(event) => setProjectName(event.target.value)}
-                maxLength={200}
-                required
-              />
-              <input
-                name="dateStarted"
-                aria-label="Date started"
-                type="date"
-                value={projectDate}
-                onChange={(event) => setProjectDate(event.target.value)}
-              />
-              <input
-                name="chatLink"
-                aria-label="Chat link"
-                placeholder="Chat link, optional"
-                value={projectChat}
-                onChange={(event) => setProjectChat(event.target.value)}
-              />
-              <button className="primary" type="submit" disabled={busy === "project-add"}>
-                Add project
-              </button>
-            </form>
-            {data.projects.error ? <p className="error">{data.projects.error}</p> : null}
-            {!data.projects.error && data.projects.items.length === 0 ? <p className="empty">No open projects.</p> : null}
-            {data.projects.items.map((project) => (
-              <article className="row" key={`${project.row}-${project.name}`}>
-                <Check
-                  label={`Close ${project.name}`}
-                  disabled={busy === `p-${project.row}` || project.row < 2}
-                  onClick={() =>
-                    void run(`p-${project.row}`, async () => {
-                      setData((current) => ({
-                        ...current,
-                        projects: {
-                          ...current.projects,
-                          items: current.projects.items.filter((item) => item.row !== project.row),
-                        },
-                      }));
-                      try {
-                        await post({ type: "project.close", row: project.row });
-                        toast(`Closed “${short(project.name)}”`, async () => {
-                          setData((current) => ({
-                            ...current,
-                            projects: {
-                              ...current.projects,
-                              items: current.projects.items.some((item) => item.row === project.row)
-                                ? current.projects.items
-                                : [...current.projects.items, project],
-                            },
-                          }));
-                          try {
-                            await post({ type: "project.reopen", row: project.row });
-                          } catch (error) {
-                            setData((current) => ({
-                              ...current,
-                              projects: {
-                                ...current.projects,
-                                items: current.projects.items.filter((item) => item.row !== project.row),
-                              },
-                            }));
-                            throw error;
-                          }
-                        });
-                      } catch (error) {
-                        setData((current) => ({
-                          ...current,
-                          projects: {
-                            ...current.projects,
-                            items: current.projects.items.some((item) => item.row === project.row)
-                              ? current.projects.items
-                              : [...current.projects.items, project],
-                          },
-                        }));
-                        throw error;
-                      }
-                    })
-                  }
-                />
-                <div className="row-main">
-                  <strong>{project.name}</strong>
-                  <p className="meta">Started {project.started || "—"} · {project.status}</p>
-                </div>
-                <div className="row-side">
-                  {project.chatUrl ? (
-                    <a className="open-link" href={project.chatUrl} target="_blank" rel="noreferrer">
-                      Chat
-                    </a>
-                  ) : null}
-                </div>
-              </article>
             ))}
           </section>
         </div>

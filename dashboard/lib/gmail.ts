@@ -2,10 +2,11 @@ import { allowedEmails } from "./config";
 import { UserFacingError } from "./errors";
 import {
   headerBag,
-  isAutomatedNotice,
   isEmergencyServicesQuickBooks,
+  isEventDivisionQuickBooks,
   isNewsletter,
   looksLikeQuickBooks,
+  shouldKeepFollowUp,
 } from "./followups";
 import { googleFetch } from "./google";
 import { dateKey, formatWhen } from "./time";
@@ -131,6 +132,27 @@ export async function deleteDraft(email: string, id: string): Promise<void> {
 
 const DONE_LABEL = "Dashboard/Done";
 
+const FOLLOWUP_METADATA_HEADERS = [
+  "From",
+  "To",
+  "Cc",
+  "Reply-To",
+  "Subject",
+  "Date",
+  "List-Unsubscribe",
+  "List-Id",
+  "Precedence",
+  "Auto-Submitted",
+  "X-Auto-Response-Suppress",
+  "X-Autoreply",
+  "X-Autorespond",
+  "X-Outreach",
+  "X-Campaign",
+  "X-Campaign-Id",
+]
+  .map((name) => `metadataHeaders=${encodeURIComponent(name)}`)
+  .join("&");
+
 async function doneLabelId(email: string): Promise<string> {
   const list = await gmailJson<{ labels?: { id?: string; name?: string }[] }>(email, "/labels");
   const existing = (list.labels ?? []).find((label) => label.name === DONE_LABEL);
@@ -159,7 +181,7 @@ export async function loadFollowUps(email: string): Promise<FollowUpItem[]> {
     try {
       const full = await gmailJson<GmailThread>(
         email,
-        `/threads/${encodeURIComponent(thread.id!)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=List-Unsubscribe&metadataHeaders=List-Id&metadataHeaders=Precedence`,
+        `/threads/${encodeURIComponent(thread.id!)}?format=metadata&${FOLLOWUP_METADATA_HEADERS}`,
       );
       return await classifyThread(email, full, eric, today);
     } catch (error) {
@@ -182,13 +204,15 @@ async function classifyThread(
   const lastHeaders = headerBag(last.payload?.headers);
   if (isFromEric(lastHeaders.from ?? "", eric)) return null;
   if (messages.some((message) => isNewsletter(headerBag(message.payload?.headers)))) return null;
-  if (isAutomatedNotice(lastHeaders)) return null;
   if ((last.labelIds ?? []).some((label) => label === "CATEGORY_PROMOTIONS" || label === "CATEGORY_SOCIAL")) {
     return null;
   }
 
   const subject = messages.map((message) => headerBag(message.payload?.headers).subject ?? "").join("\n");
   const froms = messages.map((message) => headerBag(message.payload?.headers).from ?? "").join("\n");
+  const ericParticipated = messages.some((message) =>
+    isFromEric(headerBag(message.payload?.headers).from ?? "", eric),
+  );
   let blob = `${froms}\n${subject}\n${thread.snippet ?? ""}`;
   if (looksLikeQuickBooks(blob) && !isEmergencyServicesQuickBooks(blob)) {
     const body = await threadBody(email, thread.id);
@@ -196,10 +220,23 @@ async function classifyThread(
   }
   if (isEmergencyServicesQuickBooks(blob)) return null;
 
-  const person = personFromHeader(lastHeaders.from ?? "");
-  const when = messageTime(last) ?? new Date();
   const subjectLine =
     headerBag(messages[0]?.payload?.headers).subject?.trim() || lastHeaders.subject?.trim() || "(no subject)";
+  if (
+    !shouldKeepFollowUp({
+      lastHeaders,
+      subject: `${subjectLine}\n${subject}`,
+      snippet: thread.snippet ?? "",
+      ericAddresses: eric,
+      ericParticipated,
+      eventDivisionQuickBooks: isEventDivisionQuickBooks(blob),
+    })
+  ) {
+    return null;
+  }
+
+  const person = personFromHeader(lastHeaders.from ?? "");
+  const when = messageTime(last) ?? new Date();
   return {
     id: thread.id,
     from: person.name,
