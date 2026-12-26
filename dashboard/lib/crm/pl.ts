@@ -1,7 +1,10 @@
 import { UserFacingError } from "../errors";
 
-/** One Lasso event. The box writes this. The dashboard only reads it. */
+/** One Lasso event. The box writes this. Status close-out also updates it, then the override map wins on read. */
 export const PL_INDEX_KEY = "crm:pl:index";
+
+/** Owner close-out. Accounting Allen's box sync must not undo a Final mark. */
+export const PL_STATUS_OVERRIDES_KEY = "crm:pl:status-overrides";
 
 export function plEventKey(lassoEventId: string): string {
   if (!/^\d{1,12}$/.test(lassoEventId)) {

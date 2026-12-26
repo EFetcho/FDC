@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type MouseEvent } from "react";
 import { formatMoney } from "../../lib/crm/format";
 import { compareNumber, compareText, type SortDir, type SortState } from "../../lib/crm/sort";
 import { MobileSort, SortableTh, type SortColumn } from "./SortHeader";
@@ -17,9 +17,11 @@ import {
   type PayrollKnown,
   type ProjectPlStatus,
   type RollupSlice,
+  type ProjectPlRecord,
   type RollupTotals,
 } from "../../lib/crm/pl";
 import PlStatus from "./PlStatus";
+import ProjectPlCharges from "./ProjectPlCharges";
 
 export type ProjectPlTableRow = {
   lassoEventId: string;
@@ -131,22 +133,32 @@ function NetAfterHouseTotal({ slice }: { slice: RollupSlice }) {
   return <NetAfterHouseCell value={display.amount} pct={display.pctOfRevenue} beforePayroll={display.beforePayroll} />;
 }
 
+function stopRowToggle(event: MouseEvent) {
+  event.stopPropagation();
+}
+
 function DealLinks({ name, deals }: { name: string; deals: { id: string; eventName: string }[] }) {
   if (deals.length === 0) return <strong>{name}</strong>;
   return (
     <>
-      <Link href={`/crm/deals/${deals[0].id}`}>{name}</Link>
+      <Link href={`/crm/deals/${deals[0].id}`} onClick={stopRowToggle}>{name}</Link>
       {deals.length > 1 ? (
         <p className="quiet">
           +{deals.length - 1}{" "}
           {deals.slice(1).map((deal) => (
-            <Link key={deal.id} href={`/crm/deals/${deal.id}`}>{deal.eventName}</Link>
+            <Link key={deal.id} href={`/crm/deals/${deal.id}`} onClick={stopRowToggle}>{deal.eventName}</Link>
           ))}
         </p>
       ) : null}
     </>
   );
 }
+
+type ChargeState =
+  | { status: "loading" }
+  | { status: "empty" }
+  | { status: "error"; message: string }
+  | { status: "ready"; record: ProjectPlRecord };
 
 function slicePayroll(grossProfit: number, netAfterPayroll: number | null, pending: number): number | null {
   if (pending > 0) return null;
@@ -173,8 +185,24 @@ function KnownPayrollRow({ total, known }: { total: number; known: PayrollKnown 
   );
 }
 
-export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableRow[]; totals: RollupTotals }) {
+export default function ProjectPlTable({
+  rows,
+  totals,
+  canManage = false,
+  busyId = null,
+  onMarkFinal,
+  onReopen,
+}: {
+  rows: ProjectPlTableRow[];
+  totals: RollupTotals;
+  canManage?: boolean;
+  busyId?: string | null;
+  onMarkFinal?: (lassoEventId: string) => void;
+  onReopen?: (lassoEventId: string) => void;
+}) {
   const [sort, setSort] = useState<SortState<ColumnKey>>({ key: "date", dir: "desc" });
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [charges, setCharges] = useState<Record<string, ChargeState>>({});
   const ordered = useMemo(() => {
     return rows
       .map((row, index) => ({ row, index }))
@@ -183,12 +211,33 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
   }, [rows, sort]);
   const mixed = totals.untrackedCount > 0;
 
+  async function toggleRow(lassoEventId: string) {
+    const next = openId === lassoEventId ? null : lassoEventId;
+    setOpenId(next);
+    if (!next || charges[lassoEventId]?.status === "ready" || charges[lassoEventId]?.status === "empty") return;
+    setCharges((current) => ({ ...current, [lassoEventId]: { status: "loading" } }));
+    try {
+      const response = await fetch(`/api/crm/pl/${lassoEventId}`);
+      const data = (await response.json().catch(() => ({}))) as { record?: ProjectPlRecord | null; error?: string };
+      if (!response.ok) throw new Error(data.error || "Charges could not be loaded.");
+      setCharges((current) => ({
+        ...current,
+        [lassoEventId]: data.record ? { status: "ready", record: data.record } : { status: "empty" },
+      }));
+    } catch (caught) {
+      setCharges((current) => ({
+        ...current,
+        [lassoEventId]: { status: "error", message: caught instanceof Error ? caught.message : "Charges could not be loaded." },
+      }));
+    }
+  }
+
   return (
     <>
       {totals.pendingPayrollCount > 0 ? <p className="note">{PAYROLL_PENDING_NOTE}</p> : null}
       <MobileSort label="Sort projects" columns={COLUMNS} sort={sort} onSort={setSort} />
       <div className="table-wrap">
-        <table className="crm-table">
+        <table className="crm-table pl-table">
           <thead>
             <tr>
               {COLUMNS.map((column) => (
@@ -205,11 +254,32 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
           </thead>
           <tbody>
             {ordered.map((row) => {
+              const open = openId === row.lassoEventId;
               return (
-                <tr key={row.lassoEventId}>
+                <Fragment key={row.lassoEventId}>
+                <tr
+                  className={open ? "pl-row is-open" : "pl-row"}
+                  onClick={() => void toggleRow(row.lassoEventId)}
+                >
                   <td data-label="Event">
-                    <DealLinks name={row.eventName} deals={row.deals} />
-                    <p className="quiet">{row.lassoCode}</p>
+                    <div className="pl-event-cell">
+                      <button
+                        className="pl-expand"
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={open ? `Hide charges for ${row.eventName}` : `Show charges for ${row.eventName}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void toggleRow(row.lassoEventId);
+                        }}
+                      >
+                        {open ? "▾" : "▸"}
+                      </button>
+                      <div>
+                        <DealLinks name={row.eventName} deals={row.deals} />
+                        <p className="quiet">{row.lassoCode}</p>
+                      </div>
+                    </div>
                   </td>
                   <td data-label="Client">{row.client}</td>
                   <td data-label="Date">{row.dateLabel}</td>
@@ -224,8 +294,46 @@ export default function ProjectPlTable({ rows, totals }: { rows: ProjectPlTableR
                       beforePayroll={row.netAfterHouseBeforePayroll}
                     />
                   </td>
-                  <td data-label="Status"><PlStatus status={row.status} /></td>
+                  <td data-label="Status">
+                    <div className="pl-status-cell">
+                      <PlStatus status={row.status} />
+                      {canManage && (row.status === "In progress" || row.status === "Estimate") ? (
+                        <button
+                          className="pl-action"
+                          type="button"
+                          disabled={busyId === row.lassoEventId}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onMarkFinal?.(row.lassoEventId);
+                          }}
+                        >
+                          Mark Final
+                        </button>
+                      ) : null}
+                      {canManage && row.status === "Final" ? (
+                        <button
+                          className="pl-action quiet-action"
+                          type="button"
+                          disabled={busyId === row.lassoEventId}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onReopen?.(row.lassoEventId);
+                          }}
+                        >
+                          Reopen
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
                 </tr>
+                {open ? (
+                  <tr className="pl-detail-row">
+                    <td colSpan={COLUMNS.length} data-label="Charges">
+                      <ProjectPlCharges state={charges[row.lassoEventId] ?? { status: "loading" }} />
+                    </td>
+                  </tr>
+                ) : null}
+                </Fragment>
               );
             })}
           </tbody>

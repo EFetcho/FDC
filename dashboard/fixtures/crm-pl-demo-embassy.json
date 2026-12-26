@@ -1,0 +1,71 @@
+{
+  "lassoEventId": "1022001",
+  "lassoCode": "FDCAV-E670104",
+  "eventName": "Embassy Theatre Gala",
+  "client": "Embassy Theatre",
+  "startDate": "2026-05-02",
+  "endDate": "2026-05-02",
+  "quoteNumbers": ["Q-1108"],
+  "qboInvoiceNumbers": [],
+  "revenue": { "contracted": 24500, "invoiced": 0, "collected": 0 },
+  "expenses": [
+    {
+      "date": "2026-05-01",
+      "vendor": "Hilton Fort Wayne",
+      "amount": 1120,
+      "category": "lodging",
+      "source": "bill",
+      "confidence": "high",
+      "ref": "BILL-204",
+      "notes": "Crew rooms the night before the gala",
+      "estimated": false
+    },
+    {
+      "date": "2026-05-02",
+      "vendor": "Stagehand Local",
+      "amount": 2800,
+      "category": "contract labor",
+      "source": "freelancer",
+      "confidence": "medium",
+      "ref": "CL-141",
+      "notes": "Load-in and show call",
+      "estimated": true
+    },
+    {
+      "date": "2026-05-02",
+      "vendor": "Crew meal",
+      "amount": 246.8,
+      "category": "food",
+      "source": "AMEX",
+      "confidence": "medium",
+      "ref": "AMEX-4622",
+      "notes": "",
+      "estimated": true
+    },
+    {
+      "date": "2026-05-02",
+      "vendor": "Uber",
+      "amount": 48.2,
+      "category": "rideshare",
+      "source": "AMEX",
+      "confidence": "high",
+      "ref": "AMEX-4628",
+      "notes": "Shop to Embassy",
+      "estimated": false
+    }
+  ],
+  "inHousePayroll": { "amount": null, "status": "PENDING" },
+  "costCoverage": "partial",
+  "totals": {
+    "directCosts": 4215,
+    "grossProfit": 20285,
+    "marginPct": 82.8,
+    "netAfterPayroll": null
+  },
+  "notes": [
+    "Gala labor is still an estimate until the steward sheet comes in."
+  ],
+  "status": "Estimate",
+  "updatedAt": "2026-12-08T18:00:00.000Z",
+  "sourceNote": "Sample estimate for DEMO_MODE."
+}

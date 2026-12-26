@@ -13,7 +13,7 @@ export default function CrmFrame({
 }: {
   session: CrmSession;
   current: "pipeline" | "reports" | "companies" | "settings" | "deal" | "activity" | "financials" | "tasks" | "pl";
-  heading?: { eyebrow: string; title: string; sub: string };
+  heading?: { eyebrow: string; title: string; sub?: string };
   demoNote?: string;
   signOutNext?: "/tasks";
   children: React.ReactNode;

@@ -9,12 +9,12 @@ export default function FinanceChrome({
 }: {
   email: string;
   demo: boolean;
-  heading?: { eyebrow: string; title: string; sub: string };
+  heading?: { eyebrow: string; title: string; sub?: string };
   children: React.ReactNode;
 }) {
   const eyebrow = heading?.eyebrow ?? "Company";
   const title = heading?.title ?? "Financials";
-  const sub = heading?.sub ?? "Emergency Services, Vinyl Co, and Event Technology.";
+  const sub = heading ? heading.sub : "Emergency Services, Vinyl Co, and Event Technology.";
   return (
     <>
       {demo ? (
@@ -31,7 +31,7 @@ export default function FinanceChrome({
           <div>
             <p className="eyebrow">{eyebrow}</p>
             <h1>{title}</h1>
-            <p className="sub">{sub}</p>
+            {sub ? <p className="sub">{sub}</p> : null}
           </div>
           <div className="top-actions">
             <span className="who">{email}</span>

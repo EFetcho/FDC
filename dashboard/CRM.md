@@ -30,7 +30,7 @@ Roles:
 
 **Financials** (`/financials`) is the company books, not the sales pipeline. Only the owner emails can open it (Eric, unless `CRM_ADMIN_EMAILS` is set). A salesperson does not see the link, including someone marked Admin on Settings. See [FINANCE.md](FINANCE.md).
 
-**Project P&L** (`/crm/pl`) is profit on each Lasso event. The owner and every Sales role can open it, including the next Sales hire. Warehouse, Tasks-only accounts, and any other role cannot. See [Project P&L](#project-pl).
+**Project P&L** (`/crm/pl`) is profit on each Lasso event. The owner and every Sales role can open it, including the next Sales hire. Warehouse, Tasks-only accounts, and any other role cannot. Needs Routing and Mark Final on that page are owner-only. See [Project P&L](#project-pl).
 
 **Reports** (`/crm/reports`) shows win rate, weighted coverage, average deal size, sales cycle, and repeat-client share, plus charts for the funnel, event month, lead source, rep, and lost reason. Filter by the last 30 days, last 90 days, this year, or all time, and by sales rep.
 
@@ -198,7 +198,19 @@ GET /api/crm/pl
 GET /api/crm/pl/<lassoEventId>
 ```
 
-Both are read-only. The dashboard does not write these keys, and this feature does not write `crm:database`.
+Those two reads stay available to the owner and Sales. The dashboard does not write `crm:database`.
+
+Needs Routing and Mark Final are owner-only (`crm.pl.manage`). Sales can open `/crm/pl` and cannot see those controls or call these routes.
+
+```
+GET  /api/crm/pl/needs-routing
+POST /api/crm/pl/needs-routing
+POST /api/crm/pl/<lassoEventId>/status
+```
+
+Needs Routing reads the `Needs Routing` tab (`A1:I500`) on the Event P&L workbook. `PL_SHEET_ID` overrides the workbook id. A blank decision in column H is unreviewed. Approve writes `ok`. Re-route writes a show name, `inventory`, or `overhead`. Dismiss writes `vinyl`, `emergency services`, `personal`, or `deny`. The write finds the row by column I and reads that row again before it updates column H.
+
+`DEMO_MODE=true` uses sample P&L rows and sample Needs Routing charges, so the page works without Google.
 
 A deal matches a record at read time. The numeric id is the `/events/<digits>` segment of the deal's `lassoUrl`. `https://fdcav.lasso.io/events/1021467` matches `1021467`. A quote URL such as `https://app.lasso.io/quotes/parkview-summit` does not match. Nothing is copied onto the deal.
 
@@ -209,11 +221,14 @@ Same Upstash database as the rest of the dashboard. The box-side sync is the onl
 ```
 crm:pl:event:<lassoEventId>
 crm:pl:index
+crm:pl:status-overrides
 ```
 
 `<lassoEventId>` is the digit string from Lasso, 1 to 12 digits. Example: `crm:pl:event:1021467`.
 
 `crm:pl:index` is the rollup. Its `revenue` is contracted revenue, pre-tax. `inHousePayroll` and `netAfterPayroll` are a number or `null`.
+
+The box sync writes the event and the index. When the owner marks a project Final, or reopens it to In progress, the dashboard updates that event's `status` in both keys and stores `crm:pl:status-overrides` as a map of `lassoEventId` to `{ status, updatedAt, updatedBy }`. Reads apply those overrides, so a later box sync cannot put a closed project back to In progress.
 
 ### Record
 

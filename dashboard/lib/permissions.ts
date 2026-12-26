@@ -43,14 +43,17 @@ export function companySignInAddress(email: string): string | null {
 /**
  * Named permissions. crm.pl.view is per-project profit and loss.
  * It is granted to the owner and to the Sales role, not to a list of people.
+ * crm.pl.manage is Needs Routing and Project P&L close-out. Owners only.
+ * Sales can view P&L and cannot review charges or mark a project Final.
  * warehouse.lasso.write is a live barcode-to-RFID write and a serialized asset add.
  * Owners, plus nix@firstduecom.com and ochoa@firstduecom.com.
  * The warehouse role does not receive it.
  */
 export const CRM_PL_VIEW = "crm.pl.view" as const;
+export const CRM_PL_MANAGE = "crm.pl.manage" as const;
 export const WAREHOUSE_LASSO_WRITE = "warehouse.lasso.write" as const;
 
-export type NamedPermission = typeof CRM_PL_VIEW | typeof WAREHOUSE_LASSO_WRITE;
+export type NamedPermission = typeof CRM_PL_VIEW | typeof CRM_PL_MANAGE | typeof WAREHOUSE_LASSO_WRITE;
 
 export type PermissionGrant = {
   owners: true;
@@ -61,6 +64,7 @@ export type PermissionGrant = {
 
 export const PERMISSION_GRANTS: Record<NamedPermission, PermissionGrant> = {
   [CRM_PL_VIEW]: { owners: true, roles: ["SALES"] },
+  [CRM_PL_MANAGE]: { owners: true, roles: [] },
   [WAREHOUSE_LASSO_WRITE]: { owners: true, roles: [], emails: ["nix@firstduecom.com", "ochoa@firstduecom.com"] },
 };
 
@@ -108,6 +112,11 @@ export function canViewProjectPl(subject: PermissionSubject | null): boolean {
   return hasPermission(subject, CRM_PL_VIEW);
 }
 
+/** Needs Routing and Mark Final. Owners only, including Eric. Sales cannot. */
+export function canManageProjectPl(subject: PermissionSubject | null): boolean {
+  return hasPermission(subject, CRM_PL_MANAGE);
+}
+
 export function permissionHttpStatus(subject: PermissionSubject | null, permission: NamedPermission): 200 | 401 | 403 {
   if (!subject || !subject.email.trim()) return 401;
   return hasPermission(subject, permission) ? 200 : 403;
@@ -115,6 +124,10 @@ export function permissionHttpStatus(subject: PermissionSubject | null, permissi
 
 export function projectPlHttpStatus(subject: PermissionSubject | null): 200 | 401 | 403 {
   return permissionHttpStatus(subject, CRM_PL_VIEW);
+}
+
+export function projectPlManageHttpStatus(subject: PermissionSubject | null): 200 | 401 | 403 {
+  return permissionHttpStatus(subject, CRM_PL_MANAGE);
 }
 
 export const ACCOUNT_GRANTS: readonly AccountGrant[] = [

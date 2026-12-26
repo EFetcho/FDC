@@ -153,6 +153,7 @@ Do not change it later unless you want everyone signed out. Changing it signs yo
 | `DEMO_MODE` | `false` | Yes. Do not set this to `true` on the real site. `true` shows fake data and a button that skips sign-in. |
 | `PROJECTS_SHEET_ID` | Leave blank | Optional. Blank uses the Project Tracker sheet already wired in. |
 | `PROJECTS_SHEET_TAB` | Leave blank | Optional. Blank uses the tab named `Project Tracker`. |
+| `PL_SHEET_ID` | Leave blank | Optional. Blank uses the Event P&L workbook for Needs Routing. |
 
 6. Click **Deploy**. Wait until it says Ready. The first address will be a `vercel.app` link. You can ignore that link for daily use. Sign-in is registered for `dash.firstduecom.com` only.
 
@@ -263,7 +264,7 @@ A daily password prompt is a different setting. **Google Cloud session control**
 
 Environment variable names, for reference when you are looking at the Vercel list:
 
-`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`.
+`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `PL_SHEET_ID`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`.
 
 The sales CRM lives at `/crm` on this same site. It has its own Google sign-in (no Gmail access) for the AV sales team. Setup for domains, Slack reminders, and the morning cron is in [CRM.md](CRM.md).
 
