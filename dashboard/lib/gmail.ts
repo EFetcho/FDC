@@ -163,6 +163,8 @@ const FOLLOWUP_METADATA_HEADERS = [
   "X-Outreach",
   "X-Campaign",
   "X-Campaign-Id",
+  "Sender",
+  "Content-Type",
 ]
   .map((name) => `metadataHeaders=${encodeURIComponent(name)}`)
   .join("&");
@@ -234,6 +236,7 @@ async function classifyThread(
   if (!thread.id || messages.length === 0) return null;
   const last = messages[messages.length - 1];
   const lastHeaders = headerBag(last.payload?.headers);
+  const lastMimeType = calendarMimeTypes(last.payload);
   if (isFromEric(lastHeaders.from ?? "", eric)) return null;
   if (messages.some((message) => isNewsletter(headerBag(message.payload?.headers)))) return null;
   const labelIds = last.labelIds ?? [];
@@ -264,6 +267,7 @@ async function classifyThread(
       ericParticipated,
       eventDivisionQuickBooks: isEventDivisionQuickBooks(blob),
       labelIds,
+      lastMimeType,
     })
   ) {
     return null;
@@ -280,6 +284,19 @@ async function classifyThread(
     dateLabel: formatWhen(when, today),
     link: `https://mail.google.com/mail/u/0/#inbox/${thread.id}`,
   };
+}
+
+function calendarMimeTypes(
+  part: { mimeType?: string; parts?: GmailPart[] } | undefined,
+  depth = 0,
+): string {
+  if (!part || depth > 6) return "";
+  const types = part.mimeType ? [part.mimeType] : [];
+  for (const child of part.parts ?? []) {
+    const nested = calendarMimeTypes(child, depth + 1);
+    if (nested) types.push(nested);
+  }
+  return types.join(" ");
 }
 
 async function threadBody(email: string, threadId: string): Promise<string> {

@@ -1,9 +1,10 @@
 /**
  * Decides which inbox threads are real follow-ups.
  * Marketing mail, automated notices, bank/order/shipping mail, generic holiday
- * blasts, cold pitches, and emergency-services QuickBooks estimates/invoices
- * are skipped. Event-division QuickBooks mail, direct human mail to Eric,
- * event/lead mail, and threads Eric already joined are kept.
+ * blasts, calendar invites and RSVP notices, cold pitches, and emergency-services
+ * QuickBooks estimates/invoices are skipped. Event-division QuickBooks mail,
+ * direct human mail to Eric, event/lead mail, and threads Eric already joined
+ * are kept.
  */
 
 export type HeaderBag = Record<string, string>;
@@ -16,6 +17,7 @@ export type FollowUpDecisionInput = {
   ericParticipated: boolean;
   eventDivisionQuickBooks?: boolean;
   labelIds?: string[];
+  lastMimeType?: string;
 };
 
 const AUTOMATED_LOCAL_PART =
@@ -44,6 +46,14 @@ const COLD_PITCH_OPT_OUT =
 const EVENT_OR_LEAD =
   /\b(event|events|av\b|audio|video|lighting|stage plot|stage|venue|ballroom|convention|gala|summit|conference|load[- ]?in|dock|quote|rfp|proposal|lead|production|crew|rental|projector|microphone|streaming|hybrid|power drop|site walk|advance|captions?)\b/i;
 
+/** Calendar client notices, not a person writing about a meeting. */
+const CALENDAR_NOTICE_SUBJECT =
+  /^(?:invitation(?: from an unknown sender)?|updated invitation(?: from an unknown sender)?|canceled event(?: from an unknown sender)?|cancelled event(?: from an unknown sender)?|accepted|declined|tentative|tentatively accepted|proposed new time)\s*:/i;
+
+const CALENDAR_MIME = /\b(?:text\/calendar|application\/ics)\b/i;
+const CALENDAR_METHOD = /\bmethod\s*=\s*"?(?:REQUEST|REPLY|CANCEL|COUNTER|PUBLISH)\b/i;
+const CALENDAR_NOTIFICATION_SENDER = /calendar-notification@google\.com/i;
+
 export function headerBag(headers: { name?: string; value?: string }[] | undefined): HeaderBag {
   const bag: HeaderBag = {};
   for (const header of headers ?? []) {
@@ -63,6 +73,7 @@ export function isNewsletter(headers: HeaderBag): boolean {
 export function isAutomatedNotice(headers: HeaderBag): boolean {
   if (isAutomatedMailHeaders(headers)) return true;
   if (isAutomatedSender(headers.from ?? "")) return true;
+  if (isAutomatedSender(headers.sender ?? "")) return true;
   if (isAutomatedSender(headers["reply-to"] ?? "")) return true;
   return false;
 }
@@ -107,6 +118,43 @@ export function isGenericHolidayGreeting(subject: string): boolean {
 
 export function isUpdatesCategory(labelIds: string[] | undefined): boolean {
   return (labelIds ?? []).includes("CATEGORY_UPDATES");
+}
+
+function lastSubjectLine(subject: string): string {
+  const lines = subject
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return lines[lines.length - 1] ?? "";
+}
+
+export function isCalendarNoticeSubject(subject: string): boolean {
+  return CALENDAR_NOTICE_SUBJECT.test(subject.trim());
+}
+
+export function isCalendarMime(value: string): boolean {
+  if (!value.trim()) return false;
+  if (CALENDAR_MIME.test(value)) return true;
+  return CALENDAR_METHOD.test(value) && /calendar|ics/i.test(value);
+}
+
+/**
+ * Calendar invites, updates, cancellations, and RSVP notices.
+ * Uses the last message only so a later human reply in the same thread stays.
+ */
+export function isCalendarNotice(
+  headers: HeaderBag,
+  subject: string,
+  mimeType = "",
+): boolean {
+  const lastSubject = headers.subject?.trim() || lastSubjectLine(subject);
+  if (isCalendarNoticeSubject(lastSubject)) return true;
+  if (CALENDAR_NOTIFICATION_SENDER.test(headers.from ?? "")) return true;
+  if (CALENDAR_NOTIFICATION_SENDER.test(headers.sender ?? "")) return true;
+  if (CALENDAR_NOTIFICATION_SENDER.test(headers["reply-to"] ?? "")) return true;
+  if (isCalendarMime(headers["content-type"] ?? "")) return true;
+  if (isCalendarMime(mimeType)) return true;
+  return false;
 }
 
 export function isColdOutreach(headers: HeaderBag, text: string): boolean {
@@ -162,13 +210,15 @@ export function isEventDivisionQuickBooks(text: string): boolean {
 
 /**
  * Keep a thread when it is a real follow-up for Eric.
- * Automated mail, Updates-tab notices, holiday blasts, and cold pitches drop
- * unless Eric already joined the thread or the mail is event-division QuickBooks.
+ * Calendar invites and RSVP notices always drop. Automated mail, Updates-tab
+ * notices, holiday blasts, and cold pitches drop unless Eric already joined
+ * the thread or the mail is event-division QuickBooks.
  */
 export function shouldKeepFollowUp(input: FollowUpDecisionInput): boolean {
   const last = input.lastHeaders;
   const blob = `${last.from ?? ""}\n${last["reply-to"] ?? ""}\n${last.to ?? ""}\n${input.subject}\n${input.snippet}`;
 
+  if (isCalendarNotice(last, input.subject, input.lastMimeType ?? "")) return false;
   if (input.eventDivisionQuickBooks || isEventDivisionQuickBooks(blob)) return true;
   if (input.ericParticipated) return true;
 

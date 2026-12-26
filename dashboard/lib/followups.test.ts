@@ -6,6 +6,9 @@ import {
   isAutomatedMailHeaders,
   isAutomatedSender,
   isAutomatedSubject,
+  isCalendarMime,
+  isCalendarNotice,
+  isCalendarNoticeSubject,
   isColdOutreach,
   isEmergencyServicesQuickBooks,
   isEventOrLeadEmail,
@@ -463,6 +466,158 @@ test("keeps Patrick Aiken, conference AV leads, caption replies, vendor quotes, 
   );
 });
 
+test("drops calendar invites, updates, cancellations, and RSVP notices", () => {
+  assert.equal(
+    isCalendarNoticeSubject(
+      "Invitation: FDC Sales & Mktg Meeting @ Wed Dec 23, 2026 10:00 - 11:00 (EST) (Eric Fetcho)",
+    ),
+    true,
+  );
+  assert.equal(isCalendarNoticeSubject("Accepted: Bishop Dwenger Gala Site Visit"), true);
+  assert.equal(isCalendarNoticeSubject("Declined: Bishop Dwenger Gala Site Visit"), true);
+  assert.equal(isCalendarNoticeSubject("Tentative: FDC Sales & Mktg Meeting"), true);
+  assert.equal(isCalendarNoticeSubject("Tentatively accepted: Load-in walkthrough"), true);
+  assert.equal(isCalendarNoticeSubject("Updated invitation: FDC Sales & Mktg Meeting"), true);
+  assert.equal(isCalendarNoticeSubject("Canceled event: Bishop Dwenger Gala Site Visit"), true);
+  assert.equal(isCalendarNoticeSubject("Cancelled event: Bishop Dwenger Gala Site Visit"), true);
+  assert.equal(isCalendarNoticeSubject("Proposed new time: FDC Sales & Mktg Meeting"), true);
+  assert.equal(isCalendarNoticeSubject("Re: Invitation: FDC Sales & Mktg Meeting"), false);
+  assert.equal(isCalendarMime('text/calendar; charset="UTF-8"; method=REQUEST'), true);
+  assert.equal(isCalendarMime("multipart/mixed"), false);
+  assert.equal(
+    isCalendarNotice(
+      {
+        from: "John Dajnowski <john@example.com>",
+        sender: "Google Calendar <calendar-notification@google.com>",
+        subject: "Need a wireless count",
+      },
+      "Need a wireless count",
+    ),
+    true,
+  );
+
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "John Dajnowski <john.dajnowski@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Invitation: FDC Sales & Mktg Meeting @ Wed Dec 23, 2026 10:00 - 11:00 (EST) (Eric Fetcho)",
+      },
+      snippet: "FDC Sales & Mktg Meeting Join with Google Meet",
+      labelIds: ["UNREAD", "CATEGORY_PERSONAL", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Megan Voirol <megan.voirol@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Accepted: Bishop Dwenger Gala Site Visit",
+      },
+      snippet: "Megan Voirol has accepted this invitation.",
+      labelIds: ["UNREAD", "CATEGORY_PERSONAL", "INBOX"],
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Megan Voirol <megan.voirol@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Declined: Bishop Dwenger Gala Site Visit",
+      },
+      snippet: "Megan Voirol has declined this invitation.",
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "John Dajnowski <john.dajnowski@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Tentative: FDC Sales & Mktg Meeting",
+      },
+      snippet: "John Dajnowski has replied maybe to this invitation.",
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "John Dajnowski <john.dajnowski@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Updated invitation: FDC Sales & Mktg Meeting @ Wed Dec 23, 2026 10:00 - 11:00 (EST)",
+      },
+      snippet: "This event has been updated.",
+      ericParticipated: true,
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "John Dajnowski <john.dajnowski@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Canceled event: FDC Sales & Mktg Meeting",
+      },
+      snippet: "This event has been canceled.",
+    }),
+    false,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Pat Planner <planner@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Site visit notes",
+        "content-type": 'text/calendar; charset="UTF-8"; method=REPLY',
+      },
+      snippet: "Accepted",
+      lastMimeType: "text/calendar",
+    }),
+    false,
+  );
+});
+
+test("keeps a real person asking about a site visit or meeting", () => {
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Megan Voirol <megan.voirol@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Bishop Dwenger Gala site visit",
+      },
+      snippet: "Can we meet at the loading dock at 10 for the site visit? I have a question about power.",
+      labelIds: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"],
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "John Dajnowski <john.dajnowski@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Re: Invitation: FDC Sales & Mktg Meeting",
+      },
+      snippet: "Can we start 15 minutes later? I need to confirm the room setup.",
+      labelIds: ["UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "INBOX"],
+    }),
+    true,
+  );
+  assert.equal(
+    keep({
+      lastHeaders: {
+        from: "Pat Planner <planner@example.com>",
+        to: "Eric Fetcho <fetcho@firstduecom.com>",
+        subject: "Question about Thursday's meeting",
+      },
+      snippet: "Are we still on for the site visit after the sales meeting?",
+    }),
+    true,
+  );
+});
+
 test("gmail client never sends mail", () => {
   const source = readFileSync(new URL("./gmail.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /messages\/send|drafts\/send|gmail\.send/);
@@ -472,6 +627,8 @@ test("gmail client never sends mail", () => {
   assert.match(source, /"Auto-Submitted"/);
   assert.match(source, /"X-Auto-Response-Suppress"/);
   assert.match(source, /"X-Autoreply"/);
+  assert.match(source, /"Sender"/);
+  assert.match(source, /"Content-Type"/);
   assert.match(source, /-category:updates/);
   assert.match(source, /SIGN_IN_EMAIL_ALIASES/);
   assert.match(source, /eric@firstduecom\.com/);
