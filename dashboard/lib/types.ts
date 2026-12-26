@@ -33,6 +33,7 @@ export type DraftItem = {
   to: string;
   dateLabel: string;
   link?: string;
+  iosLink?: string;
 };
 
 export type FollowUpItem = {
@@ -43,6 +44,7 @@ export type FollowUpItem = {
   snippet: string;
   dateLabel: string;
   link: string;
+  iosLink?: string;
 };
 
 export type ProjectItem = {

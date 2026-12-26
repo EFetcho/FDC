@@ -95,6 +95,26 @@ function isFromEric(from: string, eric: Set<string>): boolean {
   return emailsIn(from).some((address) => eric.has(address));
 }
 
+function gmailWebMailBase(email: string): string {
+  return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}`;
+}
+
+export function gmailWebFollowUpLink(threadId: string, email: string): string {
+  return `${gmailWebMailBase(email)}#all/${threadId}`;
+}
+
+export function gmailWebDraftLink(messageId: string | undefined, email: string): string {
+  const base = gmailWebMailBase(email);
+  return messageId ? `${base}#drafts?compose=${messageId}` : `${base}#drafts`;
+}
+
+export function gmailIosConversationLink(threadId: string | undefined, email: string): string | undefined {
+  const id = threadId?.trim();
+  if (!id || !/^[0-9a-f]+$/i.test(id) || !email) return undefined;
+  const decimal = BigInt("0x" + id).toString(10);
+  return `googlegmail://conversation/?conversationID=thread-f:${decimal}&account=${encodeURIComponent(email)}`;
+}
+
 export async function loadDrafts(email: string): Promise<DraftItem[]> {
   const hidden = await hiddenDrafts(email);
   const list = await gmailJson<{ drafts?: GmailDraft[]; nextPageToken?: string }>(
@@ -124,7 +144,8 @@ export async function loadDrafts(email: string): Promise<DraftItem[]> {
         subject: headers.subject?.trim() || "(no subject)",
         to: headers.to?.trim() || "(no recipient)",
         dateLabel: formatWhen(when, today),
-        link: messageId ? `https://mail.google.com/mail/u/0/#drafts?compose=${messageId}` : "https://mail.google.com/mail/u/0/#drafts",
+        link: gmailWebDraftLink(messageId, email),
+        iosLink: gmailIosConversationLink(draft.message?.threadId, email),
       };
     });
 }
@@ -282,7 +303,8 @@ async function classifyThread(
     subject: subjectLine,
     snippet: (thread.snippet ?? "").trim(),
     dateLabel: formatWhen(when, today),
-    link: `https://mail.google.com/mail/u/0/#inbox/${thread.id}`,
+    link: gmailWebFollowUpLink(thread.id, email),
+    iosLink: gmailIosConversationLink(thread.id, email),
   };
 }
 
