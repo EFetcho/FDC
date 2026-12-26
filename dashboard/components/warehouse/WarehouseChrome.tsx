@@ -47,7 +47,7 @@ export default function WarehouseChrome({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/logo" alt="" />
           </a>
-          <div>
+          <div className="wh-title">
             <p className="eyebrow">Event Technology</p>
             <h1>{title}</h1>
           </div>

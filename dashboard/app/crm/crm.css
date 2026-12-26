@@ -1,5 +1,13 @@
 .crm-shell { width: min(1280px, calc(100% - 28px)); }
 
+.crm-title,
+.finance-title { min-width: 0; }
+
+.crm-title h1,
+.finance-title h1 {
+  overflow-wrap: anywhere;
+}
+
 .sr {
   position: absolute;
   width: 1px;
@@ -446,7 +454,7 @@
   color: var(--btn-ink);
 }
 
-.menu-button, .stage-tabs { display: none; }
+.menu-button, .finance-menu-button, .stage-tabs { display: none; }
 
 .presence-grid {
   display: grid;
@@ -532,6 +540,71 @@
   .crm-shell { width: min(100% - 16px, 1280px); }
 }
 
+@media (max-width: 860px) {
+  .crm-shell { padding: 10px 0 64px; overflow-x: clip; }
+  .top.crm-top,
+  .top.finance-top {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px 10px;
+    border-radius: 16px;
+  }
+  .crm-top .brand img,
+  .finance-top .brand img { height: 28px; }
+  .crm-top .eyebrow,
+  .finance-top .eyebrow { font-size: 10px; letter-spacing: 0.1em; }
+  .crm-top h1,
+  .finance-top h1 {
+    font-size: 16px;
+    margin: 0;
+    line-height: 1.15;
+  }
+  .crm-top .sub,
+  .finance-top .sub { display: none; }
+  .crm-top .desktop-actions,
+  .crm-shell .desktop-nav,
+  .finance-desktop-actions { display: none; }
+  .crm-top .menu-button,
+  .finance-menu-button {
+    display: inline-flex;
+    justify-self: end;
+    align-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--header-line);
+    background: transparent;
+    color: var(--header-ink);
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    min-height: 0;
+  }
+  .crm-drawer,
+  .finance-menu {
+    display: grid;
+    gap: 12px;
+    margin-top: 8px;
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 12px;
+  }
+  .crm-drawer nav,
+  .finance-menu nav { display: grid; gap: 6px; }
+  .crm-drawer a,
+  .finance-menu a {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 700;
+    background: var(--note-bg);
+  }
+  .crm-drawer a[aria-current="page"] { background: var(--btn-bg); color: var(--btn-ink); }
+}
+
 @media (max-width: 700px) {
   .crm-shell { overflow-x: clip; }
   .crm-shell, .crm-tools, .filters, .board, .split, .directory, .card {
@@ -553,16 +626,6 @@
   }
   .filter-group .pill, .stage-tabs button { flex: 0 0 auto; white-space: nowrap; }
   .search { width: 100%; min-width: 0; max-width: 100%; }
-  .menu-button {
-    display: inline-flex;
-    justify-self: start;
-    border-radius: 999px;
-    border: 1px solid var(--header-line);
-    background: transparent;
-    color: var(--header-ink);
-    padding: 10px 14px;
-    font-weight: 700;
-  }
   .desktop-actions, .desktop-nav, .wide-only { display: none; }
   .stage-tabs {
     display: flex;
@@ -595,7 +658,7 @@
   .column.is-selected { display: block; }
   .filters { display: grid; gap: 8px; }
   .filter-group { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
-  .pill, .preset, .text-action, .view-toggle button, .primary.solid, .menu-button {
+  .pill, .preset, .text-action, .view-toggle button, .primary.solid {
     min-height: 44px;
   }
   .field input, .field select, .field textarea, .stack input, .stack select, .stack textarea, .search {
@@ -611,26 +674,6 @@
     max-height: 78vh;
     overflow: auto;
     z-index: 60;
-  }
-  .crm-drawer {
-    display: grid;
-    gap: 12px;
-    margin-top: 12px;
-    background: var(--card);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 14px;
-  }
-  .crm-drawer nav { display: grid; gap: 6px; }
-  .crm-drawer a {
-    display: block;
-    padding: 12px;
-    border-radius: 12px;
-    text-decoration: none;
-    color: var(--ink);
-    font-weight: 700;
-    background: var(--note-bg);
   }
   .crm-drawer a[aria-current="page"] { background: var(--btn-bg); color: var(--btn-ink); }
   .mobile-sort {
@@ -671,7 +714,8 @@
   .birthday-year { grid-column: 1 / -1; }
   .birthday-widget li { flex-direction: column; align-items: flex-start; gap: 2px; }
   .birthday-when { min-width: 0; }
-  .top h1 { font-size: 24px; }
+  .crm-top h1,
+  .finance-top h1 { font-size: 16px; }
   .sub { display: none; }
   .crm-table tfoot { display: block; width: 100%; }
 }
@@ -877,4 +921,14 @@
   .pl-charge-table td { display: table-cell; padding: 4px 6px; }
   .pl-charge-table td::before { display: none; }
   .pl-detail-row td::before { display: none; }
+}
+
+@media (max-width: 400px) {
+  .crm-shell { width: min(100% - 12px, 1280px); }
+  .crm-top,
+  .finance-top { gap: 6px; padding: 7px 8px 9px; }
+  .crm-top .brand img,
+  .finance-top .brand img { height: 24px; }
+  .crm-top h1,
+  .finance-top h1 { font-size: 15px; }
 }

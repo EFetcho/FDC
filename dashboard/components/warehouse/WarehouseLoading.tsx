@@ -11,7 +11,7 @@ export default function WarehouseLoading({
       <header className="wh-top">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/logo" alt="" />
-        <div>
+        <div className="wh-title">
           <p className="eyebrow">Event Technology</p>
           <h1>{title}</h1>
         </div>
