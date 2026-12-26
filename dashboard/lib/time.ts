@@ -178,3 +178,11 @@ export function eventTimeLabel(startIso: string, endIso: string, allDay: boolean
   if (Number.isNaN(end.getTime())) return formatClock(start);
   return `${formatClock(start)} – ${formatClock(end)}`;
 }
+
+/** Compact start label for a tight event row: clock time, or "All day". */
+export function eventStartLabel(startIso: string, allDay: boolean): string {
+  if (allDay) return "All day";
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime())) return "";
+  return formatClock(start);
+}
