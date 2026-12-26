@@ -1,0 +1,93 @@
+{
+  "lassoEventId": "1021880",
+  "lassoCode": "FDCAV-E670011",
+  "eventName": "Clyde Theatre Concert",
+  "client": "The Clyde Theatre",
+  "startDate": "2026-03-21",
+  "endDate": "2026-03-21",
+  "quoteNumbers": ["Q-0988"],
+  "qboInvoiceNumbers": ["10388"],
+  "revenue": { "contracted": 18600, "invoiced": 18600, "collected": 18600 },
+  "expenses": [
+    {
+      "date": "2026-03-20",
+      "vendor": "Hilton Fort Wayne",
+      "amount": 980,
+      "category": "lodging",
+      "source": "bill",
+      "confidence": "high",
+      "ref": "BILL-176",
+      "notes": "Two rooms",
+      "estimated": false
+    },
+    {
+      "date": "2026-03-21",
+      "vendor": "Penske",
+      "amount": 875,
+      "category": "trucking/truck rental",
+      "source": "subrental",
+      "confidence": "high",
+      "ref": "BILL-181",
+      "notes": "16-ft truck",
+      "estimated": false
+    },
+    {
+      "date": "2026-03-21",
+      "vendor": "Stagehand Local",
+      "amount": 2650,
+      "category": "contract labor",
+      "source": "freelancer",
+      "confidence": "high",
+      "ref": "CL-102",
+      "notes": "",
+      "estimated": false
+    },
+    {
+      "date": "2026-03-18",
+      "vendor": "Sweetwater",
+      "amount": 1680,
+      "category": "equipment subrental",
+      "source": "subrental",
+      "confidence": "high",
+      "ref": "SW-4401",
+      "notes": "Wireless package",
+      "estimated": false
+    },
+    {
+      "date": "2026-03-21",
+      "vendor": "Crew meal",
+      "amount": 735,
+      "category": "food",
+      "source": "AMEX",
+      "confidence": "high",
+      "ref": "AMEX-4418",
+      "notes": "",
+      "estimated": false
+    },
+    {
+      "date": "2026-03-21",
+      "vendor": "Uber",
+      "amount": 500,
+      "category": "rideshare",
+      "source": "AMEX",
+      "confidence": "medium",
+      "ref": "AMEX-4420",
+      "notes": "Artist and crew runs",
+      "estimated": false
+    }
+  ],
+  "inHousePayroll": { "amount": 2800, "status": "FINAL" },
+  "costCoverage": "full",
+  "totals": {
+    "directCosts": 7420,
+    "grossProfit": 11180,
+    "marginPct": 60.11,
+    "netAfterPayroll": 8380
+  },
+  "notes": [
+    "Closed after the Clyde settlement matched QuickBooks invoice 10388."
+  ],
+  "status": "Final",
+  "updatedAt": "2026-12-01T12:00:00.000Z",
+  "sourceNote": "Sample final project for DEMO_MODE."
+}

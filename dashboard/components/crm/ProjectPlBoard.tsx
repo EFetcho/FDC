@@ -2,8 +2,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  HOUSE_OVERHEAD_RATE,
-  formatMarginPct,
   houseAllocation,
   rollupTotals,
   type ProjectPlStatus,
@@ -105,13 +103,7 @@ export default function ProjectPlBoard({
       {tab === "routing" && canManage ? (
         <NeedsRoutingPanel initialPending={routing.pending} shows={routing.shows} error={routing.error} />
       ) : (
-        <section className="card">
-          <header>
-            <h2>Projects</h2>
-            <p>
-              Revenue is contracted, before tax. Payroll is in-house wages for the project and is not part of direct costs. House overhead is {formatMarginPct(HOUSE_OVERHEAD_RATE * 100)} of each show&apos;s contracted revenue, a benchmark for rent, utilities, and other general overhead.
-            </p>
-          </header>
+        <section className="card pl-board">
           {message ? <p className="error">{message}</p> : null}
           <div className="filter-group pl-status-filter" role="group" aria-label="Project status">
             <span className="label">Show</span>

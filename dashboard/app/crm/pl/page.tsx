@@ -20,7 +20,6 @@ export const metadata = {
 const HEADING = {
   eyebrow: "Event Technology",
   title: "Project P&L",
-  sub: "Contracted revenue, direct costs, payroll, and house overhead by Lasso event.",
 };
 
 export default async function ProjectPlPage({

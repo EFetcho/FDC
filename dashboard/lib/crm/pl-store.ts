@@ -1,6 +1,6 @@
 import demoIndex from "../../fixtures/crm-pl-demo-index.json";
-import eventFixture from "../../fixtures/crm-pl-event.json";
 import { demoMode } from "../config";
+import { demoProjectPlEvent, demoProjectPlEventIds } from "./demo-pl";
 import { UserFacingError } from "../errors";
 import { store } from "../store";
 import {
@@ -42,8 +42,11 @@ async function seedDemoProjectPl(): Promise<void> {
   if (!demoMode()) return;
   const index = await store.get(PL_INDEX_KEY);
   if (!index) await store.set(PL_INDEX_KEY, JSON.stringify(demoIndex));
-  const event = await store.get(plEventKey("1021467"));
-  if (!event) await store.set(plEventKey("1021467"), JSON.stringify(eventFixture));
+  for (const eventId of demoProjectPlEventIds()) {
+    const event = await store.get(plEventKey(eventId));
+    const fixture = demoProjectPlEvent(eventId);
+    if (!event && fixture) await store.set(plEventKey(eventId), JSON.stringify(fixture));
+  }
 }
 
 export async function readStatusOverrides(): Promise<ProjectPlStatusOverrides> {
@@ -92,8 +95,9 @@ export async function readProjectPlEvent(eventId: string): Promise<ProjectPlReco
   await seedDemoProjectPl();
   const raw = await store.get(plEventKey(eventId));
   if (!raw) {
-    if (demoMode() && eventId === "1021467") {
-      const record = parseProjectPl(eventFixture);
+    const fixture = demoMode() ? demoProjectPlEvent(eventId) : null;
+    if (fixture) {
+      const record = parseProjectPl(fixture);
       return applyRecordStatusOverride(record, await readStatusOverrides());
     }
     return null;

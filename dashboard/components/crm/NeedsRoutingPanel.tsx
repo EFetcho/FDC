@@ -53,21 +53,14 @@ export default function NeedsRoutingPanel({
 
   if (error && pending.length === 0) {
     return (
-      <section className="card">
-        <header>
-          <h2>Needs Routing</h2>
-          <p>{error}</p>
-        </header>
+      <section className="card pl-board">
+        <p className="error">{error}</p>
       </section>
     );
   }
 
   return (
-    <section className="card">
-      <header>
-        <h2>Needs Routing</h2>
-        <p>Unreviewed charges from the Event P&L sheet. Approve writes ok. Re-route and Dismiss write the choice you pick.</p>
-      </header>
+    <section className="card pl-board">
       {message ? <p className="error">{message}</p> : null}
       {pending.length === 0 ? <p>No charges waiting for a decision.</p> : null}
       <div className="routing-list">
@@ -79,19 +72,18 @@ export default function NeedsRoutingPanel({
             <article key={charge.id} className="routing-card">
               <div className="routing-main">
                 <strong>{charge.merchant}</strong>
+                <span className="routing-amount">{amountText(charge)}</span>
                 <p className="quiet">
-                  {charge.date || "No date"} · {charge.type || "Charge"} · {amountText(charge)}
-                </p>
-                <p>
-                  Suggested show: {charge.suggestedShow || "None"}
+                  {charge.date || "No date"} · {charge.type || "Charge"}
+                  {charge.suggestedShow ? ` · ${charge.suggestedShow}` : " · No suggested show"}
                   {charge.confidence ? ` · ${charge.confidence}` : ""}
                 </p>
-                {charge.why ? <p className="quiet">{charge.why}</p> : null}
+                {charge.why ? <p className="quiet routing-why">{charge.why}</p> : null}
               </div>
               <div className="routing-actions">
                 {charge.suggestedShow ? (
                   <button
-                    className="primary solid"
+                    className="pl-action"
                     type="button"
                     disabled={busy}
                     onClick={() => decide(charge.id, ROUTING_APPROVE)}
@@ -99,43 +91,39 @@ export default function NeedsRoutingPanel({
                     Approve
                   </button>
                 ) : null}
-                <label>
-                  Re-route
-                  <select
-                    value={rerouteValue}
-                    disabled={busy}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setReroute((current) => ({ ...current, [charge.id]: value }));
-                      if (value) void decide(charge.id, value);
-                    }}
-                  >
-                    <option value="">Choose a show</option>
-                    {shows.map((show) => (
-                      <option key={show} value={show}>{show}</option>
-                    ))}
-                    {ROUTING_BUCKETS.map((bucket) => (
-                      <option key={bucket} value={bucket}>{bucket}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Dismiss
-                  <select
-                    value={dismissValue}
-                    disabled={busy}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setDismiss((current) => ({ ...current, [charge.id]: value }));
-                      if (value) void decide(charge.id, value);
-                    }}
-                  >
-                    <option value="">Other / deny</option>
-                    {ROUTING_DISMISS.map((choice) => (
-                      <option key={choice} value={choice}>{DISMISS_LABEL[choice]}</option>
-                    ))}
-                  </select>
-                </label>
+                <select
+                  aria-label={`Re-route ${charge.merchant}`}
+                  value={rerouteValue}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setReroute((current) => ({ ...current, [charge.id]: value }));
+                    if (value) void decide(charge.id, value);
+                  }}
+                >
+                  <option value="">Re-route</option>
+                  {shows.map((show) => (
+                    <option key={show} value={show}>{show}</option>
+                  ))}
+                  {ROUTING_BUCKETS.map((bucket) => (
+                    <option key={bucket} value={bucket}>{bucket}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label={`Dismiss ${charge.merchant}`}
+                  value={dismissValue}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDismiss((current) => ({ ...current, [charge.id]: value }));
+                    if (value) void decide(charge.id, value);
+                  }}
+                >
+                  <option value="">Dismiss</option>
+                  {ROUTING_DISMISS.map((choice) => (
+                    <option key={choice} value={choice}>{DISMISS_LABEL[choice]}</option>
+                  ))}
+                </select>
               </div>
             </article>
           );

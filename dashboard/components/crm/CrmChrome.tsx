@@ -23,7 +23,7 @@ export default function CrmChrome({
   current: CrmNavLink["id"] | "deal";
   showFinance?: boolean;
   showProjectPl?: boolean;
-  heading?: { eyebrow: string; title: string; sub: string };
+  heading?: { eyebrow: string; title: string; sub?: string };
   demoNote?: string;
   signOutNext?: "/tasks";
   limited?: boolean;
@@ -40,7 +40,7 @@ export default function CrmChrome({
   const who = accountTitle ? `${session.name} · ${accountTitle}` : `${session.name} · ${roleLabel(session.role)}`;
   const eyebrow = heading?.eyebrow ?? "Event Technology · Sales";
   const title = heading?.title ?? "Sales CRM";
-  const sub = heading?.sub ?? "AV pipeline, Lasso quotes, and follow-ups for the team.";
+  const sub = heading ? heading.sub : "AV pipeline, Lasso quotes, and follow-ups for the team.";
 
   return (
     <>
@@ -58,7 +58,7 @@ export default function CrmChrome({
           <div>
             <p className="eyebrow">{eyebrow}</p>
             <h1>{title}</h1>
-            <p className="sub">{sub}</p>
+            {sub ? <p className="sub">{sub}</p> : null}
           </div>
           <div className="top-actions desktop-actions">
             <span className="who">{who}</span>

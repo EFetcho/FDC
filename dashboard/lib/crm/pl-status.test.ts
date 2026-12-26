@@ -13,6 +13,8 @@ import {
   withStatusOverride,
 } from "./pl-status.ts";
 import eventFixture from "../../fixtures/crm-pl-event.json" with { type: "json" };
+import { demoProjectPlEvent, demoProjectPlEventIds } from "./demo-pl.ts";
+import { projectPlSummary } from "./pl.ts";
 
 test("status overrides persist as a map and win over a later box sync", () => {
   assert.equal(PL_STATUS_OVERRIDES_KEY, "crm:pl:status-overrides");
@@ -51,6 +53,18 @@ test("close-out can mark Estimate or In progress Final and reopen to In progress
   assert.equal(filterProjectPlEvents(index.events, "open").length, 2);
   assert.equal(filterProjectPlEvents(index.events, "final").length, 1);
   assert.equal(filterProjectPlEvents(index.events, "all").length, 3);
+});
+
+test("demo projects include itemized charges that match the demo index", () => {
+  const index = parseProjectPlIndex(demoIndex);
+  assert.deepEqual(demoProjectPlEventIds().sort(), ["1021467", "1021880", "1022001"]);
+  for (const event of index.events) {
+    const fixture = demoProjectPlEvent(event.lassoEventId);
+    assert.ok(fixture, event.lassoEventId);
+    const record = parseProjectPl(fixture);
+    assert.ok(record.expenses.length > 0, event.eventName);
+    assert.deepEqual(projectPlSummary(record), event);
+  }
 });
 
 test("Mark Final writes the event, the index, and the override map", async () => {
