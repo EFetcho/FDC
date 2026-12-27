@@ -35,13 +35,16 @@ function skipsOperationsSession(pathname: string): boolean {
     pathname === "/api/cron/slack-reminders" ||
     pathname === "/api/cron/mark-won" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
-    pathname === "/api/finance/ingest"
+    pathname === "/api/finance/ingest" ||
+    pathname === "/api/widget/today"
   );
 }
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
+  // Scriptable calls this with a Bearer token and no browser session.
+  if (pathname === "/api/widget/today") return NextResponse.next();
 
   const early = await readSession(request.cookies.get("fdc_session")?.value);
   if (early && accountGrant(early.email)) {
