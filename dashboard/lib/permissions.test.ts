@@ -96,6 +96,17 @@ test("Nix's menu is warehouse and tasks, without the rest of the dashboard", () 
   assert.equal(eric.showTasks, false);
   assert.equal(eric.quotes, true);
   assert.equal(eric.signOutOps, false);
+  assert.equal(eric.kiosk, false);
+});
+
+test("a warehouse kiosk menu hides every non-warehouse section", () => {
+  const menu = warehouseMenu({ email: "warehouse-kiosk@local", role: "WAREHOUSE", demo: false, source: "kiosk" });
+  assert.equal(menu.kiosk, true);
+  assert.equal(menu.showOps, false);
+  assert.equal(menu.showFinance, false);
+  assert.equal(menu.showTasks, false);
+  assert.equal(menu.quotes, false);
+  assert.equal(menu.accountTitle, "Warehouse Kiosk");
 });
 
 test("a finished Nix session is blocked from every other page and API", () => {

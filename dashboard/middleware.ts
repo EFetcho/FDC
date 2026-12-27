@@ -2,6 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { accountGrant, limitedMiddlewareDecision } from "./lib/permissions";
 import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, sessionCookieOptions } from "./lib/session";
 import type { Session } from "./lib/types";
+import {
+  KIOSK_COOKIE,
+  clientIp,
+  ipAllowed,
+  kioskEnabled,
+  kioskMiddlewareDecision,
+  readKioskCookie,
+} from "./lib/warehouse/kiosk";
 
 async function finish(response: NextResponse, request: NextRequest, session: Session | null): Promise<NextResponse> {
   if (!session || session.stage !== "full") return response;
@@ -40,9 +48,23 @@ function skipsOperationsSession(pathname: string): boolean {
   );
 }
 
+async function kioskResponse(request: NextRequest): Promise<NextResponse | null> {
+  if (!kioskEnabled()) return null;
+  const session = await readKioskCookie(request.cookies.get(KIOSK_COOKIE)?.value);
+  if (!session) return null;
+  const decision = kioskMiddlewareDecision(request.nextUrl.pathname, ipAllowed(clientIp(request)));
+  if (decision.type === "json") return NextResponse.json({ error: decision.error }, { status: decision.status });
+  if (decision.type === "redirect") return NextResponse.redirect(new URL(decision.path, request.url), 302);
+  return NextResponse.next();
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/brand")) return NextResponse.next();
+
+  const kiosk = await kioskResponse(request);
+  if (kiosk) return kiosk;
+
   // Scriptable calls this with a Bearer token and no browser session.
   if (pathname === "/api/widget/today") return NextResponse.next();
 

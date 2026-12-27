@@ -34,6 +34,7 @@ export default async function WarehousePage({
       showTasks={menu.showTasks}
       accountTitle={menu.accountTitle}
       signOutOps={menu.signOutOps}
+      kiosk={menu.kiosk}
       title="Warehouse"
     >
       <div className="wh-tabs" role="tablist" aria-label="Pulls or returns">

@@ -53,6 +53,7 @@ export default async function WarehouseSheetPage({
       showTasks={menu.showTasks}
       accountTitle={menu.accountTitle}
       signOutOps={menu.signOutOps}
+      kiosk={menu.kiosk}
       title={`${word} sheet`}
     >
       <p className="wh-lead">

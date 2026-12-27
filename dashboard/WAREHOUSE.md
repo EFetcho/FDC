@@ -10,6 +10,12 @@ Warehouse crew can open `/warehouse` only. `/crm`, the operations dashboard (tas
 
 `DEMO_MODE=true` adds **Preview as Warehouse** on `/warehouse/login`.
 
+## Shared warehouse MacBook
+
+The shop MacBook can stay on `/warehouse` without a Google Workspace seat. Set both `WAREHOUSE_KIOSK_TOKEN` and `WAREHOUSE_KIOSK_ALLOWED_IPS` in Vercel, then redeploy. If either value is missing, kiosk login is off.
+
+From the shop network, open `https://dash.firstduecom.com/api/warehouse/kiosk?token=<WAREHOUSE_KIOSK_TOKEN>` once. A successful visit sets a 30-day HttpOnly cookie and redirects to `/warehouse`, which drops the token from the address bar. The cookie only works for `/warehouse` and `/api/warehouse/*`, and only from the allowed public IPs. Rotate `WAREHOUSE_KIOSK_TOKEN` to invalidate the current kiosk session.
+
 ## Jobs
 
 `/warehouse` lists Confirmed orders in Today, Tomorrow, and This week. **Later** is the next 5 after this week, with no day cap. Fewer than 5 show when that is all there is. Pulls and returns use the same rule. Pulls use prep start, then prep end. If both are empty, the leave time is used, then load-in. Returns use return, then pick-up, then load-out. Those fields are read from `schedule_dates` first. **Confirmed** is the default. **All** adds unconfirmed quotes (Lasso status Quoting, `2406`) and marks those cards Unconfirmed. Completed (`3136`) and Cancelled (`2408`) stay hidden. The control is on the job list for every warehouse sign-in. It only changes which orders that page reads. The status filter on Lasso's orders endpoint is ignored, so the server pages the list and filters it.

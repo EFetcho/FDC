@@ -20,6 +20,7 @@ const ERRORS: Record<string, string> = {
 
 export default async function WarehouseLoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const viewer = await readWarehouseViewer();
+  if (viewer?.source === "kiosk") redirect("/warehouse");
   if (viewer && canOpenWarehouse(viewer)) {
     if (accountGrant(viewer.email)) {
       const ops = await currentSession();
