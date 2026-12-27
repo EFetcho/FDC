@@ -154,6 +154,7 @@ Do not change it later unless you want everyone signed out. Changing it signs yo
 | `PROJECTS_SHEET_ID` | Leave blank | Optional. Blank uses the Project Tracker sheet already wired in. |
 | `PROJECTS_SHEET_TAB` | Leave blank | Optional. Blank uses the tab named `Project Tracker`. |
 | `PL_SHEET_ID` | Leave blank | Optional. Blank uses the Event P&L workbook for Needs Routing. |
+| `WIDGET_API_TOKEN` | A long random password | Required for the Scriptable Today widget. Leave blank if you are not using the widget. |
 
 6. Click **Deploy**. Wait until it says Ready. The first address will be a `vercel.app` link. You can ignore that link for daily use. Sign-in is registered for `dash.firstduecom.com` only.
 
@@ -264,7 +265,9 @@ A daily password prompt is a different setting. **Google Cloud session control**
 
 Environment variable names, for reference when you are looking at the Vercel list:
 
-`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `PL_SHEET_ID`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`.
+`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `PL_SHEET_ID`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`, `WIDGET_API_TOKEN`.
+
+The Scriptable Today widget reads `GET /api/widget/today` with `Authorization: Bearer <WIDGET_API_TOKEN>`. Copy `dashboard/widgets/fdc-today-widget.js` into Scriptable, run it once in the app, and paste the same token when asked. The widget uses the Google refresh token already saved when you sign in to the dashboard, plus `TODOIST_API_TOKEN`. It does not send mail or change Todoist, Gmail, Calendar, or Lasso.
 
 The sales CRM lives at `/crm` on this same site. It has its own Google sign-in (no Gmail access) for the AV sales team. Setup for domains, Slack reminders, and the morning cron is in [CRM.md](CRM.md).
 
