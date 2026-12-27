@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     const role = resolveRole(profile.email, db.team);
     const dest = landingPath({ email: profile.email, role }, next);
     const response = NextResponse.redirect(new URL(dest, appOrigin(request)));
-    response.cookies.set(CRM_COOKIE, token, crmCookieOptions(Math.max(60, Math.floor((exp - Date.now()) / 1000))));
+    response.cookies.set(CRM_COOKIE, token, sessionCookieOptions(exp));
     response.cookies.set("fdc_crm_state", "", crmCookieOptions(0));
     response.cookies.set("fdc_crm_verifier", "", crmCookieOptions(0));
     response.cookies.set("fdc_crm_next", "", crmCookieOptions(0));
