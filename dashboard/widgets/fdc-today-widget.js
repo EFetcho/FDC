@@ -5,8 +5,10 @@
 
 const API_URL = "https://dash.firstduecom.com/api/widget/today";
 const DASHBOARD_URL = "https://dash.firstduecom.com";
+const LOGO_URL = "https://dash.firstduecom.com/fdc-logo.png";
 const KEYCHAIN_KEY = "fdc_widget_token";
 const CACHE_NAME = "fdc-today-widget.json";
+const LOGO_CACHE_NAME = "fdc-logo.png";
 const TIME_ZONE = "America/Indianapolis";
 
 const palette = {
@@ -16,13 +18,27 @@ const palette = {
   muted: Color.dynamic(new Color("#4e5d70"), new Color("#c8c8c8")),
   navy: Color.dynamic(new Color("#0e2a5e"), new Color("#e2b15a")),
   gold: Color.dynamic(new Color("#8a5a10"), new Color("#e2b15a")),
+  coral: Color.dynamic(new Color("#b42318"), new Color("#f97066")),
   line: Color.dynamic(new Color("#d5dee8"), new Color("#444444")),
   box: Color.dynamic(new Color("#f4f7fa"), new Color("#333333")),
+};
+
+const DEFAULT_URLS = {
+  dashboard: DASHBOARD_URL,
+  calendar: DASHBOARD_URL + "/#calendar",
+  tasks: DASHBOARD_URL + "/#tasks",
+  drafts: DASHBOARD_URL + "/#drafts",
+  followUps: DASHBOARD_URL + "/#followups",
 };
 
 function cachePath() {
   const fm = FileManager.local();
   return fm.joinPath(fm.documentsDirectory(), CACHE_NAME);
+}
+
+function logoCachePath() {
+  const fm = FileManager.local();
+  return fm.joinPath(fm.documentsDirectory(), LOGO_CACHE_NAME);
 }
 
 function readCache() {
@@ -39,6 +55,27 @@ function readCache() {
 function writeCache(payload) {
   const fm = FileManager.local();
   fm.writeString(cachePath(), JSON.stringify(payload));
+}
+
+async function loadLogo() {
+  const fm = FileManager.local();
+  const path = logoCachePath();
+  if (fm.fileExists(path)) {
+    try {
+      const cached = fm.readImage(path);
+      if (cached) return cached;
+    } catch (error) {}
+  }
+  try {
+    const req = new Request(LOGO_URL);
+    req.timeoutInterval = 10;
+    const img = await req.loadImage();
+    if (img) {
+      fm.writeImage(path, img);
+      return img;
+    }
+  } catch (error) {}
+  return null;
 }
 
 function storedToken() {
@@ -81,6 +118,20 @@ function formatUpdated(iso) {
   return formatter.string(date);
 }
 
+function headerDateLines() {
+  const now = new Date();
+  const weekdayFmt = new DateFormatter();
+  weekdayFmt.timeZone = TIME_ZONE;
+  weekdayFmt.dateFormat = "EEEE";
+  const monthDayFmt = new DateFormatter();
+  monthDayFmt.timeZone = TIME_ZONE;
+  monthDayFmt.dateFormat = "MMMM d";
+  return {
+    weekday: weekdayFmt.string(now) + ",",
+    monthDay: monthDayFmt.string(now),
+  };
+}
+
 async function fetchToday(token) {
   const request = new Request(API_URL);
   request.method = "GET";
@@ -117,10 +168,22 @@ function emptyPayload() {
   return {
     updatedAt: "",
     dashboardUrl: DASHBOARD_URL,
-    counts: { events: 0, tasks: 0, drafts: 0, followUps: 0 },
+    urls: DEFAULT_URLS,
+    counts: { events: 0, tasks: 0, drafts: 0, followUps: 0, overdueTasks: 0 },
     nextEvents: [],
     topFollowUps: [],
     topTasks: [],
+  };
+}
+
+function payloadUrls(payload) {
+  const urls = payload && payload.urls ? payload.urls : {};
+  return {
+    dashboard: urls.dashboard || payload.dashboardUrl || DEFAULT_URLS.dashboard,
+    calendar: urls.calendar || DEFAULT_URLS.calendar,
+    tasks: urls.tasks || DEFAULT_URLS.tasks,
+    drafts: urls.drafts || DEFAULT_URLS.drafts,
+    followUps: urls.followUps || DEFAULT_URLS.followUps,
   };
 }
 
@@ -133,15 +196,37 @@ function addText(stack, text, font, color, options) {
   return line;
 }
 
-function addHeader(widget, payload, cached, error) {
+function addDashboardHeader(widget, logo, payload, cached, error, size) {
+  const isSmall = size === "small";
+  const isLarge = size === "large";
   const row = widget.addStack();
   row.layoutHorizontally();
   row.centerAlignContent();
-  addText(row, "FDC Today", Font.boldSystemFont(15), palette.navy);
+
+  if (logo && !isSmall) {
+    const img = row.addImage(logo);
+    img.imageSize = isLarge ? new Size(134, 39) : new Size(112, 33);
+    img.tintColor = palette.ink;
+    row.addSpacer(12);
+  } else if (logo && isSmall) {
+    const img = row.addImage(logo);
+    img.imageSize = new Size(74, 22);
+    img.tintColor = palette.ink;
+    row.addSpacer(6);
+  } else {
+    addText(row, "FDC", Font.boldSystemFont(isSmall ? 15 : 18), palette.ink);
+    row.addSpacer(10);
+  }
+
+  const dates = headerDateLines();
+  const dateCol = row.addStack();
+  dateCol.layoutVertically();
+  const dateFont = Font.boldSystemFont(isSmall ? 12 : isLarge ? 19 : 16);
+  addText(dateCol, dates.weekday, dateFont, palette.ink, { minScale: 0.75 });
+  addText(dateCol, dates.monthDay, dateFont, palette.ink, { minScale: 0.75 });
+
   row.addSpacer();
-  const stamp = formatUpdated(payload.updatedAt);
-  const label = cached ? (stamp ? "Cached " + stamp : "Cached") : stamp || "Now";
-  addText(row, label, Font.mediumSystemFont(11), cached ? palette.gold : palette.muted);
+
   if (error && cached) {
     widget.addSpacer(2);
     addText(widget, "Showing last update", Font.regularSystemFont(10), palette.muted);
@@ -151,41 +236,77 @@ function addHeader(widget, payload, cached, error) {
   }
 }
 
-function addCountBox(row, label, value) {
+function addCountBox(row, label, value, compact, url) {
   const box = row.addStack();
   box.layoutVertically();
   box.backgroundColor = palette.box;
   box.cornerRadius = 10;
-  box.setPadding(6, 6, 6, 6);
-  box.centerAlignContent();
-  addText(box, String(value == null ? 0 : value), Font.boldSystemFont(16), palette.ink);
-  addText(box, label, Font.mediumSystemFont(9), palette.muted);
+  box.setPadding(compact ? 4 : 5, 3, compact ? 4 : 5, 3);
+  if (url) box.url = url;
+
+  const valRow = box.addStack();
+  valRow.layoutHorizontally();
+  valRow.addSpacer();
+  const valText = addText(
+    valRow,
+    String(value == null ? 0 : value),
+    Font.boldSystemFont(compact ? 14 : 22),
+    palette.ink,
+    { minScale: 0.75 }
+  );
+  valText.centerAlignText();
+  valRow.addSpacer();
+
+  const lblRow = box.addStack();
+  lblRow.layoutHorizontally();
+  lblRow.addSpacer();
+  const lblText = addText(
+    lblRow,
+    label,
+    Font.semiboldSystemFont(compact ? 8 : 12),
+    palette.muted,
+    { minScale: 0.75 }
+  );
+  lblText.centerAlignText();
+  lblRow.addSpacer();
 }
 
-function addCounts(widget, counts) {
+function addCounts(widget, counts, compact, urls) {
   const row = widget.addStack();
   row.layoutHorizontally();
-  row.spacing = 6;
-  addCountBox(row, "Events", counts.events);
-  addCountBox(row, "Tasks", counts.tasks);
-  addCountBox(row, "Drafts", counts.drafts);
-  addCountBox(row, "Follow-ups", counts.followUps);
+  row.spacing = compact ? 4 : 6;
+  addCountBox(row, "Events", counts.events, compact, urls.calendar);
+  addCountBox(row, "Tasks", counts.tasks, compact, urls.tasks);
+  addCountBox(row, "Drafts", counts.drafts, compact, urls.drafts);
+  addCountBox(row, compact ? "Follow" : "Follow-ups", counts.followUps, compact, urls.followUps);
 }
 
-function addSectionTitle(widget, title) {
-  widget.addSpacer(8);
-  addText(widget, title, Font.semiboldSystemFont(11), palette.navy);
-  widget.addSpacer(3);
+function addSectionTitle(widget, title, topSpace, url) {
+  widget.addSpacer(topSpace != null ? topSpace : 5);
+  const row = widget.addStack();
+  row.layoutHorizontally();
+  if (url) row.url = url;
+  addText(row, title, Font.semiboldSystemFont(11), palette.navy);
+  widget.addSpacer(2);
 }
 
-function addEventRow(widget, event) {
+function addAccentDot(row) {
+  const dot = row.addText("●");
+  dot.font = Font.regularSystemFont(7);
+  dot.textColor = palette.coral;
+  row.addSpacer(4);
+}
+
+function addEventRow(widget, event, url) {
   const row = widget.addStack();
   row.layoutHorizontally();
   row.centerAlignContent();
+  if (url) row.url = url;
   const when = row.addStack();
-  when.size = new Size(78, 0);
-  addText(when, event.timeLabel || (event.isAllDay ? "All day" : ""), Font.mediumSystemFont(11), palette.gold, {
-    minScale: 0.7,
+  when.size = new Size(96, 0);
+  const timeColor = event.isToday === false ? palette.muted : palette.gold;
+  addText(when, event.timeLabel || (event.isAllDay ? "All day" : ""), Font.mediumSystemFont(10), timeColor, {
+    minScale: 0.72,
   });
   row.addSpacer(6);
   const main = row.addStack();
@@ -194,22 +315,29 @@ function addEventRow(widget, event) {
   if (event.location) addText(main, event.location, Font.regularSystemFont(10), palette.muted);
 }
 
-function addFollowUpRow(widget, item) {
+function addFollowUpRow(widget, item, fallbackUrl) {
   const row = widget.addStack();
   row.layoutVertically();
-  addText(row, item.subject || "(no subject)", Font.mediumSystemFont(12), palette.ink, { minScale: 0.8 });
+  row.url = item.gmailUrl || fallbackUrl;
+  const titleRow = row.addStack();
+  titleRow.layoutHorizontally();
+  titleRow.centerAlignContent();
+  if (item.isStale) addAccentDot(titleRow);
+  addText(titleRow, item.subject || "(no subject)", Font.mediumSystemFont(12), palette.ink, { minScale: 0.8 });
   const meta = [item.fromName, item.dateLabel].filter(Boolean).join(" · ");
-  if (meta) addText(row, meta, Font.regularSystemFont(10), palette.muted);
+  if (meta) addText(row, meta, Font.regularSystemFont(10), item.isStale ? palette.coral : palette.muted);
 }
 
-function addTaskRow(widget, item) {
+function addTaskRow(widget, item, url) {
   const row = widget.addStack();
   row.layoutHorizontally();
   row.centerAlignContent();
+  if (url) row.url = url;
+  if (item.isOverdue) addAccentDot(row);
   addText(row, item.title || "(untitled)", Font.mediumSystemFont(12), palette.ink, { minScale: 0.8 });
   if (item.dueLabel) {
     row.addSpacer();
-    addText(row, item.dueLabel, Font.regularSystemFont(10), palette.muted);
+    addText(row, item.dueLabel, Font.regularSystemFont(10), item.isOverdue ? palette.coral : palette.muted);
   }
 }
 
@@ -217,105 +345,112 @@ function addEmpty(widget, text) {
   addText(widget, text, Font.regularSystemFont(11), palette.muted);
 }
 
-function buildSmall(payload, cached, error) {
+function buildSmall(payload, cached, error, logo) {
   const widget = new ListWidget();
   widget.backgroundColor = palette.bg;
-  widget.setPadding(12, 12, 12, 12);
-  widget.url = payload.dashboardUrl || DASHBOARD_URL;
-  addHeader(widget, payload, cached, error);
-  widget.addSpacer(8);
-  addCounts(widget, payload.counts || emptyPayload().counts);
-  widget.addSpacer(8);
+  widget.setPadding(10, 10, 10, 10);
+  const urls = payloadUrls(payload);
+  widget.url = urls.dashboard;
+  addDashboardHeader(widget, logo, payload, cached, error, "small");
+  widget.addSpacer(6);
+  addCounts(widget, payload.counts || emptyPayload().counts, true, urls);
+  widget.addSpacer(6);
   const next = (payload.nextEvents || [])[0];
-  if (next) addEventRow(widget, next);
+  if (next) addEventRow(widget, next, urls.calendar);
   else addEmpty(widget, "Nothing coming up");
   return widget;
 }
 
-function buildMedium(payload, cached, error) {
+function buildMedium(payload, cached, error, logo) {
   const widget = new ListWidget();
   widget.backgroundColor = palette.bg;
-  widget.setPadding(12, 14, 12, 14);
-  widget.url = payload.dashboardUrl || DASHBOARD_URL;
-  addHeader(widget, payload, cached, error);
-  widget.addSpacer(8);
-  addCounts(widget, payload.counts || emptyPayload().counts);
+  widget.setPadding(8, 12, 8, 12);
+  const urls = payloadUrls(payload);
+  widget.url = urls.dashboard;
+  addDashboardHeader(widget, logo, payload, cached, error, "medium");
+  widget.addSpacer(5);
+  addCounts(widget, payload.counts || emptyPayload().counts, false, urls);
 
-  const events = (payload.nextEvents || []).slice(0, 2);
-  addSectionTitle(widget, "Up Next");
+  const allEvents = payload.nextEvents || [];
+  const events = allEvents.slice(0, 3);
+  addSectionTitle(widget, "Up Next", 4, urls.calendar);
   if (events.length === 0) addEmpty(widget, "No upcoming events");
   events.forEach(function (event, index) {
-    if (index) widget.addSpacer(4);
-    addEventRow(widget, event);
+    if (index) widget.addSpacer(2);
+    addEventRow(widget, event, urls.calendar);
   });
 
-  const followUps = (payload.topFollowUps || []).slice(0, 2);
-  const tasks = (payload.topTasks || []).slice(0, 2);
-  if (followUps.length > 0) {
-    addSectionTitle(widget, "Follow-ups");
-    followUps.forEach(function (item, index) {
-      if (index) widget.addSpacer(4);
-      addFollowUpRow(widget, item);
-    });
-  } else if (tasks.length > 0) {
-    addSectionTitle(widget, "Tasks");
-    tasks.forEach(function (item, index) {
-      if (index) widget.addSpacer(4);
-      addTaskRow(widget, item);
-    });
+  if (events.length <= 2) {
+    const followUps = (payload.topFollowUps || []).slice(0, 1);
+    const tasks = (payload.topTasks || []).slice(0, 1);
+    if (followUps.length > 0) {
+      addSectionTitle(widget, "Follow-ups", 4, urls.followUps);
+      addFollowUpRow(widget, followUps[0], urls.followUps);
+    } else if (tasks.length > 0) {
+      addSectionTitle(widget, "Tasks", 4, urls.tasks);
+      addTaskRow(widget, tasks[0], urls.tasks);
+    }
   }
   widget.addSpacer();
   return widget;
 }
 
-function buildLarge(payload, cached, error) {
+function buildLarge(payload, cached, error, logo) {
   const widget = new ListWidget();
   widget.backgroundColor = palette.bg;
-  widget.setPadding(14, 16, 14, 16);
-  widget.url = payload.dashboardUrl || DASHBOARD_URL;
-  addHeader(widget, payload, cached, error);
-  widget.addSpacer(10);
-  addCounts(widget, payload.counts || emptyPayload().counts);
+  widget.setPadding(12, 14, 12, 14);
+  const urls = payloadUrls(payload);
+  widget.url = urls.dashboard;
+  addDashboardHeader(widget, logo, payload, cached, error, "large");
+  widget.addSpacer(8);
+  addCounts(widget, payload.counts || emptyPayload().counts, false, urls);
 
-  const events = (payload.nextEvents || []).slice(0, 2);
-  addSectionTitle(widget, "Up Next");
+  const allEvents = payload.nextEvents || [];
+  const events = allEvents.slice(0, 6);
+  addSectionTitle(widget, "Up Next", 8, urls.calendar);
   if (events.length === 0) addEmpty(widget, "No upcoming events");
   events.forEach(function (event, index) {
-    if (index) widget.addSpacer(5);
-    addEventRow(widget, event);
+    if (index) widget.addSpacer(4);
+    addEventRow(widget, event, urls.calendar);
   });
 
-  const followUps = (payload.topFollowUps || []).slice(0, 2);
-  addSectionTitle(widget, "Follow-ups");
-  if (followUps.length === 0) addEmpty(widget, "No follow-ups");
-  followUps.forEach(function (item, index) {
-    if (index) widget.addSpacer(5);
-    addFollowUpRow(widget, item);
-  });
+  const maxFollowUps = events.length <= 3 ? 2 : events.length <= 5 ? 1 : 0;
+  const followUps = (payload.topFollowUps || []).slice(0, maxFollowUps);
+  if (maxFollowUps > 0) {
+    addSectionTitle(widget, "Follow-ups", 8, urls.followUps);
+    if (followUps.length === 0) addEmpty(widget, "No follow-ups");
+    followUps.forEach(function (item, index) {
+      if (index) widget.addSpacer(4);
+      addFollowUpRow(widget, item, urls.followUps);
+    });
+  }
 
-  const tasks = (payload.topTasks || []).slice(0, 2);
-  addSectionTitle(widget, "Tasks");
-  if (tasks.length === 0) addEmpty(widget, "No open tasks");
-  tasks.forEach(function (item, index) {
-    if (index) widget.addSpacer(5);
-    addTaskRow(widget, item);
-  });
+  const maxTasks = events.length <= 2 ? 2 : events.length <= 4 ? 1 : 0;
+  const tasks = (payload.topTasks || []).slice(0, maxTasks);
+  if (maxTasks > 0 && tasks.length > 0) {
+    addSectionTitle(widget, "Tasks", 8, urls.tasks);
+    tasks.forEach(function (item, index) {
+      if (index) widget.addSpacer(4);
+      addTaskRow(widget, item, urls.tasks);
+    });
+  }
+
   widget.addSpacer();
   return widget;
 }
 
-function buildWidget(family, payload, cached, error) {
-  if (family === "large" || family === "extraLarge") return buildLarge(payload, cached, error);
-  if (family === "small") return buildSmall(payload, cached, error);
-  return buildMedium(payload, cached, error);
+function buildWidget(family, payload, cached, error, logo) {
+  if (family === "large" || family === "extraLarge") return buildLarge(payload, cached, error, logo);
+  if (family === "small") return buildSmall(payload, cached, error, logo);
+  return buildMedium(payload, cached, error, logo);
 }
 
-async function previewInApp(payload, cached, error) {
+async function previewInApp(payload, cached, error, logo) {
   const menu = new Alert();
   menu.title = "FDC Today";
   menu.message = storedToken() ? "Preview a widget size, or update the saved token." : "Save the widget token first.";
-  menu.addAction("Preview Medium");
   menu.addAction("Preview Large");
+  menu.addAction("Preview Medium");
   menu.addAction("Preview Small");
   menu.addAction(storedToken() ? "Update token" : "Save token");
   menu.addCancelAction("Done");
@@ -323,25 +458,25 @@ async function previewInApp(payload, cached, error) {
   if (choice === 3) {
     await promptForToken(storedToken());
     const refreshed = await loadPayload();
-    await previewInApp(refreshed.payload || emptyPayload(), refreshed.cached, refreshed.error);
+    await previewInApp(refreshed.payload || emptyPayload(), refreshed.cached, refreshed.error, logo);
     return;
   }
-  const family = choice === 1 ? "large" : choice === 2 ? "small" : "medium";
+  const family = choice === 0 ? "large" : choice === 2 ? "small" : "medium";
   if (choice === -1) return;
-  const widget = buildWidget(family, payload, cached, error);
+  const widget = buildWidget(family, payload, cached, error, logo);
   if (family === "large") await widget.presentLarge();
   else if (family === "small") await widget.presentSmall();
   else await widget.presentMedium();
 }
 
 async function main() {
-  const loaded = await loadPayload();
+  const [loaded, logo] = await Promise.all([loadPayload(), loadLogo()]);
   const payload = loaded.payload || emptyPayload();
-  const family = config.widgetFamily || "medium";
-  const widget = buildWidget(family, payload, loaded.cached, loaded.error);
+  const family = config.widgetFamily || "large";
+  const widget = buildWidget(family, payload, loaded.cached, loaded.error, logo);
   Script.setWidget(widget);
   if (config.runsInApp) {
-    await previewInApp(payload, loaded.cached, loaded.error);
+    await previewInApp(payload, loaded.cached, loaded.error, logo);
   }
   Script.complete();
 }

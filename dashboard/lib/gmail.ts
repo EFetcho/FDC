@@ -303,6 +303,7 @@ async function classifyThread(
     subject: subjectLine,
     snippet: (thread.snippet ?? "").trim(),
     dateLabel: formatWhen(when, today),
+    receivedAt: when.toISOString(),
     link: gmailWebFollowUpLink(thread.id, email),
     iosLink: gmailIosConversationLink(thread.id, email),
   };

@@ -43,6 +43,7 @@ export type FollowUpItem = {
   subject: string;
   snippet: string;
   dateLabel: string;
+  receivedAt?: string;
   link: string;
   iosLink?: string;
 };
