@@ -11,6 +11,14 @@ import type { CalendarEvent, DayGroup, FollowUpItem, TaskItem } from "./types";
 export const WIDGET_DASHBOARD_URL = "https://dash.firstduecom.com";
 export const WIDGET_CACHE_HEADERS = { "Cache-Control": "private, no-store" } as const;
 export const WIDGET_OWNER_EMAIL = "fetcho@firstduecom.com";
+export const WIDGET_URLS = {
+  dashboard: WIDGET_DASHBOARD_URL,
+  calendar: `${WIDGET_DASHBOARD_URL}/#calendar`,
+  tasks: `${WIDGET_DASHBOARD_URL}/#tasks`,
+  drafts: `${WIDGET_DASHBOARD_URL}/#drafts`,
+  followUps: `${WIDGET_DASHBOARD_URL}/#followups`,
+} as const;
+const FOLLOW_UP_STALE_MS = 48 * 60 * 60 * 1000;
 
 export type WidgetAuthStatus = "ok" | "unconfigured" | "unauthorized";
 
@@ -18,6 +26,7 @@ export type WidgetEvent = {
   title: string;
   timeLabel: string;
   isAllDay: boolean;
+  isToday: boolean;
   location?: string;
 };
 
@@ -25,17 +34,21 @@ export type WidgetFollowUp = {
   subject: string;
   fromName: string;
   dateLabel: string;
+  gmailUrl: string;
+  isStale: boolean;
 };
 
 export type WidgetTask = {
   title: string;
   dueLabel?: string;
+  isOverdue: boolean;
 };
 
 export type WidgetTodayPayload = {
   updatedAt: string;
   dashboardUrl: string;
-  counts: { events: number; tasks: number; drafts: number; followUps: number };
+  urls: typeof WIDGET_URLS;
+  counts: { events: number; tasks: number; drafts: number; followUps: number; overdueTasks: number };
   nextEvents: WidgetEvent[];
   topFollowUps: WidgetFollowUp[];
   topTasks: WidgetTask[];
@@ -120,26 +133,42 @@ export function widgetEventTimeLabel(event: CalendarEvent, now = new Date()): st
   return `${pretty} · ${base}`;
 }
 
+export function eventIsToday(event: CalendarEvent, now: Date): boolean {
+  const today = dateKey(now);
+  const [start, last] = eventSpan(event);
+  return start <= today && last >= today;
+}
+
+export function followUpIsStale(item: FollowUpItem, now: Date): boolean {
+  if (!item.receivedAt) return false;
+  const received = new Date(item.receivedAt);
+  if (Number.isNaN(received.getTime())) return false;
+  return now.getTime() - received.getTime() > FOLLOW_UP_STALE_MS;
+}
+
 function toWidgetEvent(event: CalendarEvent, now: Date): WidgetEvent {
   const item: WidgetEvent = {
     title: event.title,
     timeLabel: widgetEventTimeLabel(event, now),
     isAllDay: event.allDay,
+    isToday: eventIsToday(event, now),
   };
   if (event.location) item.location = event.location;
   return item;
 }
 
-function toWidgetFollowUp(item: FollowUpItem): WidgetFollowUp {
+function toWidgetFollowUp(item: FollowUpItem, now: Date): WidgetFollowUp {
   return {
     subject: item.subject,
     fromName: item.from,
     dateLabel: item.dateLabel,
+    gmailUrl: item.iosLink || item.link,
+    isStale: followUpIsStale(item, now),
   };
 }
 
 function toWidgetTask(item: TaskItem): WidgetTask {
-  const task: WidgetTask = { title: item.content };
+  const task: WidgetTask = { title: item.content, isOverdue: item.overdue };
   if (item.dueLabel) task.dueLabel = item.dueLabel;
   return task;
 }
@@ -165,14 +194,16 @@ export function shapeWidgetToday(input: {
   return {
     updatedAt: now.toISOString(),
     dashboardUrl: WIDGET_DASHBOARD_URL,
+    urls: WIDGET_URLS,
     counts: {
       events: input.calendar.count,
       tasks: input.tasks.length,
       drafts: input.drafts.length,
       followUps: input.followUps.length,
+      overdueTasks: input.tasks.filter((task) => task.overdue).length,
     },
-    nextEvents: upcoming.slice(0, 2).map((event) => toWidgetEvent(event, now)),
-    topFollowUps: input.followUps.slice(0, 2).map(toWidgetFollowUp),
+    nextEvents: upcoming.slice(0, 8).map((event) => toWidgetEvent(event, now)),
+    topFollowUps: input.followUps.slice(0, 2).map((item) => toWidgetFollowUp(item, now)),
     topTasks: input.tasks.slice(0, 2).map(toWidgetTask),
   };
 }

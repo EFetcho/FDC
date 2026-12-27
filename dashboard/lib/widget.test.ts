@@ -3,7 +3,9 @@ import test from "node:test";
 import { groupEvents } from "./calendar.ts";
 import type { CalendarEvent, FollowUpItem, TaskItem } from "./types.ts";
 import {
+  eventIsToday,
   eventIsUpcoming,
+  followUpIsStale,
   loadWidgetToday,
   shapeWidgetToday,
   uniqueCalendarEvents,
@@ -11,6 +13,7 @@ import {
   widgetEventTimeLabel,
   widgetOwnerEmail,
   widgetTokensEqual,
+  WIDGET_URLS,
 } from "./widget.ts";
 
 const NOW = new Date("2026-12-27T16:00:00.000Z"); // 11:00 AM in Indianapolis
@@ -98,10 +101,53 @@ test("next events skip finished meetings, keep all-day today, and stay unique ac
   assert.equal(payload.counts.events, days.reduce((sum, day) => sum + day.events.length, 0));
   assert.deepEqual(
     payload.nextEvents.map((item) => item.title),
-    ["On call", "Two-day show"],
+    ["On call", "Two-day show", "Site walk"],
   );
   assert.equal(payload.nextEvents[0]?.isAllDay, true);
+  assert.equal(payload.nextEvents[0]?.isToday, true);
+  assert.equal(payload.nextEvents[1]?.isToday, true);
+  assert.equal(payload.nextEvents[2]?.isToday, true);
   assert.match(payload.nextEvents[0]?.timeLabel ?? "", /All day/);
+  assert.equal(
+    eventIsToday(
+      event({
+        id: "span-today",
+        title: "Overnight",
+        start: "2026-12-26T22:00:00.000Z",
+        end: "2026-12-27T18:00:00.000Z",
+      }),
+      NOW,
+    ),
+    true,
+  );
+});
+
+test("next events return up to eight upcoming calendar items", () => {
+  const events = Array.from({ length: 10 }, (_, index) => {
+    const startHour = 17 + Math.floor(index / 2);
+    const startMinute = (index % 2) * 30;
+    const endHour = startHour + (startMinute === 30 ? 1 : 0);
+    const endMinute = startMinute === 30 ? 0 : 30;
+    return event({
+      id: `ev-${index + 1}`,
+      title: `Event ${index + 1}`,
+      start: `2026-12-27T${String(startHour).padStart(2, "0")}:${String(startMinute).padStart(2, "0")}:00.000Z`,
+      end: `2026-12-27T${String(endHour).padStart(2, "0")}:${String(endMinute).padStart(2, "0")}:00.000Z`,
+    });
+  });
+  const days = groupEvents(events, NOW);
+  const payload = shapeWidgetToday({
+    now: NOW,
+    calendar: { days, count: events.length },
+    tasks: [],
+    drafts: [],
+    followUps: [],
+  });
+  assert.equal(payload.nextEvents.length, 8);
+  assert.deepEqual(
+    payload.nextEvents.map((item) => item.title),
+    ["Event 1", "Event 2", "Event 3", "Event 4", "Event 5", "Event 6", "Event 7", "Event 8"],
+  );
 });
 
 test("widget payload uses dashboard order and Indianapolis labels", () => {
@@ -113,7 +159,9 @@ test("widget payload uses dashboard order and Indianapolis labels", () => {
       subject: "Quote for gala",
       snippet: "",
       dateLabel: "Today, 9:15 AM",
-      link: "https://mail.google.com",
+      receivedAt: "2026-12-27T14:15:00.000Z",
+      link: "https://mail.google.com/mail/u/0/#all/1",
+      iosLink: "googlegmail://conversation/?conversationID=thread-f:1&account=eric%40fdcav.com",
     },
     {
       id: "2",
@@ -122,7 +170,8 @@ test("widget payload uses dashboard order and Indianapolis labels", () => {
       subject: "Need crew count",
       snippet: "",
       dateLabel: "Yesterday, 4:02 PM",
-      link: "https://mail.google.com",
+      receivedAt: "2026-12-25T12:00:00.000Z",
+      link: "https://mail.google.com/mail/u/0/#all/2",
     },
     {
       id: "3",
@@ -136,7 +185,7 @@ test("widget payload uses dashboard order and Indianapolis labels", () => {
   ];
   const tasks: TaskItem[] = [
     { id: "t1", content: "Call venue", dueLabel: "today", overdue: false, priority: 4 },
-    { id: "t2", content: "Send invoice", overdue: false, priority: 1 },
+    { id: "t2", content: "Send invoice", dueLabel: "yesterday", overdue: true, priority: 1 },
     { id: "t3", content: "Later", overdue: false, priority: 1 },
   ];
   const payload = shapeWidgetToday({
@@ -163,13 +212,42 @@ test("widget payload uses dashboard order and Indianapolis labels", () => {
     followUps,
   });
   assert.equal(payload.dashboardUrl, "https://dash.firstduecom.com");
-  assert.deepEqual(payload.counts, { events: 1, tasks: 3, drafts: 2, followUps: 3 });
+  assert.deepEqual(payload.urls, WIDGET_URLS);
+  assert.equal(payload.urls.calendar, "https://dash.firstduecom.com/#calendar");
+  assert.equal(payload.urls.followUps, "https://dash.firstduecom.com/#followups");
+  assert.deepEqual(payload.counts, { events: 1, tasks: 3, drafts: 2, followUps: 3, overdueTasks: 1 });
   assert.equal(payload.topFollowUps.length, 2);
   assert.equal(payload.topFollowUps[0]?.fromName, "Alex Rivera");
+  assert.equal(
+    payload.topFollowUps[0]?.gmailUrl,
+    "googlegmail://conversation/?conversationID=thread-f:1&account=eric%40fdcav.com",
+  );
+  assert.equal(payload.topFollowUps[0]?.isStale, false);
+  assert.equal(payload.topFollowUps[1]?.gmailUrl, "https://mail.google.com/mail/u/0/#all/2");
+  assert.equal(payload.topFollowUps[1]?.isStale, true);
   assert.equal(payload.topTasks.length, 2);
   assert.equal(payload.topTasks[0]?.dueLabel, "today");
-  assert.equal(payload.topTasks[1]?.dueLabel, undefined);
+  assert.equal(payload.topTasks[0]?.isOverdue, false);
+  assert.equal(payload.topTasks[1]?.dueLabel, "yesterday");
+  assert.equal(payload.topTasks[1]?.isOverdue, true);
   assert.match(payload.nextEvents[0]?.timeLabel ?? "", /Tomorrow/);
+  assert.equal(payload.nextEvents[0]?.isToday, false);
+  assert.equal(
+    followUpIsStale(
+      {
+        id: "fresh",
+        from: "Alex",
+        email: "alex@example.com",
+        subject: "Fresh",
+        snippet: "",
+        dateLabel: "Today",
+        receivedAt: "2026-12-26T16:00:00.000Z",
+        link: "https://mail.google.com",
+      },
+      NOW,
+    ),
+    false,
+  );
   assert.match(widgetEventTimeLabel(event({
     id: "clock",
     title: "Clock",
@@ -199,7 +277,9 @@ test("one failed source still returns the others", async () => {
     assert.equal(payload.counts.tasks, 1);
     assert.equal(payload.counts.drafts, 3);
     assert.equal(payload.counts.followUps, 0);
+    assert.equal(payload.counts.overdueTasks, 0);
     assert.equal(payload.topTasks[0]?.title, "Pack cases");
+    assert.equal(payload.topTasks[0]?.isOverdue, false);
     assert.deepEqual(payload.nextEvents, []);
     assert.deepEqual(payload.topFollowUps, []);
   } finally {
