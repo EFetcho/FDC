@@ -2,8 +2,10 @@ import { createHash, timingSafeEqual } from "crypto";
 import { eventSpan, loadCalendar } from "./calendar";
 import { allowedEmails, demoMode } from "./config";
 import { demoDashboard } from "./demo";
+import { UserFacingError } from "./errors";
 import { loadDrafts, loadFollowUps } from "./gmail";
 import { companySignInAddress } from "./permissions";
+import { store } from "./store";
 import { addDays, dateKey, eventTimeLabel, TIME_ZONE, zonedDateTime } from "./time";
 import { loadTasks } from "./todoist";
 import type { CalendarEvent, DayGroup, FollowUpItem, TaskItem } from "./types";
@@ -19,6 +21,17 @@ export const WIDGET_URLS = {
   followUps: `${WIDGET_DASHBOARD_URL}/#followups`,
 } as const;
 const FOLLOW_UP_STALE_MS = 48 * 60 * 60 * 1000;
+
+export const WIDGET_TODAY_FRESH_KEY = "widget:today:v1";
+export const WIDGET_TODAY_STALE_KEY = "widget:today:stale:v1";
+export const WIDGET_TODAY_LOCK_KEY = "widget:today:lock:v1";
+/** Fresh assembled payload. Multiple devices refreshing in the same minute reuse this. */
+export const WIDGET_TODAY_FRESH_TTL = 120;
+/** Last good payload kept longer so a Gmail rate-limit can still serve the widget. */
+export const WIDGET_TODAY_STALE_TTL = 20 * 60;
+const WIDGET_TODAY_LOCK_TTL = 30;
+const WIDGET_TODAY_WAIT_MS = 150;
+const WIDGET_TODAY_WAIT_TRIES = 20;
 
 export type WidgetAuthStatus = "ok" | "unconfigured" | "unauthorized";
 
@@ -67,6 +80,15 @@ const defaultLoaders: WidgetLoaders = {
   loadDrafts,
   loadFollowUps,
 };
+
+export type WidgetCache = {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, ttlSeconds?: number): Promise<void>;
+  setNx(key: string, value: string, ttlSeconds: number): Promise<boolean>;
+  del(key: string): Promise<void>;
+};
+
+const inflightGlobal = globalThis as unknown as { __fdcWidgetToday?: Promise<WidgetTodayPayload> };
 
 /** SHA-256 both sides so timingSafeEqual always sees equal-length buffers. */
 export function widgetTokensEqual(provided: string, expected: string): boolean {
@@ -173,10 +195,15 @@ function toWidgetTask(item: TaskItem): WidgetTask {
   return task;
 }
 
+export function isWidgetRateLimitError(error: unknown): boolean {
+  return error instanceof UserFacingError && error.status === 429;
+}
+
 async function settle<T>(work: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await work();
   } catch (error) {
+    if (isWidgetRateLimitError(error)) throw error;
     console.error("Widget source failed", error instanceof Error ? error.message : error);
     return fallback;
   }
@@ -232,4 +259,128 @@ export async function loadWidgetToday(
   ]);
 
   return shapeWidgetToday({ now, calendar, tasks, drafts, followUps });
+}
+
+function parseWidgetToday(raw: string | null): WidgetTodayPayload | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<WidgetTodayPayload>;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.updatedAt !== "string" || typeof parsed.dashboardUrl !== "string") return null;
+    if (!parsed.counts || typeof parsed.counts !== "object") return null;
+    if (!Array.isArray(parsed.nextEvents) || !Array.isArray(parsed.topFollowUps) || !Array.isArray(parsed.topTasks)) {
+      return null;
+    }
+    return parsed as WidgetTodayPayload;
+  } catch {
+    return null;
+  }
+}
+
+async function readCached(cache: WidgetCache, key: string): Promise<WidgetTodayPayload | null> {
+  try {
+    return parseWidgetToday(await cache.get(key));
+  } catch (error) {
+    console.error("Widget cache read failed", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+async function writeCached(cache: WidgetCache, payload: WidgetTodayPayload): Promise<void> {
+  const body = JSON.stringify(payload);
+  try {
+    await cache.set(WIDGET_TODAY_FRESH_KEY, body, WIDGET_TODAY_FRESH_TTL);
+    await cache.set(WIDGET_TODAY_STALE_KEY, body, WIDGET_TODAY_STALE_TTL);
+  } catch (error) {
+    console.error("Widget cache write failed", error instanceof Error ? error.message : error);
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForFresh(cache: WidgetCache): Promise<WidgetTodayPayload | null> {
+  for (let attempt = 0; attempt < WIDGET_TODAY_WAIT_TRIES; attempt++) {
+    await sleep(WIDGET_TODAY_WAIT_MS);
+    const fresh = await readCached(cache, WIDGET_TODAY_FRESH_KEY);
+    if (fresh) return fresh;
+  }
+  return null;
+}
+
+async function refreshWidgetToday(
+  loaders: WidgetLoaders,
+  now: Date,
+  cache: WidgetCache,
+): Promise<WidgetTodayPayload> {
+  const stale = await readCached(cache, WIDGET_TODAY_STALE_KEY);
+  let locked = false;
+  try {
+    locked = await cache.setNx(WIDGET_TODAY_LOCK_KEY, "1", WIDGET_TODAY_LOCK_TTL);
+  } catch (error) {
+    console.error("Widget cache lock failed", error instanceof Error ? error.message : error);
+  }
+
+  if (!locked) {
+    const waited = await waitForFresh(cache);
+    if (waited) return waited;
+    if (stale) return stale;
+  }
+
+  try {
+    const payload = await loadWidgetToday(loaders, now);
+    await writeCached(cache, payload);
+    return payload;
+  } catch (error) {
+    const fallback = stale ?? (await readCached(cache, WIDGET_TODAY_STALE_KEY));
+    if (fallback) {
+      console.error(
+        "Widget today refresh failed; serving stale payload",
+        error instanceof Error ? error.message : error,
+      );
+      return fallback;
+    }
+    throw error;
+  } finally {
+    if (locked) {
+      try {
+        await cache.del(WIDGET_TODAY_LOCK_KEY);
+      } catch {
+        // Lock expires on its own.
+      }
+    }
+  }
+}
+
+/** Drop the in-process refresh coalescing slot. Tests use this between cases. */
+export function resetWidgetTodayInflight(): void {
+  delete inflightGlobal.__fdcWidgetToday;
+}
+
+/**
+ * Serve `/api/widget/today` from a short Redis cache.
+ * Concurrent refreshes share one in-flight load. If Gmail rate-limits a refresh,
+ * the last good payload is returned instead of failing.
+ */
+export async function loadCachedWidgetToday(
+  loaders: WidgetLoaders = defaultLoaders,
+  now = new Date(),
+  cache: WidgetCache = store,
+): Promise<WidgetTodayPayload> {
+  const fresh = await readCached(cache, WIDGET_TODAY_FRESH_KEY);
+  if (fresh) return fresh;
+
+  const pending = inflightGlobal.__fdcWidgetToday;
+  if (pending) return pending;
+
+  // Assign the slot before the refresh starts so a second caller in the same
+  // turn joins this load instead of starting another Gmail fetch.
+  const work = Promise.resolve()
+    .then(() => refreshWidgetToday(loaders, now, cache))
+    .finally(() => {
+      if (inflightGlobal.__fdcWidgetToday === work) delete inflightGlobal.__fdcWidgetToday;
+    });
+  inflightGlobal.__fdcWidgetToday = work;
+  return work;
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { WIDGET_CACHE_HEADERS, loadWidgetToday, widgetAuthStatus } from "../../../../lib/widget";
+import { WIDGET_CACHE_HEADERS, loadCachedWidgetToday, widgetAuthStatus } from "../../../../lib/widget";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     return widgetJson({ error: "Unauthorized." }, 401);
   }
   try {
-    return widgetJson(await loadWidgetToday());
+    return widgetJson(await loadCachedWidgetToday());
   } catch (error) {
     console.error("Widget today failed", error instanceof Error ? error.message : error);
     return widgetJson({ error: "Something went wrong. Try again." }, 500);
