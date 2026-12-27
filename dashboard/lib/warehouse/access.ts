@@ -8,7 +8,8 @@ export function isOwnerEmail(email: string): boolean {
 }
 
 /** Warehouse crew, CRM admins, the owner emails (Eric), and listed warehouse accounts can open /warehouse. */
-export function canOpenWarehouse(input: { email: string; role: Role }): boolean {
+export function canOpenWarehouse(input: { email: string; role: Role; source?: string }): boolean {
+  if (input.source === "kiosk") return true;
   const grant = accountGrant(input.email);
   if (grant) return grant.sections.includes("warehouse");
   if (input.role === "WAREHOUSE" || input.role === "ADMIN") return true;
@@ -45,14 +46,26 @@ export function landingPath(input: { email: string; role: Role }, requested?: st
 }
 
 /** Menu flags for the warehouse shell. Listed accounts see Warehouse and Tasks only. */
-export function warehouseMenu(input: { email: string; role: Role; demo: boolean }): {
+export function warehouseMenu(input: { email: string; role: Role; demo: boolean; source?: string }): {
   showOps: boolean;
   showFinance: boolean;
   showTasks: boolean;
   accountTitle?: string;
   signOutOps: boolean;
   quotes: boolean;
+  kiosk: boolean;
 } {
+  if (input.source === "kiosk") {
+    return {
+      showOps: false,
+      showFinance: false,
+      showTasks: false,
+      accountTitle: "Warehouse Kiosk",
+      signOutOps: false,
+      quotes: false,
+      kiosk: true,
+    };
+  }
   const grant = accountGrant(input.email);
   const locked = Boolean(grant);
   const warehouseOnly = isWarehouseOnly(input);
@@ -64,5 +77,6 @@ export function warehouseMenu(input: { email: string; role: Role; demo: boolean 
     signOutOps: locked,
     // Listed accounts stay out of the rest of the dashboard. The job list Confirmed / All control does not use this flag.
     quotes: !locked,
+    kiosk: false,
   };
 }

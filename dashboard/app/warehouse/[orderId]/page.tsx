@@ -50,6 +50,7 @@ export default async function WarehouseJobPage({
       showTasks={menu.showTasks}
       accountTitle={menu.accountTitle}
       signOutOps={menu.signOutOps}
+      kiosk={menu.kiosk}
       title={job.order.eventName || job.order.name}
     >
       <p className="wh-lead">

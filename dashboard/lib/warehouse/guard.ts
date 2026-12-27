@@ -7,6 +7,8 @@ import type { Role } from "../crm/types";
 import { UserFacingError } from "../errors";
 import { accountGrant, grantAllows, homePath } from "../permissions";
 import { canOpenWarehouse, isOwnerEmail, isWarehouseOnly } from "./access";
+import { inspectKioskAccess } from "./kiosk-server";
+import { kioskViewer } from "./kiosk";
 
 /** Listed warehouse accounts need the operations Google session. A CRM cookie alone is not enough. */
 async function requireGrantSession(email: string, mode: "page" | "api"): Promise<void> {
@@ -23,10 +25,13 @@ export type WarehouseViewer = {
   name: string;
   role: Role;
   demo: boolean;
-  source: "crm" | "ops";
+  source: "crm" | "ops" | "kiosk";
 };
 
 export async function readWarehouseViewer(): Promise<WarehouseViewer | null> {
+  const kiosk = await inspectKioskAccess();
+  if (kiosk === "ok") return kioskViewer();
+  if (kiosk === "ip-denied") return null;
   const ops = await currentSession();
   if (ops?.stage === "full" && accountGrant(ops.email)) {
     let role: Role = "WAREHOUSE";
@@ -52,6 +57,7 @@ export async function readWarehouseViewer(): Promise<WarehouseViewer | null> {
 }
 
 export async function requireWarehousePage(): Promise<WarehouseViewer> {
+  if ((await inspectKioskAccess()) === "ip-denied") redirect("/warehouse/login");
   const viewer = await readWarehouseViewer();
   if (!viewer) redirect("/warehouse/login");
   await requireGrantSession(viewer.email, "page");
@@ -61,6 +67,9 @@ export async function requireWarehousePage(): Promise<WarehouseViewer> {
 }
 
 export async function requireWarehouseApi(): Promise<WarehouseViewer> {
+  if ((await inspectKioskAccess()) === "ip-denied") {
+    throw new UserFacingError("Warehouse kiosk is locked to the shop network.", 403);
+  }
   const viewer = await readWarehouseViewer();
   if (!viewer) throw new UserFacingError("Sign in required.", 401);
   await requireGrantSession(viewer.email, "api");

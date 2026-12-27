@@ -16,6 +16,7 @@ export default function WarehouseChrome({
   showTasks = false,
   accountTitle,
   signOutOps = false,
+  kiosk = false,
   title,
   children,
 }: {
@@ -28,11 +29,12 @@ export default function WarehouseChrome({
   showTasks?: boolean;
   accountTitle?: string;
   signOutOps?: boolean;
+  kiosk?: boolean;
   title: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const who = accountTitle ? `${name} · ${accountTitle}` : `${name} · ${roleLabel(role)}`;
+  const who = kiosk ? "Warehouse Kiosk" : accountTitle ? `${name} · ${accountTitle}` : `${name} · ${roleLabel(role)}`;
   return (
     <>
       {demo ? (
@@ -50,6 +52,7 @@ export default function WarehouseChrome({
           <div className="wh-title">
             <p className="eyebrow">Event Technology</p>
             <h1>{title}</h1>
+            {kiosk ? <p className="wh-kiosk-badge">Warehouse Kiosk</p> : null}
           </div>
           <button className="wh-menu" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
             {open ? "Close" : "Menu"}
@@ -60,15 +63,21 @@ export default function WarehouseChrome({
             <p className="quiet">{who}</p>
             <Link href="/warehouse" onClick={() => setOpen(false)}>Jobs</Link>
             <Link href="/warehouse/assets" onClick={() => setOpen(false)}>Assets</Link>
-            {showTasks ? <Link href="/tasks" onClick={() => setOpen(false)}>Tasks</Link> : null}
-            {showOps ? <Link href="/">Operations</Link> : null}
-            {showOps ? <Link href="/crm">Sales CRM</Link> : null}
-            {showFinance ? <Link href="/financials">Financials</Link> : null}
+            {kiosk || !showTasks ? null : <Link href="/tasks" onClick={() => setOpen(false)}>Tasks</Link>}
+            {kiosk || !showOps ? null : <Link href="/">Operations</Link>}
+            {kiosk || !showOps ? null : <Link href="/crm">Sales CRM</Link>}
+            {kiosk || !showFinance ? null : <Link href="/financials">Financials</Link>}
             <ThemeToggle />
-            <form action={signOutOps ? "/api/auth/logout" : "/api/crm/auth/logout"} method="post">
-              {signOutOps ? null : <input type="hidden" name="next" value="/warehouse/login" />}
-              <button className="wh-go" type="submit">Sign out</button>
-            </form>
+            {kiosk ? (
+              <form action="/api/warehouse/kiosk/logout" method="post">
+                <button className="wh-go" type="submit">Sign out</button>
+              </form>
+            ) : (
+              <form action={signOutOps ? "/api/auth/logout" : "/api/crm/auth/logout"} method="post">
+                {signOutOps ? null : <input type="hidden" name="next" value="/warehouse/login" />}
+                <button className="wh-go" type="submit">Sign out</button>
+              </form>
+            )}
           </div>
         ) : null}
         {children}

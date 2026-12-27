@@ -41,6 +41,7 @@ export default async function AssetsPage() {
       showTasks={menu.showTasks}
       accountTitle={menu.accountTitle}
       signOutOps={menu.signOutOps}
+      kiosk={menu.kiosk}
       title="Assets"
     >
       <p className="wh-lead"><Link href="/warehouse">Jobs</Link></p>
