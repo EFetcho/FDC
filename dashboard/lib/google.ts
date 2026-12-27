@@ -10,6 +10,9 @@ const refreshing = new Map<string, Promise<string>>();
 export const GOOGLE_ACCESS_EXPIRED =
   "Google access expired. Reconnect Google, or sign out and sign in again. A Testing app does this about every 7 days. Google Workspace session control does this about every day (Admin console → Security → Access and data control → Google Cloud session control), and this site cannot lengthen that limit.";
 
+/** Shown when Gmail (or another Google API) is over its per-minute quota. */
+export const GOOGLE_RATE_LIMITED = "Gmail is briefly rate-limited. Wait a minute and try again.";
+
 function tokens(): Map<string, CachedToken> {
   if (!cache.__fdcAccess) cache.__fdcAccess = new Map();
   return cache.__fdcAccess;
@@ -150,22 +153,41 @@ export function forgetAccessToken(email: string): void {
   tokens().delete(email);
 }
 
-async function readGoogleError(response: Response): Promise<never> {
-  const text = await response.text();
-  console.error("Google API error", response.status, text.slice(0, 500));
-  if (response.status === 401 || text.includes("invalid_grant")) {
-    throw new UserFacingError(GOOGLE_ACCESS_EXPIRED);
+/** True for HTTP 429, or HTTP 403 whose body is a Google quota / rate-limit error. */
+export function isGoogleRateLimit(status: number, body: string): boolean {
+  if (status === 429) return true;
+  if (status !== 403) return false;
+  const text = body.toLowerCase();
+  return (
+    text.includes("ratelimitexceeded") ||
+    text.includes("userratelimitexceeded") ||
+    text.includes("quota exceeded")
+  );
+}
+
+export function userFacingGoogleError(status: number, text: string): UserFacingError {
+  if (status === 401 || text.includes("invalid_grant")) {
+    return new UserFacingError(GOOGLE_ACCESS_EXPIRED);
   }
-  if (response.status === 403) {
-    throw new UserFacingError(
+  if (isGoogleRateLimit(status, text)) {
+    return new UserFacingError(GOOGLE_RATE_LIMITED, 429);
+  }
+  if (status === 403) {
+    return new UserFacingError(
       "Google blocked this. Sign out, sign in again, and allow Calendar, Gmail, and Sheets. The project sheet must be shared with that same Google account as an editor.",
       403,
     );
   }
-  if (response.status === 404) {
-    throw new UserFacingError("Google could not find that item. It may have been deleted already.", 404);
+  if (status === 404) {
+    return new UserFacingError("Google could not find that item. It may have been deleted already.", 404);
   }
-  throw new UserFacingError(`Google returned an error (${response.status}). Try again in a minute.`);
+  return new UserFacingError(`Google returned an error (${status}). Try again in a minute.`);
+}
+
+async function readGoogleError(response: Response): Promise<never> {
+  const text = await response.text();
+  console.error("Google API error", response.status, text.slice(0, 500));
+  throw userFacingGoogleError(response.status, text);
 }
 
 export async function googleFetch(email: string, url: string, init: RequestInit = {}): Promise<Response> {

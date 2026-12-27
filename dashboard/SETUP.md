@@ -267,7 +267,7 @@ Environment variable names, for reference when you are looking at the Vercel lis
 
 `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `PL_SHEET_ID`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`, `WIDGET_API_TOKEN`.
 
-The Scriptable Today widget reads `GET /api/widget/today` with `Authorization: Bearer <WIDGET_API_TOKEN>`. Copy `dashboard/widgets/fdc-today-widget.js` into Scriptable, run it once in the app, and paste the same token when asked. The widget uses the Google refresh token already saved when you sign in to the dashboard, plus `TODOIST_API_TOKEN`. It does not send mail or change Todoist, Gmail, Calendar, or Lasso.
+The Scriptable Today widget reads `GET /api/widget/today` with `Authorization: Bearer <WIDGET_API_TOKEN>`. Copy `dashboard/widgets/fdc-today-widget.js` into Scriptable, run it once in the app, and paste the same token when asked. The widget uses the Google refresh token already saved when you sign in to the dashboard, plus `TODOIST_API_TOKEN`. It does not send mail or change Todoist, Gmail, Calendar, or Lasso. The assembled payload is cached in Redis for about two minutes so several devices refreshing together do not burn the Gmail per-minute quota. If Gmail is briefly rate-limited, the widget keeps showing the last good payload.
 
 The sales CRM lives at `/crm` on this same site. It has its own Google sign-in (no Gmail access) for the AV sales team. Setup for domains, Slack reminders, and the morning cron is in [CRM.md](CRM.md).
 

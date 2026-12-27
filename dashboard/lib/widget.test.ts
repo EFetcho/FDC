@@ -1,19 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { groupEvents } from "./calendar.ts";
+import { UserFacingError } from "./errors.ts";
+import { GOOGLE_RATE_LIMITED } from "./google.ts";
 import type { CalendarEvent, FollowUpItem, TaskItem } from "./types.ts";
 import {
   eventIsToday,
   eventIsUpcoming,
   followUpIsStale,
+  loadCachedWidgetToday,
   loadWidgetToday,
+  resetWidgetTodayInflight,
   shapeWidgetToday,
   uniqueCalendarEvents,
   widgetAuthStatus,
   widgetEventTimeLabel,
   widgetOwnerEmail,
   widgetTokensEqual,
+  WIDGET_TODAY_FRESH_KEY,
+  WIDGET_TODAY_FRESH_TTL,
+  WIDGET_TODAY_LOCK_KEY,
+  WIDGET_TODAY_STALE_KEY,
+  WIDGET_TODAY_STALE_TTL,
   WIDGET_URLS,
+  type WidgetCache,
+  type WidgetLoaders,
 } from "./widget.ts";
 
 const NOW = new Date("2026-12-27T16:00:00.000Z"); // 11:00 AM in Indianapolis
@@ -283,6 +294,196 @@ test("one failed source still returns the others", async () => {
     assert.deepEqual(payload.nextEvents, []);
     assert.deepEqual(payload.topFollowUps, []);
   } finally {
+    if (previous === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = previous;
+  }
+});
+
+function memoryCache(): WidgetCache & {
+  writes: { key: string; ttl?: number }[];
+  drop(key: string): void;
+} {
+  const kv = new Map<string, { value: string; exp?: number }>();
+  const writes: { key: string; ttl?: number }[] = [];
+  const alive = (key: string): string | null => {
+    const entry = kv.get(key);
+    if (!entry) return null;
+    if (entry.exp && entry.exp < Date.now()) {
+      kv.delete(key);
+      return null;
+    }
+    return entry.value;
+  };
+  return {
+    writes,
+    drop(key: string) {
+      kv.delete(key);
+    },
+    async get(key) {
+      return alive(key);
+    },
+    async set(key, value, ttlSeconds) {
+      writes.push({ key, ttl: ttlSeconds });
+      kv.set(key, { value, exp: ttlSeconds ? Date.now() + ttlSeconds * 1000 : undefined });
+    },
+    async setNx(key, value, ttlSeconds) {
+      if (alive(key)) return false;
+      await this.set(key, value, ttlSeconds);
+      return true;
+    },
+    async del(key) {
+      kv.delete(key);
+    },
+  };
+}
+
+function sampleLoaders(label: string, calls: { count: number }): WidgetLoaders {
+  return {
+    loadCalendar: async () => {
+      calls.count += 1;
+      return { days: [], count: 0 };
+    },
+    loadTasks: async () => [{ id: "t1", content: label, overdue: false, priority: 1 }],
+    loadDrafts: async () => [{}],
+    loadFollowUps: async () => [],
+  };
+}
+
+test("a Gmail rate-limit is not swallowed as an empty widget section", async () => {
+  const previous = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = "false";
+  try {
+    await assert.rejects(
+      () =>
+        loadWidgetToday(
+          {
+            loadCalendar: async () => ({ days: [], count: 0 }),
+            loadTasks: async () => [],
+            loadDrafts: async () => [],
+            loadFollowUps: async () => {
+              throw new UserFacingError(GOOGLE_RATE_LIMITED, 429);
+            },
+          },
+          NOW,
+        ),
+      (error: unknown) => error instanceof UserFacingError && error.status === 429,
+    );
+  } finally {
+    if (previous === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = previous;
+  }
+});
+
+test("widget today cache serves a fresh payload and writes fresh plus stale copies", async () => {
+  const previous = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = "false";
+  resetWidgetTodayInflight();
+  const cache = memoryCache();
+  const calls = { count: 0 };
+  try {
+    const first = await loadCachedWidgetToday(sampleLoaders("Pack cases", calls), NOW, cache);
+    const second = await loadCachedWidgetToday(sampleLoaders("Should not load", calls), NOW, cache);
+    assert.equal(calls.count, 1);
+    assert.equal(first.topTasks[0]?.title, "Pack cases");
+    assert.deepEqual(second, first);
+    assert.equal(cache.writes.find((entry) => entry.key === WIDGET_TODAY_FRESH_KEY)?.ttl, WIDGET_TODAY_FRESH_TTL);
+    assert.equal(cache.writes.find((entry) => entry.key === WIDGET_TODAY_STALE_KEY)?.ttl, WIDGET_TODAY_STALE_TTL);
+  } finally {
+    resetWidgetTodayInflight();
+    if (previous === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = previous;
+  }
+});
+
+test("widget today cache serves the last good payload when Gmail is rate-limited", async () => {
+  const previous = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = "false";
+  resetWidgetTodayInflight();
+  const cache = memoryCache();
+  const calls = { count: 0 };
+  try {
+    const good = await loadCachedWidgetToday(sampleLoaders("Keep this", calls), NOW, cache);
+    cache.drop(WIDGET_TODAY_FRESH_KEY);
+    resetWidgetTodayInflight();
+    const stale = await loadCachedWidgetToday(
+      {
+        loadCalendar: async () => ({ days: [], count: 0 }),
+        loadTasks: async () => [],
+        loadDrafts: async () => {
+          throw new UserFacingError(GOOGLE_RATE_LIMITED, 429);
+        },
+        loadFollowUps: async () => [],
+      },
+      NOW,
+      cache,
+    );
+    assert.equal(stale.topTasks[0]?.title, "Keep this");
+    assert.equal(stale.updatedAt, good.updatedAt);
+    assert.equal(calls.count, 1);
+  } finally {
+    resetWidgetTodayInflight();
+    if (previous === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = previous;
+  }
+});
+
+test("concurrent widget refreshes share one in-flight load", async () => {
+  const previous = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = "false";
+  resetWidgetTodayInflight();
+  const cache = memoryCache();
+  let loads = 0;
+  const loaders: WidgetLoaders = {
+    loadCalendar: async () => {
+      loads += 1;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return { days: [], count: 0 };
+    },
+    loadTasks: async () => [{ id: "t1", content: "Shared", overdue: false, priority: 1 }],
+    loadDrafts: async () => [],
+    loadFollowUps: async () => [],
+  };
+  try {
+    const [left, right] = await Promise.all([
+      loadCachedWidgetToday(loaders, NOW, cache),
+      loadCachedWidgetToday(loaders, NOW, cache),
+    ]);
+    assert.equal(loads, 1);
+    assert.equal(left.topTasks[0]?.title, "Shared");
+    assert.deepEqual(right, left);
+  } finally {
+    resetWidgetTodayInflight();
+    if (previous === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = previous;
+  }
+});
+
+test("widget today cache fails when Gmail is rate-limited and no stale payload exists", async () => {
+  const previous = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = "false";
+  resetWidgetTodayInflight();
+  const cache = memoryCache();
+  try {
+    await assert.rejects(
+      () =>
+        loadCachedWidgetToday(
+          {
+            loadCalendar: async () => ({ days: [], count: 0 }),
+            loadTasks: async () => [],
+            loadDrafts: async () => [],
+            loadFollowUps: async () => {
+              throw new UserFacingError(GOOGLE_RATE_LIMITED, 429);
+            },
+          },
+          NOW,
+          cache,
+        ),
+      (error: unknown) => error instanceof UserFacingError && error.status === 429,
+    );
+    assert.equal(await cache.get(WIDGET_TODAY_FRESH_KEY), null);
+    assert.equal(await cache.get(WIDGET_TODAY_LOCK_KEY), null);
+  } finally {
+    resetWidgetTodayInflight();
     if (previous === undefined) delete process.env.DEMO_MODE;
     else process.env.DEMO_MODE = previous;
   }
