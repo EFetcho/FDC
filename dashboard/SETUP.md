@@ -155,6 +155,7 @@ Do not change it later unless you want everyone signed out. Changing it signs yo
 | `PROJECTS_SHEET_TAB` | Leave blank | Optional. Blank uses the tab named `Project Tracker`. |
 | `PL_SHEET_ID` | Leave blank | Optional. Blank uses the Event P&L workbook for Needs Routing. |
 | `WIDGET_API_TOKEN` | A long random password | Required for the Scriptable Today widget. Leave blank if you are not using the widget. |
+| `WEBSITE_TRAFFIC_INGEST_TOKEN` | A long random password | Optional. Lets an outside job post the fdcav.com traffic snapshot. If blank, the ingest route accepts `WIDGET_API_TOKEN`. |
 
 6. Click **Deploy**. Wait until it says Ready. The first address will be a `vercel.app` link. You can ignore that link for daily use. Sign-in is registered for `dash.firstduecom.com` only.
 
@@ -265,7 +266,9 @@ A daily password prompt is a different setting. **Google Cloud session control**
 
 Environment variable names, for reference when you are looking at the Vercel list:
 
-`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `PL_SHEET_ID`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`, `WIDGET_API_TOKEN`.
+`APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`, `TODOIST_API_TOKEN`, `SESSION_SECRET`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `KV_REST_API_URL`, `KV_REST_API_TOKEN`, `DEMO_MODE`, `PROJECTS_SHEET_ID`, `PROJECTS_SHEET_TAB`, `PL_SHEET_ID`, `FINANCE_INGEST_TOKEN`, `CRM_ADMIN_EMAILS`, `WIDGET_API_TOKEN`, `WEBSITE_TRAFFIC_INGEST_TOKEN`.
+
+The operations home page shows a read-only **Website Traffic & Leads (`fdcav.com`)** card. An outside job posts the latest snapshot to `POST /api/website-traffic/snapshot` with `Authorization: Bearer <WEBSITE_TRAFFIC_INGEST_TOKEN>` (or `WIDGET_API_TOKEN` if the dedicated token is blank). Signed-in dashboard users read it from `GET /api/website-traffic`. The warehouse kiosk cannot open either route. Until a snapshot is stored, the card says “No website snapshot synced yet”.
 
 The Scriptable Today widget reads `GET /api/widget/today` with `Authorization: Bearer <WIDGET_API_TOKEN>`. Copy `dashboard/widgets/fdc-today-widget.js` into Scriptable, run it once in the app, and paste the same token when asked. The widget uses the Google refresh token already saved when you sign in to the dashboard, plus `TODOIST_API_TOKEN`. It does not send mail or change Todoist, Gmail, Calendar, or Lasso. The assembled payload is cached in Redis for about two minutes so several devices refreshing together do not burn the Gmail per-minute quota. If Gmail is briefly rate-limited, the widget keeps showing the last good payload.
 

@@ -48,7 +48,8 @@ function skipsOperationsSession(pathname: string): boolean {
     pathname === "/api/cron/mark-won" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.
     pathname === "/api/finance/ingest" ||
-    pathname === "/api/widget/today"
+    pathname === "/api/widget/today" ||
+    pathname === "/api/website-traffic/snapshot"
   );
 }
 
@@ -69,8 +70,8 @@ export async function middleware(request: NextRequest) {
   const kiosk = await kioskResponse(request);
   if (kiosk) return kiosk;
 
-  // Scriptable calls this with a Bearer token and no browser session.
-  if (pathname === "/api/widget/today") return NextResponse.next();
+  // Scriptable and the website snapshot job call these with a Bearer token and no browser session.
+  if (pathname === "/api/widget/today" || pathname === "/api/website-traffic/snapshot") return NextResponse.next();
 
   const early = await readSession(request.cookies.get("fdc_session")?.value);
   if (early && accountGrant(early.email)) {

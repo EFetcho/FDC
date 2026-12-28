@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
+import WebsiteTrafficCard from "./WebsiteTrafficCard";
 import { eventStartLabel, eventTimeLabel } from "../lib/time";
 import type { DashboardData, DraftItem, FollowUpItem, TaskItem } from "../lib/types";
 
@@ -33,6 +34,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
   const [taskDue, setTaskDue] = useState("");
   const [pendingDelete, setPendingDelete] = useState<DraftItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [trafficRefresh, setTrafficRefresh] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isIos, setIsIos] = useState(false);
 
@@ -65,6 +67,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
       const response = await fetch("/api/dashboard", { cache: "no-store" });
       if (!response.ok) throw new Error("Refresh failed.");
       setData((await response.json()) as DashboardData);
+      setTrafficRefresh((value) => value + 1);
     } catch (error) {
       toast(error instanceof Error ? error.message : "Refresh failed.");
     } finally {
@@ -206,6 +209,7 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
         </nav>
 
         <div className="grid">
+          <WebsiteTrafficCard refreshKey={trafficRefresh} />
           <section className="card" id="calendar">
             <header>
               <h2>Calendar</h2>
