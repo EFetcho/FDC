@@ -40,6 +40,10 @@ function skipsOperationsSession(pathname: string): boolean {
     isCrmPath(pathname) ||
     isTasksPath(pathname) ||
     isWarehousePath(pathname) ||
+    pathname === "/cables" ||
+    pathname.startsWith("/cables/") ||
+    pathname === "/api/cables" ||
+    pathname.startsWith("/api/cables/") ||
     pathname === "/api/cron/slack-reminders" ||
     pathname === "/api/cron/mark-won" ||
     // The outside job posts with FINANCE_INGEST_TOKEN. It has no browser session.

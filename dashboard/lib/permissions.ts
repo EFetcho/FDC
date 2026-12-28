@@ -188,6 +188,11 @@ function isWarehouseSurface(pathname: string): boolean {
   return pathname === "/warehouse" || pathname.startsWith("/warehouse/") || pathname === "/api/warehouse" || pathname.startsWith("/api/warehouse/");
 }
 
+/** Cable packages sit outside /warehouse so the shop kiosk cannot open them. Warehouse staff can. */
+function isCablesSurface(pathname: string): boolean {
+  return pathname === "/cables" || pathname.startsWith("/cables/") || pathname === "/api/cables" || pathname.startsWith("/api/cables/");
+}
+
 function isTasksSurface(pathname: string): boolean {
   return pathname === "/tasks" || pathname.startsWith("/tasks/") || pathname === "/api/tasks" || pathname.startsWith("/api/tasks/");
 }
@@ -251,6 +256,7 @@ export function limitedMiddlewareDecision(pathname: string, stage: SessionStage,
   }
   if (isCrmSurface(pathname) && grantAllows(email, "crm")) return { type: "next" };
   if (isWarehouseSurface(pathname) && grantAllows(email, "warehouse")) return { type: "next" };
+  if (isCablesSurface(pathname) && grantAllows(email, "warehouse")) return { type: "next" };
   if (isTasksSurface(pathname) && grantAllows(email, "tasks")) return { type: "next" };
   if (api) return { type: "json", status: 403, error: "This account can't open that." };
   return { type: "redirect", path: home };

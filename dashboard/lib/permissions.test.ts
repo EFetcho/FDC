@@ -110,7 +110,7 @@ test("a warehouse kiosk menu hides every non-warehouse section", () => {
 });
 
 test("a finished Nix session is blocked from every other page and API", () => {
-  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/assets", "/warehouse/159330", "/api/warehouse/refresh", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
+  const allow = ["/warehouse", "/warehouse/rfid", "/warehouse/assets", "/warehouse/159330", "/api/warehouse/refresh", "/cables", "/cables/183001", "/api/cables/shows", "/tasks", "/api/tasks", "/api/tasks/abc", "/api/auth/logout"];
   for (const path of allow) {
     assert.equal(limitedMiddlewareDecision(path, "full", NIX).type, "next", path);
   }
@@ -203,6 +203,8 @@ test("John Dajnowski keeps the sales CRM and gains Tasks without warehouse or op
   assert.equal(limitedMiddlewareDecision("/tasks", "full", DAJNOWSKI).type, "next");
   assert.equal(limitedMiddlewareDecision("/api/tasks", "full", DAJNOWSKI).type, "next");
   assert.deepEqual(limitedMiddlewareDecision("/warehouse", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.deepEqual(limitedMiddlewareDecision("/cables", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.equal(limitedMiddlewareDecision("/api/cables/shows", "full", DAJNOWSKI).type, "json");
   assert.deepEqual(limitedMiddlewareDecision("/", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
   assert.deepEqual(limitedMiddlewareDecision("/financials", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
   assert.deepEqual(limitedMiddlewareDecision("/security", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
