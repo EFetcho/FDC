@@ -419,6 +419,19 @@ a { color: var(--link); }
   gap: 8px;
   margin: 0 0 14px;
 }
+.traffic-kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.websites-shell { padding-bottom: 48px; }
+.websites-stack {
+  display: grid;
+  gap: 18px;
+  margin-top: 16px;
+}
+.websites-shell .traffic-card { padding: 22px 22px 18px; }
+.websites-shell .traffic-head h2 { font-size: 22px; }
+.websites-shell .traffic-kpis { gap: 12px; margin-bottom: 20px; }
+.websites-shell .traffic-kpi { padding: 14px 14px 15px; }
+.websites-shell .traffic-kpi b { font-size: 28px; }
+.websites-shell .traffic-split { gap: 22px; }
 .traffic-kpi {
   background: var(--empty-bg);
   border-radius: 14px;
@@ -447,7 +460,8 @@ a { color: var(--link); }
   gap: 16px;
 }
 .traffic-split h3,
-.traffic-search h3 {
+.traffic-search h3,
+.traffic-card h3 {
   margin: 0 0 8px;
   font-family: var(--font-display), sans-serif;
   font-size: 14px;
@@ -1019,9 +1033,12 @@ input[type="checkbox"] {
   .ops-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .grid { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
-  .traffic-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .traffic-kpis,
+  .traffic-kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .traffic-split,
   .traffic-queries { grid-template-columns: 1fr; }
+  .websites-shell .traffic-card { padding: 14px 14px 12px; }
+  .websites-shell .traffic-kpi b { font-size: 22px; }
   .top { grid-template-columns: 1fr; }
   .top-actions { justify-content: flex-start; }
   .ops-shell { padding: 10px 0 64px; }

@@ -56,6 +56,58 @@ export type WebsiteTrafficSnapshot = {
   periodLabel: string;
   ga4: WebsiteTrafficGa4;
   searchConsole?: WebsiteTrafficSearchConsole;
+  /** Optional FDC Emergency Vinyl Co (fdcemergency.com) snapshot. Older payloads omit it. */
+  fdcemergency?: EmergencyVinylSnapshot;
+};
+
+export type EmergencyVinylChannel = {
+  channel: string;
+  sessions: number;
+  users?: number;
+};
+
+export type EmergencyVinylGa4 = {
+  activeUsers: number;
+  sessions: number;
+  clicks: number;
+  addToCarts: number;
+  purchases: number;
+  channels: EmergencyVinylChannel[];
+};
+
+export type EmergencyVinylSnapshot = {
+  updatedAt: string;
+  periodLabel: string;
+  propertyId?: string;
+  measurementId?: string;
+  ga4: EmergencyVinylGa4;
+};
+
+export type WebsiteTrafficBundle = {
+  snapshot: WebsiteTrafficSnapshot | null;
+  fdcemergency: EmergencyVinylSnapshot;
+};
+
+/** Verified 28-day GA4 snapshot for fdcemergency.com as of Dec 28, 2026. Property 286307641 / G-JF53J4ZKDZ. */
+export const EMERGENCY_VINYL_SEED: EmergencyVinylSnapshot = {
+  updatedAt: "2026-12-28T20:00:00.000Z",
+  periodLabel: "Last 28 days",
+  propertyId: "286307641",
+  measurementId: "G-JF53J4ZKDZ",
+  ga4: {
+    activeUsers: 955,
+    sessions: 1142,
+    clicks: 185,
+    addToCarts: 19,
+    purchases: 9,
+    channels: [
+      { channel: "Referral", sessions: 431 },
+      { channel: "Direct", sessions: 425 },
+      { channel: "Organic Social", sessions: 181 },
+      { channel: "Organic Search", sessions: 104 },
+      { channel: "AI Assistant", sessions: 1 },
+    ],
+  },
 };
 
 export type WebsiteTrafficAuthStatus = "ok" | "unauthorized";
@@ -65,7 +117,10 @@ export type WebsiteTrafficStore = {
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
 };
 
-const TOP_FIELDS = ["updatedAt", "periodLabel", "ga4", "searchConsole"];
+const TOP_FIELDS = ["updatedAt", "periodLabel", "ga4", "searchConsole", "fdcemergency"];
+const EMERGENCY_FIELDS = ["updatedAt", "periodLabel", "propertyId", "measurementId", "ga4"];
+const EMERGENCY_GA4_FIELDS = ["activeUsers", "sessions", "clicks", "addToCarts", "purchases", "channels"];
+const EMERGENCY_CHANNEL_FIELDS = ["channel", "sessions", "users"];
 const GA4_FIELDS = [
   "activeUsers",
   "newUsers",
@@ -189,6 +244,50 @@ function parseGa4(value: unknown): WebsiteTrafficGa4 {
   return ga4;
 }
 
+function parseEmergencyChannels(value: unknown): EmergencyVinylChannel[] {
+  if (!Array.isArray(value) || value.length > CHANNEL_LIMIT) {
+    throw new UserFacingError("fdcemergency.ga4.channels must be a short list.");
+  }
+  return value.map((row, index) => {
+    if (!isRecord(row)) throw new UserFacingError(`fdcemergency.ga4.channels[${index}] must be an object.`);
+    assertOnly(row, EMERGENCY_CHANNEL_FIELDS, `fdcemergency.ga4.channels[${index}]`);
+    const channel: EmergencyVinylChannel = {
+      channel: readLabel(row.channel, `fdcemergency.ga4.channels[${index}].channel`),
+      sessions: readCount(row.sessions, `fdcemergency.ga4.channels[${index}].sessions`),
+    };
+    if ("users" in row && row.users != null) {
+      channel.users = readCount(row.users, `fdcemergency.ga4.channels[${index}].users`);
+    }
+    return channel;
+  });
+}
+
+export function parseEmergencyVinylSnapshot(input: unknown): EmergencyVinylSnapshot {
+  if (!isRecord(input)) throw new UserFacingError("fdcemergency must be an object.");
+  assertOnly(input, EMERGENCY_FIELDS, "fdcemergency");
+  if (!isRecord(input.ga4)) throw new UserFacingError("fdcemergency.ga4 must be an object.");
+  assertOnly(input.ga4, EMERGENCY_GA4_FIELDS, "fdcemergency.ga4");
+  const snapshot: EmergencyVinylSnapshot = {
+    updatedAt: readIso(input.updatedAt, "fdcemergency.updatedAt"),
+    periodLabel: readLabel(input.periodLabel, "fdcemergency.periodLabel"),
+    ga4: {
+      activeUsers: readCount(input.ga4.activeUsers, "fdcemergency.ga4.activeUsers"),
+      sessions: readCount(input.ga4.sessions, "fdcemergency.ga4.sessions"),
+      clicks: readCount(input.ga4.clicks, "fdcemergency.ga4.clicks"),
+      addToCarts: readCount(input.ga4.addToCarts, "fdcemergency.ga4.addToCarts"),
+      purchases: readCount(input.ga4.purchases, "fdcemergency.ga4.purchases"),
+      channels: parseEmergencyChannels(input.ga4.channels),
+    },
+  };
+  if ("propertyId" in input && input.propertyId != null) {
+    snapshot.propertyId = readLabel(input.propertyId, "fdcemergency.propertyId");
+  }
+  if ("measurementId" in input && input.measurementId != null) {
+    snapshot.measurementId = readLabel(input.measurementId, "fdcemergency.measurementId");
+  }
+  return snapshot;
+}
+
 function parseSearchConsole(value: unknown): WebsiteTrafficSearchConsole {
   if (!isRecord(value)) throw new UserFacingError("searchConsole must be an object.");
   assertOnly(value, SEARCH_FIELDS, "searchConsole");
@@ -212,6 +311,9 @@ export function parseWebsiteTrafficSnapshot(input: unknown): WebsiteTrafficSnaps
   };
   if ("searchConsole" in input && input.searchConsole != null) {
     snapshot.searchConsole = parseSearchConsole(input.searchConsole);
+  }
+  if ("fdcemergency" in input && input.fdcemergency != null) {
+    snapshot.fdcemergency = parseEmergencyVinylSnapshot(input.fdcemergency);
   }
   return snapshot;
 }
@@ -248,9 +350,25 @@ export async function loadWebsiteTrafficSnapshot(
   }
 }
 
+/** fdcav.com snapshot when one is stored, plus fdcemergency.com from storage or the verified seed. */
+export async function loadWebsiteTrafficBundle(
+  cache: WebsiteTrafficStore = store,
+): Promise<WebsiteTrafficBundle> {
+  const snapshot = await loadWebsiteTrafficSnapshot(cache);
+  return {
+    snapshot,
+    fdcemergency: snapshot?.fdcemergency ?? EMERGENCY_VINYL_SEED,
+  };
+}
+
 export async function saveWebsiteTrafficSnapshot(
   snapshot: WebsiteTrafficSnapshot,
   cache: WebsiteTrafficStore = store,
 ): Promise<void> {
-  await cache.set(WEBSITE_TRAFFIC_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  const existing = await loadWebsiteTrafficSnapshot(cache);
+  const next: WebsiteTrafficSnapshot = {
+    ...snapshot,
+    fdcemergency: snapshot.fdcemergency ?? existing?.fdcemergency ?? EMERGENCY_VINYL_SEED,
+  };
+  await cache.set(WEBSITE_TRAFFIC_SNAPSHOT_KEY, JSON.stringify(next));
 }

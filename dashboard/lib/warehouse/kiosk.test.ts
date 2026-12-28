@@ -144,7 +144,7 @@ test("a kiosk session can open warehouse pages and APIs and is blocked elsewhere
       assert.equal(response.headers.get("location"), null, path);
     }
 
-    for (const path of ["/", "/calendar", "/tasks", "/crm", "/pnl", "/financials", "/login"]) {
+    for (const path of ["/", "/websites", "/website-stats", "/calendar", "/tasks", "/crm", "/pnl", "/financials", "/login"]) {
       const response = await middleware(pageRequest(path, cookie));
       assert.equal(response.status, 302, path);
       assert.equal(new URL(response.headers.get("location") ?? "", "https://dash.firstduecom.com").pathname, "/warehouse", path);
