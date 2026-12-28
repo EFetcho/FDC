@@ -63,6 +63,7 @@ export default function WarehouseChrome({
             <p className="quiet">{who}</p>
             <Link href="/warehouse" onClick={() => setOpen(false)}>Jobs</Link>
             <Link href="/warehouse/assets" onClick={() => setOpen(false)}>Assets</Link>
+            {kiosk ? null : <Link href="/cables" onClick={() => setOpen(false)}>Cable packages</Link>}
             {kiosk || !showTasks ? null : <Link href="/tasks" onClick={() => setOpen(false)}>Tasks</Link>}
             {kiosk || !showOps ? null : <Link href="/">Operations</Link>}
             {kiosk || !showOps ? null : <Link href="/crm">Sales CRM</Link>}

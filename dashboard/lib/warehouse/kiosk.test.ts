@@ -189,6 +189,12 @@ test("kiosk IP extraction prefers Vercel headers and the warehouse menu stays ki
     SHOP_IP,
   );
   assert.deepEqual(kioskMiddlewareDecision("/crm", true), { type: "redirect", path: "/warehouse" });
+  assert.deepEqual(kioskMiddlewareDecision("/cables", true), { type: "redirect", path: "/warehouse" });
+  assert.deepEqual(kioskMiddlewareDecision("/api/cables/shows", true), {
+    type: "json",
+    status: 403,
+    error: "This kiosk can only open the warehouse.",
+  });
   assert.deepEqual(kioskMiddlewareDecision("/api/dashboard", true), {
     type: "json",
     status: 403,

@@ -1,0 +1,130 @@
+.cable-shell {
+  width: min(1180px, calc(100% - 28px));
+}
+
+.cable-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.cable-top h1 {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  color: var(--heading);
+}
+
+.cable-top p { margin: 4px 0 0; color: var(--muted); }
+
+.cable-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cable-actions select { max-width: 100%; width: min(100%, 28rem); }
+
+.cable-shell .ghost {
+  border-color: var(--line);
+  color: var(--ink);
+  background: var(--card);
+}
+
+.cable-shell .ghost:hover { background: var(--check-hover); }
+
+.cable-list, .cable-rooms { display: grid; gap: 12px; min-width: 0; }
+
+.cable-rooms > *, .cable-panel, .cable-grid, .cable-card { min-width: 0; max-width: 100%; }
+
+.cable-card, .cable-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+
+.cable-card a { text-decoration: none; color: inherit; display: block; }
+.cable-card h2 { margin: 0 0 4px; font-size: 1.15rem; color: var(--heading); }
+.cable-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); font-size: 0.95rem; }
+
+.cable-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+  font-size: 0.82rem;
+}
+
+.cable-pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.cable-pill.lock { background: var(--p1-bg); color: var(--p1-ink); }
+
+.cable-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.cable-grid label, .cable-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.cable-grid select, .cable-grid input, .cable-grid textarea, .cable-table input, .cable-table select {
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.cable-grid textarea { min-height: 72px; resize: vertical; }
+
+.cable-check { flex-direction: row; align-items: flex-start; gap: 8px; color: var(--ink); }
+.cable-check input { margin-top: 3px; }
+
+.cable-flags { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.cable-flags li { background: var(--note-bg); border-radius: 10px; padding: 8px 10px; }
+
+.cable-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.cable-table select, .cable-table input { max-width: 100%; min-width: 0; }
+.cable-table th, .cable-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--row-line); vertical-align: top; }
+.cable-table th { color: var(--muted); font-weight: 600; }
+.cable-why { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+
+.cable-note { color: var(--gold); font-weight: 600; }
+
+.cable-diagram { width: 100%; height: auto; background: #ffffff; border: 1px solid #d5dee8; border-radius: 8px; }
+
+.cable-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.cable-tab {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.cable-tab.active { background: #0e2a5e; color: #ffffff; border-color: #0e2a5e; }
+
+.print-sheet { margin: 0 0 18px; }
+
+.cable-empty { background: var(--empty-bg); color: var(--empty-ink); border-radius: 12px; padding: 16px; }
+
+@media (max-width: 800px) {
+  .cable-grid { grid-template-columns: 1fr; }
+  .cable-top { flex-direction: column; }
+}
+
+@media print {
+  @page { size: letter landscape; margin: 0.35in; }
+  .no-print, .watermark, .cable-actions, .cable-top { display: none !important; }
+  body { background: white; color: black; }
+  .cable-shell, .print-shell { width: 100%; padding: 0; }
+  .cable-panel, .cable-card { box-shadow: none; border-color: #ccc; }
+  .cable-diagram { background: white; border: 0; }
+  .print-sheet { break-after: page; page-break-after: always; margin: 0; }
+  .print-sheet:last-child { break-after: auto; page-break-after: auto; }
+  a { color: black; text-decoration: none; }
+}

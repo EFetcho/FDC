@@ -111,6 +111,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             <Link className="ghost" href="/warehouse">
               Warehouse
             </Link>
+            <Link className="ghost" href="/cables">
+              Cable packages
+            </Link>
             <Link className="ghost" href="/crm">
               Sales CRM
             </Link>
@@ -158,6 +161,9 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             <nav aria-label="Dashboard">
               <Link href="/warehouse" onClick={() => setMenuOpen(false)}>
                 Warehouse
+              </Link>
+              <Link href="/cables" onClick={() => setMenuOpen(false)}>
+                Cable packages
               </Link>
               <Link href="/crm" onClick={() => setMenuOpen(false)}>
                 Sales CRM
