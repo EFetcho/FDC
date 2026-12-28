@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/warehouse/rfid", destination: "/warehouse/assets", permanent: false },
+      { source: "/website-stats", destination: "/websites", permanent: false },
     ];
   },
   async headers() {

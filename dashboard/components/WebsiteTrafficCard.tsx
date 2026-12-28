@@ -1,6 +1,3 @@
-"use client";
-
-import { useEffect, useState } from "react";
 import {
   formatLeadBreakdown,
   formatSearchCtr,
@@ -9,65 +6,27 @@ import {
 } from "../lib/website-traffic-format";
 import type { WebsiteTrafficSnapshot } from "../lib/website-traffic";
 
-type LoadState =
-  | { status: "loading" }
-  | { status: "empty" }
-  | { status: "error"; message: string }
-  | { status: "ready"; snapshot: WebsiteTrafficSnapshot };
-
-export default function WebsiteTrafficCard({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const response = await fetch("/api/website-traffic", { cache: "no-store" });
-        const data = (await response.json().catch(() => ({}))) as {
-          snapshot?: WebsiteTrafficSnapshot | null;
-          error?: string;
-        };
-        if (!response.ok) throw new Error(data.error || "Website traffic could not be loaded.");
-        if (cancelled) return;
-        if (!data.snapshot) {
-          setState({ status: "empty" });
-          return;
-        }
-        setState({ status: "ready", snapshot: data.snapshot });
-      } catch (error) {
-        if (cancelled) return;
-        setState({
-          status: "error",
-          message: error instanceof Error ? error.message : "Website traffic could not be loaded.",
-        });
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey]);
-
+export default function WebsiteTrafficCard({ snapshot }: { snapshot: WebsiteTrafficSnapshot | null }) {
   return (
-    <section className="card traffic-card span-2" id="website-traffic">
+    <section className="card traffic-card" id="fdcav">
       <header className="traffic-head">
         <div>
           <h2>
-            Website Traffic & Leads <span className="traffic-site">(fdcav.com)</span>
+            FDC Event Technology <span className="traffic-site">(fdcav.com)</span>
           </h2>
-          {state.status === "ready" ? (
-            <p className="traffic-updated">
-              <span className="badge">{state.snapshot.periodLabel}</span>
-              <span>{formatWebsiteTrafficUpdated(state.snapshot.updatedAt)}</span>
-            </p>
-          ) : null}
+          <p className="traffic-updated">
+            <span>Website Traffic & Leads</span>
+            {snapshot ? (
+              <>
+                <span className="badge">{snapshot.periodLabel}</span>
+                <span>{formatWebsiteTrafficUpdated(snapshot.updatedAt)}</span>
+              </>
+            ) : null}
+          </p>
         </div>
       </header>
 
-      {state.status === "loading" ? <p className="empty">Loading website snapshot…</p> : null}
-      {state.status === "empty" ? <p className="empty">No website snapshot synced yet</p> : null}
-      {state.status === "error" ? <p className="error">{state.message}</p> : null}
-      {state.status === "ready" ? <TrafficBody snapshot={state.snapshot} /> : null}
+      {!snapshot ? <p className="empty">No website snapshot synced yet</p> : <TrafficBody snapshot={snapshot} />}
     </section>
   );
 }
@@ -80,7 +39,7 @@ function TrafficBody({ snapshot }: { snapshot: WebsiteTrafficSnapshot }) {
 
   return (
     <>
-      <div className="traffic-kpis" aria-label="Website totals">
+      <div className="traffic-kpis" aria-label="fdcav.com totals">
         <Kpi value={ga4.activeUsers} label="Visitors" />
         <Kpi value={ga4.sessions} label="Sessions" />
         <Kpi value={ga4.pageviews} label="Pageviews" />

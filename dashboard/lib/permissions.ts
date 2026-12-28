@@ -117,6 +117,39 @@ export function canManageProjectPl(subject: PermissionSubject | null): boolean {
   return hasPermission(subject, CRM_PL_MANAGE);
 }
 
+/**
+ * Website Stats is Eric only. The live sign-in address is firstduecom.com.
+ * The old fdcav.com address is the same person. Other owners, CRM admins,
+ * and the sample preview do not receive this page.
+ */
+export const WEBSITE_STATS_EMAILS = ["fetcho@firstduecom.com", "fetcho@fdcav.com"] as const;
+
+export function canViewWebsiteStats(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  if ((WEBSITE_STATS_EMAILS as readonly string[]).includes(normalized)) return true;
+  return companySignInAddress(normalized) === "fetcho@firstduecom.com";
+}
+
+export function websiteStatsHttpStatus(email: string | null | undefined): 200 | 401 | 403 {
+  if (!email?.trim()) return 401;
+  return canViewWebsiteStats(email) ? 200 : 403;
+}
+
+/** Dedicated Website Stats page and the signed-in snapshot read. Ingest stays token-only. */
+export function isWebsiteStatsSurface(pathname: string): boolean {
+  if (pathname === "/api/website-traffic/snapshot") return false;
+  return (
+    pathname === "/websites" ||
+    pathname.startsWith("/websites/") ||
+    pathname === "/website-stats" ||
+    pathname.startsWith("/website-stats/") ||
+    pathname === "/api/website-traffic" ||
+    pathname.startsWith("/api/website-traffic/")
+  );
+}
+
 export function permissionHttpStatus(subject: PermissionSubject | null, permission: NamedPermission): 200 | 401 | 403 {
   if (!subject || !subject.email.trim()) return 401;
   return hasPermission(subject, permission) ? 200 : 403;

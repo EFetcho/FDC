@@ -9,7 +9,10 @@ import {
   formatWebsiteTrafficUpdated,
 } from "./website-traffic-format.ts";
 import {
+  EMERGENCY_VINYL_SEED,
+  loadWebsiteTrafficBundle,
   loadWebsiteTrafficSnapshot,
+  parseEmergencyVinylSnapshot,
   parseWebsiteTrafficSnapshot,
   saveWebsiteTrafficSnapshot,
   WEBSITE_TRAFFIC_SNAPSHOT_KEY,
@@ -19,6 +22,7 @@ import {
   type WebsiteTrafficSnapshot,
   type WebsiteTrafficStore,
 } from "./website-traffic.ts";
+import { canViewWebsiteStats, isWebsiteStatsSurface, websiteStatsHttpStatus } from "./permissions.ts";
 
 function sampleSnapshot(overrides: Partial<WebsiteTrafficSnapshot> = {}): WebsiteTrafficSnapshot {
   return {
@@ -87,6 +91,50 @@ test("snapshot validation accepts a complete payload and optional search console
   assert.equal(withoutSearch.searchConsole, undefined);
 });
 
+test("legacy fdcav snapshots still parse, and fdcemergency can ride along", () => {
+  const legacy = parseWebsiteTrafficSnapshot(sampleSnapshot());
+  assert.equal(legacy.fdcemergency, undefined);
+  const combined = parseWebsiteTrafficSnapshot({
+    ...sampleSnapshot(),
+    fdcemergency: EMERGENCY_VINYL_SEED,
+  });
+  assert.equal(combined.ga4.activeUsers, 810);
+  assert.equal(combined.fdcemergency?.ga4.activeUsers, 955);
+  assert.equal(combined.fdcemergency?.ga4.sessions, 1142);
+  assert.equal(combined.fdcemergency?.ga4.clicks, 185);
+  assert.equal(combined.fdcemergency?.ga4.addToCarts, 19);
+  assert.equal(combined.fdcemergency?.ga4.purchases, 9);
+  assert.deepEqual(
+    combined.fdcemergency?.ga4.channels.map((row) => [row.channel, row.sessions]),
+    [
+      ["Referral", 431],
+      ["Direct", 425],
+      ["Organic Social", 181],
+      ["Organic Search", 104],
+      ["AI Assistant", 1],
+    ],
+  );
+  const parsedSeed = parseEmergencyVinylSnapshot(EMERGENCY_VINYL_SEED);
+  assert.equal(parsedSeed.measurementId, "G-JF53J4ZKDZ");
+});
+
+test("website stats stay Eric only, including the old fdcav.com address", () => {
+  assert.equal(canViewWebsiteStats("fetcho@firstduecom.com"), true);
+  assert.equal(canViewWebsiteStats("Fetcho@FDCAV.com"), true);
+  assert.equal(canViewWebsiteStats("nix@firstduecom.com"), false);
+  assert.equal(canViewWebsiteStats("jordan.hale@fdcav.com"), false);
+  assert.equal(canViewWebsiteStats("demo@fdcav.com"), false);
+  assert.equal(canViewWebsiteStats(""), false);
+  assert.equal(websiteStatsHttpStatus(null), 401);
+  assert.equal(websiteStatsHttpStatus("fetcho@firstduecom.com"), 200);
+  assert.equal(websiteStatsHttpStatus("ochoa@firstduecom.com"), 403);
+  assert.equal(isWebsiteStatsSurface("/websites"), true);
+  assert.equal(isWebsiteStatsSurface("/website-stats"), true);
+  assert.equal(isWebsiteStatsSurface("/api/website-traffic"), true);
+  assert.equal(isWebsiteStatsSurface("/api/website-traffic/snapshot"), false);
+  assert.equal(isWebsiteStatsSurface("/"), false);
+});
+
 test("snapshot validation rejects missing fields, bad counts, and unknown keys", () => {
   assert.throws(() => parseWebsiteTrafficSnapshot(null), UserFacingError);
   assert.throws(() => parseWebsiteTrafficSnapshot({ periodLabel: "Last 30 days" }), UserFacingError);
@@ -146,10 +194,15 @@ test("redis helpers write and read the snapshot under the website traffic key", 
   await saveWebsiteTrafficSnapshot(snapshot, cache);
   assert.equal(cache.data.has(WEBSITE_TRAFFIC_SNAPSHOT_KEY), true);
   const loaded = await loadWebsiteTrafficSnapshot(cache);
-  assert.deepEqual(loaded, snapshot);
+  assert.equal(loaded?.ga4.sessions, snapshot.ga4.sessions);
+  assert.equal(loaded?.fdcemergency?.ga4.activeUsers, EMERGENCY_VINYL_SEED.ga4.activeUsers);
+  const bundle = await loadWebsiteTrafficBundle(cache);
+  assert.equal(bundle.fdcemergency.ga4.purchases, 9);
 
   await cache.set(WEBSITE_TRAFFIC_SNAPSHOT_KEY, "{not-json");
   assert.equal(await loadWebsiteTrafficSnapshot(cache), null);
+  assert.equal((await loadWebsiteTrafficBundle(cache)).snapshot, null);
+  assert.equal((await loadWebsiteTrafficBundle(cache)).fdcemergency.ga4.sessions, 1142);
 });
 
 test("store-backed helpers persist through the existing key-value store", async () => {
@@ -161,6 +214,7 @@ test("store-backed helpers persist through the existing key-value store", async 
     const loaded = await loadWebsiteTrafficSnapshot();
     assert.equal(loaded?.ga4.sessions, 885);
     assert.equal(loaded?.ga4.pageviews, 1355);
+    assert.equal(loaded?.fdcemergency?.ga4.clicks, 185);
   } finally {
     if (previous == null) await store.del(WEBSITE_TRAFFIC_SNAPSHOT_KEY);
     else await store.set(WEBSITE_TRAFFIC_SNAPSHOT_KEY, previous);
@@ -235,6 +289,36 @@ test("snapshot ingest route rejects missing and wrong tokens, and writes a valid
     assert.equal(body.updatedAt, "2026-12-28T15:00:00.000Z");
     const loaded = await loadWebsiteTrafficSnapshot();
     assert.equal(loaded?.ga4.activeUsers, 810);
+    assert.equal(loaded?.fdcemergency?.propertyId, "286307641");
+
+    const combined = await POST(
+      new Request("http://localhost/api/website-traffic/snapshot", {
+        method: "POST",
+        headers: { authorization: "Bearer traffic-test-secret", "content-type": "application/json" },
+        body: JSON.stringify({
+          ...sampleSnapshot(),
+          fdcemergency: {
+            ...EMERGENCY_VINYL_SEED,
+            ga4: { ...EMERGENCY_VINYL_SEED.ga4, purchases: 11 },
+          },
+        }),
+      }),
+    );
+    assert.equal(combined.status, 200);
+    const updated = await loadWebsiteTrafficSnapshot();
+    assert.equal(updated?.fdcemergency?.ga4.purchases, 11);
+
+    const legacyAgain = await POST(
+      new Request("http://localhost/api/website-traffic/snapshot", {
+        method: "POST",
+        headers: { authorization: "Bearer traffic-test-secret", "content-type": "application/json" },
+        body: JSON.stringify(sampleSnapshot()),
+      }),
+    );
+    assert.equal(legacyAgain.status, 200);
+    const preserved = await loadWebsiteTrafficSnapshot();
+    assert.equal(preserved?.ga4.activeUsers, 810);
+    assert.equal(preserved?.fdcemergency?.ga4.purchases, 11);
   } finally {
     if (previousDedicated === undefined) delete process.env.WEBSITE_TRAFFIC_INGEST_TOKEN;
     else process.env.WEBSITE_TRAFFIC_INGEST_TOKEN = previousDedicated;

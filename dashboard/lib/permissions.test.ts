@@ -4,7 +4,7 @@ import { googleAuthUrl } from "./auth-flow.ts";
 import { GOOGLE_SCOPES, IDENTITY_SCOPES, isAllowedEmail } from "./config.ts";
 import { crmEmailAllowed, resolveRole } from "./crm/access.ts";
 import { canViewFinancials } from "./finance/access.ts";
-import { CRM_PL_VIEW, WAREHOUSE_LASSO_WRITE, accountGrant, grantAllows, hasPermission, homePath, limitedMiddlewareDecision } from "./permissions.ts";
+import { CRM_PL_VIEW, WAREHOUSE_LASSO_WRITE, accountGrant, canViewWebsiteStats, grantAllows, hasPermission, homePath, limitedMiddlewareDecision } from "./permissions.ts";
 import { canOpenWarehouse, isWarehouseOnly, landingPath, warehouseMenu } from "./warehouse/access.ts";
 
 const NIX = "nix@firstduecom.com";
@@ -30,6 +30,10 @@ test("John Nix is warehouse and tasks only, and Eric is not limited", () => {
   assert.equal(grantAllows(NIX, "security"), false);
   assert.equal(homePath(NIX), "/warehouse");
   assert.equal(homePath(ERIC), "/");
+  assert.equal(canViewWebsiteStats(ERIC), true);
+  assert.equal(canViewWebsiteStats("fetcho@fdcav.com"), true);
+  assert.equal(canViewWebsiteStats(NIX), false);
+  assert.equal(canViewWebsiteStats(DAJNOWSKI), false);
 });
 
 test("a saved CRM role cannot widen Nix, and Eric's stored role still wins", () => {
@@ -116,13 +120,14 @@ test("a finished Nix session is blocked from every other page and API", () => {
   }
   assert.deepEqual(limitedMiddlewareDecision("/warehouse/login", "full", NIX), { type: "redirect", path: "/warehouse" });
   assert.deepEqual(limitedMiddlewareDecision("/tasks/login", "full", NIX), { type: "redirect", path: "/tasks" });
-  const pages = ["/", "/security", "/financials", "/crm", "/crm/pl", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll", "/verify"];
+  const pages = ["/", "/websites", "/website-stats", "/security", "/financials", "/crm", "/crm/pl", "/crm/settings", "/crm/deals/1", "/crm/admin/activity", "/enroll", "/verify"];
   for (const path of pages) {
     assert.deepEqual(limitedMiddlewareDecision(path, "full", NIX), { type: "redirect", path: "/warehouse" }, path);
   }
   const apis = [
     "/api/dashboard",
     "/api/action",
+    "/api/website-traffic",
     "/api/crm/deals",
     "/api/crm/pl",
     "/api/crm/pl/1021467",
@@ -206,6 +211,8 @@ test("John Dajnowski keeps the sales CRM and gains Tasks without warehouse or op
   assert.deepEqual(limitedMiddlewareDecision("/cables", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
   assert.equal(limitedMiddlewareDecision("/api/cables/shows", "full", DAJNOWSKI).type, "json");
   assert.deepEqual(limitedMiddlewareDecision("/", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.deepEqual(limitedMiddlewareDecision("/websites", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
+  assert.equal(limitedMiddlewareDecision("/api/website-traffic", "full", DAJNOWSKI).type, "json");
   assert.deepEqual(limitedMiddlewareDecision("/financials", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
   assert.deepEqual(limitedMiddlewareDecision("/security", "full", DAJNOWSKI), { type: "redirect", path: "/crm" });
   assert.equal(limitedMiddlewareDecision("/api/dashboard", "full", DAJNOWSKI).type, "json");

@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
-import WebsiteTrafficCard from "./WebsiteTrafficCard";
 import { eventStartLabel, eventTimeLabel } from "../lib/time";
 import type { DashboardData, DraftItem, FollowUpItem, TaskItem } from "../lib/types";
 
@@ -26,7 +25,15 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
   return data;
 }
 
-export default function Dashboard({ initial, showFinance = false }: { initial: DashboardData; showFinance?: boolean }) {
+export default function Dashboard({
+  initial,
+  showFinance = false,
+  showWebsiteStats = false,
+}: {
+  initial: DashboardData;
+  showFinance?: boolean;
+  showWebsiteStats?: boolean;
+}) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -34,7 +41,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
   const [taskDue, setTaskDue] = useState("");
   const [pendingDelete, setPendingDelete] = useState<DraftItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [trafficRefresh, setTrafficRefresh] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isIos, setIsIos] = useState(false);
 
@@ -67,7 +73,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
       const response = await fetch("/api/dashboard", { cache: "no-store" });
       if (!response.ok) throw new Error("Refresh failed.");
       setData((await response.json()) as DashboardData);
-      setTrafficRefresh((value) => value + 1);
     } catch (error) {
       toast(error instanceof Error ? error.message : "Refresh failed.");
     } finally {
@@ -123,6 +128,11 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
             <Link className="ghost" href="/tasks">
               Tasks
             </Link>
+            {showWebsiteStats ? (
+              <Link className="ghost" href="/websites">
+                Website Stats
+              </Link>
+            ) : null}
             {showFinance ? (
               <Link className="ghost" href="/financials">
                 Financials
@@ -174,6 +184,11 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
               <Link href="/tasks" onClick={() => setMenuOpen(false)}>
                 Tasks
               </Link>
+              {showWebsiteStats ? (
+                <Link href="/websites" onClick={() => setMenuOpen(false)}>
+                  Website Stats
+                </Link>
+              ) : null}
               {showFinance ? (
                 <Link href="/financials" onClick={() => setMenuOpen(false)}>
                   Financials
@@ -209,7 +224,6 @@ export default function Dashboard({ initial, showFinance = false }: { initial: D
         </nav>
 
         <div className="grid">
-          <WebsiteTrafficCard refreshKey={trafficRefresh} />
           <section className="card" id="calendar">
             <header>
               <h2>Calendar</h2>

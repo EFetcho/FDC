@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { accountGrant, limitedMiddlewareDecision } from "./lib/permissions";
+import { accountGrant, canViewWebsiteStats, isWebsiteStatsSurface, limitedMiddlewareDecision } from "./lib/permissions";
 import { LOGIN_HINT_COOKIE, LOGIN_HINT_MAX_AGE, createSession, extendedFullExpiry, readSession, sessionCookieOptions } from "./lib/session";
 import type { Session } from "./lib/types";
 import {
@@ -102,6 +102,9 @@ export async function middleware(request: NextRequest) {
     if (!session || session.stage !== "full") {
       return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     }
+    if (isWebsiteStatsSurface(pathname) && !canViewWebsiteStats(session.email)) {
+      return NextResponse.json({ error: "This account can't open website stats." }, { status: 403 });
+    }
     return finish(NextResponse.next(), request, session);
   }
 
@@ -112,6 +115,9 @@ export async function middleware(request: NextRequest) {
 
   if (session.stage === "full") {
     if (pathname === "/login" || pathname === "/enroll" || pathname === "/verify" || pathname === "/security") {
+      return finish(NextResponse.redirect(new URL("/", request.url)), request, session);
+    }
+    if (isWebsiteStatsSurface(pathname) && !canViewWebsiteStats(session.email)) {
       return finish(NextResponse.redirect(new URL("/", request.url)), request, session);
     }
     return finish(NextResponse.next(), request, session);
