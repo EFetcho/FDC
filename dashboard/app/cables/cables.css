@@ -96,7 +96,19 @@
 
 .cable-note { color: var(--gold); font-weight: 600; }
 
-.cable-diagram { width: 100%; height: auto; background: var(--empty-bg); border-radius: 12px; }
+.cable-diagram { width: 100%; height: auto; background: #ffffff; border: 1px solid #d5dee8; border-radius: 8px; }
+
+.cable-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.cable-tab {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.cable-tab.active { background: #0e2a5e; color: #ffffff; border-color: #0e2a5e; }
+
+.print-sheet { margin: 0 0 18px; }
 
 .cable-empty { background: var(--empty-bg); color: var(--empty-ink); border-radius: 12px; padding: 16px; }
 
@@ -106,10 +118,13 @@
 }
 
 @media print {
-  .no-print, .watermark, .cable-actions { display: none !important; }
+  @page { size: letter landscape; margin: 0.35in; }
+  .no-print, .watermark, .cable-actions, .cable-top { display: none !important; }
   body { background: white; color: black; }
-  .cable-shell { width: 100%; padding: 0; }
-  .cable-panel, .cable-card { box-shadow: none; border-color: #ccc; break-inside: avoid; }
-  .cable-diagram { background: white; }
+  .cable-shell, .print-shell { width: 100%; padding: 0; }
+  .cable-panel, .cable-card { box-shadow: none; border-color: #ccc; }
+  .cable-diagram { background: white; border: 0; }
+  .print-sheet { break-after: page; page-break-after: always; margin: 0; }
+  .print-sheet:last-child { break-after: auto; page-break-after: auto; }
   a { color: black; text-decoration: none; }
 }

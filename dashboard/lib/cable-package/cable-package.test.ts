@@ -14,6 +14,8 @@ import {
 } from "./lasso-write.ts";
 import { groupRooms, parseCopies, parseDimensions } from "./rooms.ts";
 import { spareCount } from "./spares.ts";
+import { buildRoomWiring, CABLE_COLORS } from "./wiring.ts";
+import { layoutSheet } from "./wiring-layout.ts";
 import type { GearLine, ParsedRoom, RawGroup } from "./types.ts";
 
 function gear(name: string, quantity: number, quoteOnly = false): GearLine {
@@ -349,6 +351,66 @@ test("a total change after the write is reported", async () => {
   );
   if (previous === undefined) delete process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE;
   else process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE = previous;
+});
+
+test("general session video wiring uses converters, numbered switcher ports, and a patch table", () => {
+  const parsed = room({
+    name: "General Session",
+    gear: [
+      gear("Blackmagic ATEM 2ME Constellation Rack SDI/HDMI Video Switcher", 1),
+      gear("Apple MacBook Pro 14\" 2023 M4 (Single Video Output)", 2),
+      gear("Video Playback Machines (Primary & Backup)", 1),
+      gear("JVC 4K PTZ Robo Cam", 2),
+      gear("Epson 20k Lumen Laser Projector - EB-PU2220B", 2),
+      gear("Downstage Confidence Monitor (Pair)", 1),
+      gear("HP Pro LED Computer Monitor", 1),
+    ],
+  });
+  const sheet = buildRoomWiring(parsed, { ...suggestAnswers(parsed), tier: "large", videoControl: "boh" }).video;
+  assert.ok(sheet);
+  assert.equal(sheet?.patchModel.includes("ATEM"), true);
+  assert.ok(sheet?.devices.some((device) => device.title === "PB 1"));
+  assert.ok(sheet?.devices.some((device) => device.title === "GFX 1"));
+  assert.ok(sheet?.devices.some((device) => /HDMI to SDI/i.test(device.model)));
+  assert.ok(sheet?.devices.some((device) => device.title === "HL PJ"));
+  assert.ok(sheet?.devices.some((device) => device.title === "DSM 1"));
+  assert.ok(sheet?.devices.some((device) => device.title === "DSM 2"));
+  assert.ok(sheet?.links.some((item) => item.kind === "sdi"));
+  assert.ok(sheet?.links.some((item) => item.kind === "hdmi"));
+  assert.ok(sheet?.patch.some((row) => row.band === "input" && row.source === "PB 1"));
+  assert.ok(sheet?.patch.some((row) => row.band === "multiview" && row.destination === "Switcher MV"));
+  assert.equal(CABLE_COLORS.hdmi, "#dc2626");
+  assert.equal(CABLE_COLORS.sdi, "#2563eb");
+  const layout = layoutSheet(sheet!);
+  assert.ok(layout.links.every((item) => item.points.length === 4 || item.points.length === 6));
+  assert.ok(layout.devices.every((device) => device.placedPorts.length > 0));
+});
+
+test("a small breakout still draws laptop, projector, and speakers without a full switcher", () => {
+  const parsed = room({
+    gear: [
+      gear("Lenovo Business Laptop with Pro Graphics Card", 1),
+      gear("Optoma 4,200 DLP Laser Projector - Short Throw", 1),
+      gear("QSC K8.2 8\" Powered Active Speaker", 2),
+    ],
+  });
+  const wiring = buildRoomWiring(parsed, { ...suggestAnswers(parsed), tier: "small" });
+  assert.ok(wiring.video);
+  assert.ok(wiring.video?.devices.some((device) => device.title === "GFX 1"));
+  assert.ok(wiring.video?.devices.some((device) => device.title === "C PJ"));
+  assert.ok(wiring.video?.links.some((item) => item.kind === "hdmi"));
+  assert.equal(wiring.video?.devices.some((device) => /Micro Converter/i.test(device.model)), false);
+  assert.ok(wiring.audio);
+  assert.equal(wiring.audio?.devices.filter((device) => device.title.startsWith("PA ")).length, 2);
+});
+
+test("an HDMI-only switcher keeps laptop feeds on HDMI and does not invent SDI converters", () => {
+  const parsed = room({
+    gear: [gear("Roland VR-6HD Switcher", 1), gear("Apple MacBook Pro 14\" 2023 M4 (Single Video Output)", 1), gear("Epson 10k Laser Projector - 10,000 Lumens", 1)],
+  });
+  const sheet = buildRoomWiring(parsed, suggestAnswers(parsed)).video;
+  assert.ok(sheet?.links.some((item) => item.kind === "hdmi"));
+  assert.equal(sheet?.devices.some((device) => /HDMI to SDI/i.test(device.model)), false);
 });
 
 test("cable access is Eric and warehouse staff, never the kiosk or sales-only accounts", () => {

@@ -45,6 +45,7 @@ import {
 import { ledCableMath } from "./led";
 import { gearCount } from "./rooms";
 import { spareCount, spareWhy } from "./spares";
+import { buildRoomWiring } from "./wiring";
 import type {
   CableLine,
   CablePackage,
@@ -534,6 +535,7 @@ export function calculatePackage(room: ParsedRoom, answers: RoomAnswers): CableP
     lines,
     nodes,
     edges,
+    wiring: buildRoomWiring(room, answers),
     powerSummary,
   };
 }

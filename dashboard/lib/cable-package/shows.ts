@@ -6,7 +6,7 @@ import { ORDER_STATUS, readStatusId, statusLabel } from "../warehouse/orders";
 import { applyEdits, calculatePackage, suggestAnswers } from "./calculate";
 import { readShowPlan } from "./plan-store";
 import { groupRooms } from "./rooms";
-import { SAMPLE_ORDER_ID, sampleGroups, sampleShows } from "./sample";
+import { SAMPLE_ORDER_ID, sampleGeneralSessionGroups, sampleGroups, sampleShows } from "./sample";
 import type { CablePackage, GearLine, ParsedRoom, RawGroup, RoomAnswers, ShowSummary } from "./types";
 
 type ListFn = (path: string, query?: Record<string, string>) => Promise<unknown[]>;
@@ -61,6 +61,7 @@ export function summarizeOrder(value: unknown): ShowSummary | null {
     returnAt: schedule(record, ["return", "pick_up", "load_out"]),
     total: num(record.list_price),
     locked: record.charge_total_locked === true,
+    venue: text(record.venue_name) || text(record.venue),
   };
 }
 
@@ -90,6 +91,7 @@ export async function listConfirmedShows(deps?: { list?: ListFn; get?: GetFn; no
     if (event.client) show.client = event.client;
     if (event.begin) show.dateBegin = event.begin;
     if (event.end) show.dateEnd = event.end;
+    if (event.venue) show.venue = event.venue;
   }
   shows.sort((a, b) => (a.dateBegin || a.leavesAt).localeCompare(b.dateBegin || b.leavesAt) || a.eventName.localeCompare(b.eventName));
   return { shows, sample: false };
@@ -137,10 +139,19 @@ async function readOrder(orderId: string, get: GetFn): Promise<Record<string, un
   return record;
 }
 
-async function eventDates(eventId: string, get: GetFn): Promise<{ name: string; begin: string; end: string; client: string }> {
-  if (!eventId) return { name: "", begin: "", end: "", client: "" };
+function venueFrom(data: Record<string, unknown> | null): string {
+  if (!data) return "";
+  const venue = data.venue;
+  if (typeof venue === "string" && venue.trim()) return venue.trim();
+  const nested = asRecord(venue);
+  if (nested) return text(nested.name) || text(nested.display_name);
+  return text(data.venue_name);
+}
+
+async function eventDates(eventId: string, get: GetFn): Promise<{ name: string; begin: string; end: string; client: string; venue: string }> {
+  if (!eventId) return { name: "", begin: "", end: "", client: "", venue: "" };
   const page = await get(`${lassoV1Base()}/events/${encodeURIComponent(eventId)}`);
-  if (!page || page.status < 200 || page.status >= 300) return { name: "", begin: "", end: "", client: "" };
+  if (!page || page.status < 200 || page.status >= 300) return { name: "", begin: "", end: "", client: "", venue: "" };
   const info = readEventInfo(page.body);
   const record = asRecord(page.body);
   const data = record && asRecord(record.data) ? asRecord(record.data) : record;
@@ -149,6 +160,7 @@ async function eventDates(eventId: string, get: GetFn): Promise<{ name: string; 
     client: info?.clientName ?? "",
     begin: data ? text(data.date_begin) : "",
     end: data ? text(data.date_end) : "",
+    venue: venueFrom(data),
   };
 }
 
@@ -167,7 +179,12 @@ export async function loadShowDetail(
   deps?: { list?: ListFn; get?: GetFn },
 ): Promise<ShowDetail> {
   const plan = await readShowPlan(orderId).catch(() => ({ orderId, rooms: {}, pushedLineIds: {}, updatedAt: "" }));
-  if ((!deps?.list && !lassoConfigured()) || orderId === SAMPLE_ORDER_ID) {
+  const sample = sampleShows().find((item) => item.orderId === orderId);
+  if (sample && (!deps?.list || !lassoConfigured() || orderId === SAMPLE_ORDER_ID || orderId === "sample-gs")) {
+    const groups = orderId === "sample-gs" ? sampleGeneralSessionGroups() : sampleGroups();
+    return { show: sample, rooms: buildRooms(groups, plan.rooms), sample: true };
+  }
+  if (!deps?.list && !lassoConfigured()) {
     const show = sampleShows()[0];
     return { show, rooms: buildRooms(sampleGroups(), plan.rooms), sample: true };
   }
@@ -181,6 +198,7 @@ export async function loadShowDetail(
   summary.client = event.client || summary.client;
   summary.dateBegin = event.begin;
   summary.dateEnd = event.end;
+  summary.venue = event.venue || summary.venue;
 
   const groupRows = await list("/order_groups", { order: orderId });
   const lineRows = await list("/order_line_items", { order: orderId });

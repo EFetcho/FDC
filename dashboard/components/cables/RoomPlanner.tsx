@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import SignalDiagram from "./SignalDiagram";
+import WiringBoard from "./WiringBoard";
+import type { TitleMeta } from "./SignalDiagram";
 import type { CableLine, CablePackage, CustomLine, GearLine, LineOverride, RoomAnswers } from "../../lib/cable-package/types";
 
 type Choice = { id: number; name: string };
@@ -28,6 +29,7 @@ export default function RoomPlanner({
   initialCustomLines,
   choices,
   locked,
+  diagramMeta,
 }: {
   orderId: string;
   roomId: string;
@@ -41,6 +43,7 @@ export default function RoomPlanner({
   initialCustomLines: CustomLine[];
   choices: Choice[];
   locked: boolean;
+  diagramMeta: Omit<TitleMeta, "page">;
 }) {
   const [answers, setAnswers] = useState(initialAnswers);
   const [pkg, setPkg] = useState(initialPackage);
@@ -317,7 +320,7 @@ export default function RoomPlanner({
 
       <section className="cable-panel">
         <h2>Signal flow</h2>
-        <SignalDiagram pkg={pkg} />
+        <WiringBoard pkg={pkg} meta={diagramMeta} />
       </section>
 
       <section className="cable-panel">

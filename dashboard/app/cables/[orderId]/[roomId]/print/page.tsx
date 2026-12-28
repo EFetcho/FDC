@@ -14,23 +14,25 @@ export default async function CablePrintPage({ params }: { params: Promise<{ ord
   const view = roomById(detail, roomId);
   if (!view) notFound();
   const pkg = view.pkg;
+  const roomLabel = view.room.copies > 1 ? `${view.room.name} x${view.room.copies}` : view.room.name;
+  const meta = {
+    project: detail.show.eventName,
+    room: roomLabel,
+    venue: detail.show.venue,
+    eventDate: detail.show.dateBegin || detail.show.leavesAt.slice(0, 10),
+    generatedDate: new Date().toISOString().slice(0, 10),
+  };
+  let page = 1;
 
   return (
-    <div className="shell cable-shell">
-      <header className="cable-top">
+    <div className="shell cable-shell print-shell">
+      <header className="cable-top no-print">
         <div>
           <p className="eyebrow">{detail.show.eventName}</p>
-          <h1>
-            {view.room.name}
-            {view.room.copies > 1 ? ` ×${view.room.copies}` : ""}
-          </h1>
-          <p>
-            Cable pull sheet and signal flow
-            {view.room.dimensions.raw ? ` · ${view.room.dimensions.raw}` : ""}
-            {view.room.copies > 1 ? ` · pull ${view.room.copies} identical rooms` : ""}
-          </p>
+          <h1>{roomLabel}</h1>
+          <p>Print uses one landscape page for video, one for audio when the room has audio, and one for the pull list.</p>
         </div>
-        <div className="cable-actions no-print">
+        <div className="cable-actions">
           <PrintButton />
           <Link className="ghost" href={`/cables/${encodeURIComponent(orderId)}/${encodeURIComponent(roomId)}`}>
             Back to room
@@ -38,29 +40,28 @@ export default async function CablePrintPage({ params }: { params: Promise<{ ord
         </div>
       </header>
 
-      <section className="cable-panel">
-        <SignalDiagram pkg={pkg} />
-        <p>{pkg.powerSummary}</p>
-        {view.answers.notes ? <p>{view.answers.notes}</p> : null}
-        {view.answers.diagramUrl ? <p>Diagram reference: {view.answers.diagramUrl}</p> : null}
-      </section>
-
-      {view.room.flowed.length > 0 ? (
-        <section className="cable-panel">
-          <h2>Quote-only flowed gear</h2>
-          <p>These lines are not counted in the cable quantities.</p>
-          <ul>
-            {view.room.flowed.map((line, index) => (
-              <li key={`${line.productId}-${index}`}>
-                {line.quantity} × {line.name}
-              </li>
-            ))}
-          </ul>
+      {pkg.wiring.video ? (
+        <section className="print-sheet">
+          <SignalDiagram sheet={pkg.wiring.video} meta={{ ...meta, page: String(page++) }} />
         </section>
       ) : null}
 
-      <section className="cable-panel">
-        <h2>Cable pull sheet</h2>
+      {pkg.wiring.audio ? (
+        <section className="print-sheet">
+          <SignalDiagram sheet={pkg.wiring.audio} meta={{ ...meta, page: String(page++) }} />
+        </section>
+      ) : null}
+
+      <section className="print-sheet cable-panel">
+        <h2>
+          Cable Pull List · {roomLabel}
+        </h2>
+        <p>
+          {meta.project} · {meta.venue || "Venue not listed"} · {meta.eventDate || "Date not set"} · Page {page}
+        </p>
+        {view.room.flowed.length > 0 ? (
+          <p>Quote-only flowed gear is not counted in these quantities.</p>
+        ) : null}
         <table className="cable-table">
           <thead>
             <tr>
@@ -90,7 +91,6 @@ export default async function CablePrintPage({ params }: { params: Promise<{ ord
           </tbody>
         </table>
       </section>
-      <p className="no-print">Print, then choose Save as PDF to drop the sheet in the show folder.</p>
     </div>
   );
 }

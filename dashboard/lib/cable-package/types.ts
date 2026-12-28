@@ -1,3 +1,5 @@
+import type { RoomWiring } from "./wiring";
+
 export type RoomTier = "small" | "large";
 export type VideoControl = "foh" | "boh";
 export type RoutingSide = "left" | "right" | "back";
@@ -91,6 +93,7 @@ export type CablePackage = {
   lines: CableLine[];
   nodes: SignalNode[];
   edges: SignalEdge[];
+  wiring: RoomWiring;
   powerSummary: string;
 };
 
@@ -137,6 +140,7 @@ export type ShowSummary = {
   returnAt: string;
   total: number | null;
   locked: boolean;
+  venue: string;
 };
 
 export type RawGroup = {

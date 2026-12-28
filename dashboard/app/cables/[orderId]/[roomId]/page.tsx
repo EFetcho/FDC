@@ -50,6 +50,13 @@ export default async function CableRoomPage({ params }: { params: Promise<{ orde
         initialCustomLines={saved?.customLines ?? []}
         choices={choices}
         locked={detail.show.locked}
+        diagramMeta={{
+          project: detail.show.eventName,
+          room: view.room.copies > 1 ? `${view.room.name} x${view.room.copies}` : view.room.name,
+          venue: detail.show.venue,
+          eventDate: detail.show.dateBegin || detail.show.leavesAt.slice(0, 10),
+          generatedDate: new Date().toISOString().slice(0, 10),
+        }}
       />
     </div>
   );
