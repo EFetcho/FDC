@@ -22,6 +22,8 @@ import {
   WIDGET_TODAY_LOCK_KEY,
   WIDGET_TODAY_STALE_KEY,
   WIDGET_TODAY_STALE_TTL,
+  WIDGET_TOP_FOLLOW_UPS_LIMIT,
+  WIDGET_TOP_TASKS_LIMIT,
   WIDGET_URLS,
   type WidgetCache,
   type WidgetLoaders,
@@ -161,6 +163,45 @@ test("next events return up to eight upcoming calendar items", () => {
   );
 });
 
+test("follow-ups and tasks return up to the widget payload caps", () => {
+  const followUps: FollowUpItem[] = Array.from({ length: 10 }, (_, index) => ({
+    id: `f${index + 1}`,
+    from: `Person ${index + 1}`,
+    email: `person${index + 1}@example.com`,
+    subject: `Follow-up ${index + 1}`,
+    snippet: "",
+    dateLabel: "Today",
+    link: `https://mail.google.com/mail/u/0/#all/${index + 1}`,
+  }));
+  const tasks: TaskItem[] = Array.from({ length: 12 }, (_, index) => ({
+    id: `t${index + 1}`,
+    content: `Task ${index + 1}`,
+    overdue: false,
+    priority: 1,
+  }));
+  const payload = shapeWidgetToday({
+    now: NOW,
+    calendar: { days: [], count: 0 },
+    tasks,
+    drafts: [],
+    followUps,
+  });
+  assert.equal(WIDGET_TOP_FOLLOW_UPS_LIMIT, 8);
+  assert.equal(WIDGET_TOP_TASKS_LIMIT, 10);
+  assert.equal(payload.counts.followUps, 10);
+  assert.equal(payload.counts.tasks, 12);
+  assert.equal(payload.topFollowUps.length, 8);
+  assert.deepEqual(
+    payload.topFollowUps.map((item) => item.fromName),
+    ["Person 1", "Person 2", "Person 3", "Person 4", "Person 5", "Person 6", "Person 7", "Person 8"],
+  );
+  assert.equal(payload.topTasks.length, 10);
+  assert.deepEqual(
+    payload.topTasks.map((item) => item.title),
+    ["Task 1", "Task 2", "Task 3", "Task 4", "Task 5", "Task 6", "Task 7", "Task 8", "Task 9", "Task 10"],
+  );
+});
+
 test("widget payload uses dashboard order and Indianapolis labels", () => {
   const followUps: FollowUpItem[] = [
     {
@@ -227,7 +268,7 @@ test("widget payload uses dashboard order and Indianapolis labels", () => {
   assert.equal(payload.urls.calendar, "https://dash.firstduecom.com/#calendar");
   assert.equal(payload.urls.followUps, "https://dash.firstduecom.com/#followups");
   assert.deepEqual(payload.counts, { events: 1, tasks: 3, drafts: 2, followUps: 3, overdueTasks: 1 });
-  assert.equal(payload.topFollowUps.length, 2);
+  assert.equal(payload.topFollowUps.length, 3);
   assert.equal(payload.topFollowUps[0]?.fromName, "Alex Rivera");
   assert.equal(
     payload.topFollowUps[0]?.gmailUrl,
@@ -236,11 +277,13 @@ test("widget payload uses dashboard order and Indianapolis labels", () => {
   assert.equal(payload.topFollowUps[0]?.isStale, false);
   assert.equal(payload.topFollowUps[1]?.gmailUrl, "https://mail.google.com/mail/u/0/#all/2");
   assert.equal(payload.topFollowUps[1]?.isStale, true);
-  assert.equal(payload.topTasks.length, 2);
+  assert.equal(payload.topFollowUps[2]?.fromName, "Sam");
+  assert.equal(payload.topTasks.length, 3);
   assert.equal(payload.topTasks[0]?.dueLabel, "today");
   assert.equal(payload.topTasks[0]?.isOverdue, false);
   assert.equal(payload.topTasks[1]?.dueLabel, "yesterday");
   assert.equal(payload.topTasks[1]?.isOverdue, true);
+  assert.equal(payload.topTasks[2]?.title, "Later");
   assert.match(payload.nextEvents[0]?.timeLabel ?? "", /Tomorrow/);
   assert.equal(payload.nextEvents[0]?.isToday, false);
   assert.equal(
