@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import OpsPagesMenu, { type OpsPageLink } from "./OpsPagesMenu";
 import ThemeToggle from "./ThemeToggle";
 import { eventStartLabel, eventTimeLabel } from "../lib/time";
 import type { DashboardData, DraftItem, FollowUpItem, TaskItem } from "../lib/types";
@@ -41,7 +41,6 @@ export default function Dashboard({
   const [taskDue, setTaskDue] = useState("");
   const [pendingDelete, setPendingDelete] = useState<DraftItem | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [isIos, setIsIos] = useState(false);
 
   useEffect(() => {
@@ -96,6 +95,20 @@ export default function Dashboard({
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  const pageLinks: OpsPageLink[] = [
+    { href: "/warehouse", label: "Warehouse" },
+    { href: "/cables", label: "Cable packages" },
+    { href: "/crm", label: "Sales CRM" },
+    { href: "/tasks", label: "Tasks" },
+    ...(showWebsiteStats ? [{ href: "/websites", label: "Website Stats" }] : []),
+    ...(showFinance
+      ? [
+          { href: "/financials", label: "Financials" },
+          { href: "/crm/pl", label: "Project P&L" },
+        ]
+      : []),
+  ];
+
   return (
     <>
       {data.demo ? (
@@ -103,7 +116,7 @@ export default function Dashboard({
           Sample data only. Nothing here is connected to Google or Todoist. Turn DEMO_MODE off before real use.
         </div>
       ) : null}
-      <div className="shell ops-shell">
+      <div className="shell ops-shell ops-home">
         <header className="top ops-top">
           <a className="brand" href="https://fdcav.com" aria-label="FDC Event Technology website">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -114,100 +127,14 @@ export default function Dashboard({
             <h1>{data.todayLabel}</h1>
             <p className="sub">Eastern Time · Indianapolis · Updated {data.updatedLabel}</p>
           </div>
-          <div className="top-actions ops-desktop-actions">
-            <span className="who">{data.email}</span>
-            <Link className="ghost" href="/warehouse">
-              Warehouse
-            </Link>
-            <Link className="ghost" href="/cables">
-              Cable packages
-            </Link>
-            <Link className="ghost" href="/crm">
-              Sales CRM
-            </Link>
-            <Link className="ghost" href="/tasks">
-              Tasks
-            </Link>
-            {showWebsiteStats ? (
-              <Link className="ghost" href="/websites">
-                Website Stats
-              </Link>
-            ) : null}
-            {showFinance ? (
-              <Link className="ghost" href="/financials">
-                Financials
-              </Link>
-            ) : null}
-            {showFinance ? (
-              <Link className="ghost" href="/crm/pl">
-                Project P&L
-              </Link>
-            ) : null}
+          <div className="top-actions ops-desktop-actions ops-home-actions">
+            <OpsPagesMenu links={pageLinks} />
             <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>
             <ThemeToggle />
-            <form action="/api/auth/logout" method="post">
-              <button className="ghost" type="submit">
-                Sign out
-              </button>
-            </form>
-          </div>
-          <div className="ops-mobile-bar">
-            <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
-              {refreshing ? "…" : "Refresh"}
-            </button>
-            <button
-              className="ops-menu-button"
-              type="button"
-              aria-expanded={menuOpen}
-              aria-controls="ops-menu"
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {menuOpen ? "Close" : "Menu"}
-            </button>
           </div>
         </header>
-        {menuOpen ? (
-          <div className="ops-menu" id="ops-menu">
-            <p className="ops-menu-who">{data.email}</p>
-            <nav aria-label="Dashboard">
-              <Link href="/warehouse" onClick={() => setMenuOpen(false)}>
-                Warehouse
-              </Link>
-              <Link href="/cables" onClick={() => setMenuOpen(false)}>
-                Cable packages
-              </Link>
-              <Link href="/crm" onClick={() => setMenuOpen(false)}>
-                Sales CRM
-              </Link>
-              <Link href="/tasks" onClick={() => setMenuOpen(false)}>
-                Tasks
-              </Link>
-              {showWebsiteStats ? (
-                <Link href="/websites" onClick={() => setMenuOpen(false)}>
-                  Website Stats
-                </Link>
-              ) : null}
-              {showFinance ? (
-                <Link href="/financials" onClick={() => setMenuOpen(false)}>
-                  Financials
-                </Link>
-              ) : null}
-              {showFinance ? (
-                <Link href="/crm/pl" onClick={() => setMenuOpen(false)}>
-                  Project P&L
-                </Link>
-              ) : null}
-            </nav>
-            <ThemeToggle />
-            <form action="/api/auth/logout" method="post">
-              <button className="ghost" type="submit">
-                Sign out
-              </button>
-            </form>
-          </div>
-        ) : null}
 
         {googleNeedsReconnect(data) ? (
           <p className="warn">
@@ -355,12 +282,14 @@ export default function Dashboard({
                       task.content
                     )}
                   </strong>
-                  <p className="meta">
-                    {task.dueLabel ? <span className={task.overdue ? "overdue" : undefined}>{task.dueLabel}</span> : "No date"}
-                    {task.recurring ? " · Repeats" : ""}
-                  </p>
                 </div>
-                <div className="row-side">{task.priorityLabel ? <span className={`badge ${task.priorityLabel === "P1" ? "p1" : "p2"}`}>{task.priorityLabel}</span> : null}</div>
+                <div className="row-side task-side">
+                  <span className={`task-due${task.overdue ? " overdue" : ""}`}>
+                    {task.dueLabel || "No date"}
+                    {task.recurring ? " · Repeats" : ""}
+                  </span>
+                  {task.priorityLabel ? <span className={`badge ${task.priorityLabel === "P1" ? "p1" : "p2"}`}>{task.priorityLabel}</span> : null}
+                </div>
               </article>
             ))}
           </section>
@@ -506,7 +435,17 @@ export default function Dashboard({
             ))}
           </section>
         </div>
-        <p className="footnote">This dashboard never sends email. Times are America/Indianapolis.</p>
+        <footer className="ops-footer">
+          <p className="footnote">This dashboard never sends email. Times are America/Indianapolis.</p>
+          <div className="ops-account">
+            <span className="ops-account-email">{data.email}</span>
+            <form action="/api/auth/logout" method="post">
+              <button className="text-btn" type="submit">
+                Sign out
+              </button>
+            </form>
+          </div>
+        </footer>
       </div>
 
       {pendingDelete ? (
