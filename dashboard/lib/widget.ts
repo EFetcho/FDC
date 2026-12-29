@@ -21,6 +21,12 @@ export const WIDGET_URLS = {
   followUps: `${WIDGET_DASHBOARD_URL}/#followups`,
 } as const;
 const FOLLOW_UP_STALE_MS = 48 * 60 * 60 * 1000;
+/** Upcoming calendar items returned by `/api/widget/today`. */
+export const WIDGET_NEXT_EVENTS_LIMIT = 8;
+/** Follow-ups returned by `/api/widget/today`. Smaller widgets slice this list client-side. */
+export const WIDGET_TOP_FOLLOW_UPS_LIMIT = 8;
+/** Tasks returned by `/api/widget/today`. Smaller widgets slice this list client-side. */
+export const WIDGET_TOP_TASKS_LIMIT = 10;
 
 export const WIDGET_TODAY_FRESH_KEY = "widget:today:v1";
 export const WIDGET_TODAY_STALE_KEY = "widget:today:stale:v1";
@@ -229,9 +235,9 @@ export function shapeWidgetToday(input: {
       followUps: input.followUps.length,
       overdueTasks: input.tasks.filter((task) => task.overdue).length,
     },
-    nextEvents: upcoming.slice(0, 8).map((event) => toWidgetEvent(event, now)),
-    topFollowUps: input.followUps.slice(0, 2).map((item) => toWidgetFollowUp(item, now)),
-    topTasks: input.tasks.slice(0, 2).map(toWidgetTask),
+    nextEvents: upcoming.slice(0, WIDGET_NEXT_EVENTS_LIMIT).map((event) => toWidgetEvent(event, now)),
+    topFollowUps: input.followUps.slice(0, WIDGET_TOP_FOLLOW_UPS_LIMIT).map((item) => toWidgetFollowUp(item, now)),
+    topTasks: input.tasks.slice(0, WIDGET_TOP_TASKS_LIMIT).map(toWidgetTask),
   };
 }
 
