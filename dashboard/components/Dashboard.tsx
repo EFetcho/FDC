@@ -155,34 +155,36 @@ export default function Dashboard({
             <header>
               <h2>Calendar</h2>
             </header>
-            {data.calendar.error ? <p className="error">{data.calendar.error}</p> : null}
-            {!data.calendar.error && data.calendar.days.length === 0 ? (
-              <p className="empty">Nothing on your calendar for these 3 days.</p>
-            ) : null}
-            {data.calendar.days.map((day) => (
-              <div className="day" key={day.date}>
-                <h3>{day.label}</h3>
-                {day.events.map((event) => (
-                  <article className="event" key={event.id}>
-                    <time className="event-when">{eventTimeLabel(event.start, event.end, event.allDay)}</time>
-                    <div className="event-main">
-                      <strong>
-                        <span className="event-start">{eventStartLabel(event.start, event.allDay)}</span>
-                        {event.link ? (
-                          <a href={event.link} target="_blank" rel="noreferrer">
-                            {event.title}
-                          </a>
-                        ) : (
-                          event.title
-                        )}
-                        {event.calendar ? <span className="tag">{event.calendar}</span> : null}
-                      </strong>
-                      {event.location ? <p className="loc">{event.location}</p> : null}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ))}
+            <div className="card-scroll">
+              {data.calendar.error ? <p className="error">{data.calendar.error}</p> : null}
+              {!data.calendar.error && data.calendar.days.length === 0 ? (
+                <p className="empty">Nothing on your calendar for these 3 days.</p>
+              ) : null}
+              {data.calendar.days.map((day) => (
+                <div className="day" key={day.date}>
+                  <h3>{day.label}</h3>
+                  {day.events.map((event) => (
+                    <article className="event" key={event.id}>
+                      <time className="event-when">{eventTimeLabel(event.start, event.end, event.allDay)}</time>
+                      <div className="event-main">
+                        <strong>
+                          <span className="event-start">{eventStartLabel(event.start, event.allDay)}</span>
+                          {event.link ? (
+                            <a href={event.link} target="_blank" rel="noreferrer">
+                              {event.title}
+                            </a>
+                          ) : (
+                            event.title
+                          )}
+                          {event.calendar ? <span className="tag">{event.calendar}</span> : null}
+                        </strong>
+                        {event.location ? <p className="loc">{event.location}</p> : null}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ))}
+            </div>
           </section>
 
           <section className="card" id="tasks">
@@ -226,94 +228,120 @@ export default function Dashboard({
                 Add
               </button>
             </form>
-            {data.tasks.error ? <p className="error">{data.tasks.error}</p> : null}
-            {!data.tasks.error && data.tasks.items.length === 0 ? <p className="empty">No open tasks.</p> : null}
-            {data.tasks.items.map((task) => (
-              <article className="row task-row" key={task.id}>
-                <Check
-                  label={`Complete ${task.content}`}
-                  disabled={busy === task.id}
-                  onClick={() =>
-                    void run(task.id, async () => {
-                      const snapshot = data.tasks.items;
-                      setData((current) => ({
-                        ...current,
-                        tasks: { ...current.tasks, items: current.tasks.items.filter((item) => item.id !== task.id) },
-                      }));
-                      try {
-                        await post({ type: "task.close", id: task.id });
-                        toast(`Completed “${short(task.content)}”`, async () => {
-                          setData((current) => ({
-                            ...current,
-                            tasks: {
-                              ...current.tasks,
-                              items: current.tasks.items.some((item) => item.id === task.id)
-                                ? current.tasks.items
-                                : [task, ...current.tasks.items],
-                            },
-                          }));
-                          try {
-                            await post({ type: "task.reopen", id: task.id });
-                          } catch (error) {
+            <div className="card-scroll">
+              {data.tasks.error ? <p className="error">{data.tasks.error}</p> : null}
+              {!data.tasks.error && data.tasks.items.length === 0 ? <p className="empty">No open tasks.</p> : null}
+              {data.tasks.items.map((task) => (
+                <article className="row task-row" key={task.id}>
+                  <Check
+                    label={`Complete ${task.content}`}
+                    disabled={busy === task.id}
+                    onClick={() =>
+                      void run(task.id, async () => {
+                        const snapshot = data.tasks.items;
+                        setData((current) => ({
+                          ...current,
+                          tasks: { ...current.tasks, items: current.tasks.items.filter((item) => item.id !== task.id) },
+                        }));
+                        try {
+                          await post({ type: "task.close", id: task.id });
+                          toast(`Completed “${short(task.content)}”`, async () => {
                             setData((current) => ({
                               ...current,
                               tasks: {
                                 ...current.tasks,
-                                items: current.tasks.items.filter((item) => item.id !== task.id),
+                                items: current.tasks.items.some((item) => item.id === task.id)
+                                  ? current.tasks.items
+                                  : [task, ...current.tasks.items],
                               },
                             }));
-                            throw error;
-                          }
-                        });
-                      } catch (error) {
-                        setData((current) => ({ ...current, tasks: { ...current.tasks, items: snapshot } }));
-                        throw error;
-                      }
-                    })
-                  }
-                />
-                <div className="row-main">
-                  <strong>
-                    {task.url ? (
-                      <a href={task.url} target="_blank" rel="noreferrer">
-                        {task.content}
-                      </a>
-                    ) : (
-                      task.content
-                    )}
-                  </strong>
-                </div>
-                <div className="row-side task-side">
-                  <span className={`task-due${task.overdue ? " overdue" : ""}`}>
-                    {task.dueLabel || "No date"}
-                    {task.recurring ? " · Repeats" : ""}
-                  </span>
-                  {task.priorityLabel ? <span className={`badge ${task.priorityLabel === "P1" ? "p1" : "p2"}`}>{task.priorityLabel}</span> : null}
-                </div>
-              </article>
-            ))}
+                            try {
+                              await post({ type: "task.reopen", id: task.id });
+                            } catch (error) {
+                              setData((current) => ({
+                                ...current,
+                                tasks: {
+                                  ...current.tasks,
+                                  items: current.tasks.items.filter((item) => item.id !== task.id),
+                                },
+                              }));
+                              throw error;
+                            }
+                          });
+                        } catch (error) {
+                          setData((current) => ({ ...current, tasks: { ...current.tasks, items: snapshot } }));
+                          throw error;
+                        }
+                      })
+                    }
+                  />
+                  <div className="row-main">
+                    <strong>
+                      {task.url ? (
+                        <a href={task.url} target="_blank" rel="noreferrer">
+                          {task.content}
+                        </a>
+                      ) : (
+                        task.content
+                      )}
+                    </strong>
+                  </div>
+                  <div className="row-side task-side">
+                    <span className={`task-due${task.overdue ? " overdue" : ""}`}>
+                      {task.dueLabel || "No date"}
+                      {task.recurring ? " · Repeats" : ""}
+                    </span>
+                    {task.priorityLabel ? <span className={`badge ${task.priorityLabel === "P1" ? "p1" : "p2"}`}>{task.priorityLabel}</span> : null}
+                  </div>
+                </article>
+              ))}
+            </div>
           </section>
 
           <section className="card" id="drafts">
             <header>
               <h2>Drafts</h2>
             </header>
-            {data.drafts.error ? <p className="error">{data.drafts.error}</p> : null}
-            {!data.drafts.error && data.drafts.items.length === 0 ? <p className="empty">No drafts to show.</p> : null}
-            {data.drafts.items.map((draft) => (
-              <article className="row mail-row" key={draft.id}>
-                <Check
-                  label={`Hide draft ${draft.subject}`}
-                  disabled={busy === draft.id}
-                  onClick={() =>
-                    void run(draft.id, async () => {
-                      setData((current) => ({
-                        ...current,
-                        drafts: { ...current.drafts, items: current.drafts.items.filter((item) => item.id !== draft.id) },
-                      }));
-                      try {
-                        await post({ type: "draft.dismiss", id: draft.id });
-                        toast(`Hid “${short(draft.subject)}”`, async () => {
+            <div className="card-scroll">
+              {data.drafts.error ? <p className="error">{data.drafts.error}</p> : null}
+              {!data.drafts.error && data.drafts.items.length === 0 ? <p className="empty">No drafts to show.</p> : null}
+              {data.drafts.items.map((draft) => (
+                <article className="row mail-row" key={draft.id}>
+                  <Check
+                    label={`Hide draft ${draft.subject}`}
+                    disabled={busy === draft.id}
+                    onClick={() =>
+                      void run(draft.id, async () => {
+                        setData((current) => ({
+                          ...current,
+                          drafts: { ...current.drafts, items: current.drafts.items.filter((item) => item.id !== draft.id) },
+                        }));
+                        try {
+                          await post({ type: "draft.dismiss", id: draft.id });
+                          toast(`Hid “${short(draft.subject)}”`, async () => {
+                            setData((current) => ({
+                              ...current,
+                              drafts: {
+                                ...current.drafts,
+                                items: current.drafts.items.some((item) => item.id === draft.id)
+                                  ? current.drafts.items
+                                  : [draft, ...current.drafts.items],
+                              },
+                            }));
+                            try {
+                              await post({ type: "draft.restore", id: draft.id });
+                            } catch (error) {
+                              setData((current) => ({
+                                ...current,
+                                drafts: {
+                                  ...current.drafts,
+                                  items: current.drafts.items.filter((item) => item.id !== draft.id),
+                                },
+                              }));
+                              throw error;
+                            }
+                          });
+                        } catch (error) {
                           setData((current) => ({
                             ...current,
                             drafts: {
@@ -323,78 +351,80 @@ export default function Dashboard({
                                 : [draft, ...current.drafts.items],
                             },
                           }));
-                          try {
-                            await post({ type: "draft.restore", id: draft.id });
-                          } catch (error) {
-                            setData((current) => ({
-                              ...current,
-                              drafts: {
-                                ...current.drafts,
-                                items: current.drafts.items.filter((item) => item.id !== draft.id),
-                              },
-                            }));
-                            throw error;
-                          }
-                        });
-                      } catch (error) {
-                        setData((current) => ({
-                          ...current,
-                          drafts: {
-                            ...current.drafts,
-                            items: current.drafts.items.some((item) => item.id === draft.id)
-                              ? current.drafts.items
-                              : [draft, ...current.drafts.items],
-                          },
-                        }));
-                        throw error;
-                      }
-                    })
-                  }
-                />
-                <div className="row-main">
-                  <strong>{draft.subject}</strong>
-                  <p className="meta preview">
-                    To {draft.to} · {draft.dateLabel}
-                  </p>
-                </div>
-                <div className="row-side">
-                  {draft.link || draft.iosLink ? (
-                    <GmailOpenLink link={draft.link} iosLink={draft.iosLink} isIos={isIos} />
-                  ) : null}
-                  <button className="text-btn danger" type="button" onClick={() => setPendingDelete(draft)}>
-                    Delete
-                  </button>
-                </div>
-              </article>
-            ))}
+                          throw error;
+                        }
+                      })
+                    }
+                  />
+                  <div className="row-main">
+                    <strong>{draft.subject}</strong>
+                    <p className="meta preview">
+                      To {draft.to} · {draft.dateLabel}
+                    </p>
+                  </div>
+                  <div className="row-side">
+                    {draft.link || draft.iosLink ? (
+                      <GmailOpenLink link={draft.link} iosLink={draft.iosLink} isIos={isIos} />
+                    ) : null}
+                    <button className="text-btn danger" type="button" onClick={() => setPendingDelete(draft)}>
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
           </section>
 
           <section className="card" id="followups">
             <header>
               <h2>Follow-ups</h2>
             </header>
-            {data.followups.error ? <p className="error">{data.followups.error}</p> : null}
-            {!data.followups.error && data.followups.items.length === 0 ? (
-              <p className="empty">Nothing is waiting on a reply.</p>
-            ) : null}
-            {data.followups.items.map((item) => (
-              <FollowRow
-                key={item.id}
-                item={item}
-                isIos={isIos}
-                disabled={busy === item.id}
-                onDone={() =>
-                  void run(item.id, async () => {
-                    setData((current) => ({
-                      ...current,
-                      followups: {
-                        ...current.followups,
-                        items: current.followups.items.filter((row) => row.id !== item.id),
-                      },
-                    }));
-                    try {
-                      await post({ type: "followup.done", id: item.id });
-                      toast(`Labeled “${short(item.subject)}” done`, async () => {
+            <div className="card-scroll">
+              {data.followups.error ? <p className="error">{data.followups.error}</p> : null}
+              {!data.followups.error && data.followups.items.length === 0 ? (
+                <p className="empty">Nothing is waiting on a reply.</p>
+              ) : null}
+              {data.followups.items.map((item) => (
+                <FollowRow
+                  key={item.id}
+                  item={item}
+                  isIos={isIos}
+                  disabled={busy === item.id}
+                  onDone={() =>
+                    void run(item.id, async () => {
+                      setData((current) => ({
+                        ...current,
+                        followups: {
+                          ...current.followups,
+                          items: current.followups.items.filter((row) => row.id !== item.id),
+                        },
+                      }));
+                      try {
+                        await post({ type: "followup.done", id: item.id });
+                        toast(`Labeled “${short(item.subject)}” done`, async () => {
+                          setData((current) => ({
+                            ...current,
+                            followups: {
+                              ...current.followups,
+                              items: current.followups.items.some((row) => row.id === item.id)
+                                ? current.followups.items
+                                : [item, ...current.followups.items],
+                            },
+                          }));
+                          try {
+                            await post({ type: "followup.undo", id: item.id });
+                          } catch (error) {
+                            setData((current) => ({
+                              ...current,
+                              followups: {
+                                ...current.followups,
+                                items: current.followups.items.filter((row) => row.id !== item.id),
+                              },
+                            }));
+                            throw error;
+                          }
+                        });
+                      } catch (error) {
                         setData((current) => ({
                           ...current,
                           followups: {
@@ -404,35 +434,13 @@ export default function Dashboard({
                               : [item, ...current.followups.items],
                           },
                         }));
-                        try {
-                          await post({ type: "followup.undo", id: item.id });
-                        } catch (error) {
-                          setData((current) => ({
-                            ...current,
-                            followups: {
-                              ...current.followups,
-                              items: current.followups.items.filter((row) => row.id !== item.id),
-                            },
-                          }));
-                          throw error;
-                        }
-                      });
-                    } catch (error) {
-                      setData((current) => ({
-                        ...current,
-                        followups: {
-                          ...current.followups,
-                          items: current.followups.items.some((row) => row.id === item.id)
-                            ? current.followups.items
-                            : [item, ...current.followups.items],
-                        },
-                      }));
-                      throw error;
-                    }
-                  })
-                }
-              />
-            ))}
+                        throw error;
+                      }
+                    })
+                  }
+                />
+              ))}
+            </div>
           </section>
         </div>
         <footer className="ops-footer">
