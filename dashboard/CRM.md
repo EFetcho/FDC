@@ -208,7 +208,7 @@ POST /api/crm/pl/needs-routing
 POST /api/crm/pl/<lassoEventId>/status
 ```
 
-Needs Routing reads the `Needs Routing` tab (`A1:I500`) on the Event P&L workbook. `PL_SHEET_ID` overrides the workbook id. A blank decision in column H is unreviewed. Approve writes `ok`. Re-route writes a show name, `inventory`, or `overhead`. Dismiss writes `vinyl`, `emergency services`, `personal`, or `deny`. The write finds the row by column I and reads that row again before it updates column H.
+Needs Routing reads the `Needs Routing` tab (`A1:I500`) on the Event P&L workbook. `PL_SHEET_ID` overrides the workbook id. A blank decision in column H is unreviewed. Approve writes `ok`. Re-route writes a show name, `inventory`, or `overhead`. Dismiss writes `vinyl`, `emergency services`, `personal`, or `deny`. The write finds the row by column I and reads that row again before it updates column H. When the Why text (or other stored charge text) includes an Amex card ending, the row shows the cardholder from the last 4 digits.
 
 `DEMO_MODE=true` uses sample P&L rows and sample Needs Routing charges, so the page works without Google.
 

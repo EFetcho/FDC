@@ -1,3 +1,4 @@
+import { extractAmexLast4 } from "../amexCardholders";
 import { UserFacingError } from "../errors";
 
 export const NEEDS_ROUTING_RANGE = "A1:I500";
@@ -29,6 +30,8 @@ export type NeedsRoutingCharge = {
   why: string;
   decision: string;
   id: string;
+  /** Last 4 of the Amex that made the charge, when the sheet text includes it. */
+  cardLast4: string | null;
 };
 
 export type NeedsRoutingWrite = {
@@ -63,18 +66,21 @@ export function parseNeedsRoutingRows(values: string[][]): NeedsRoutingCharge[] 
     const amountLabel = cell(row, 3);
     if (!id && !merchant && !amountLabel && !cell(row, 0) && !cell(row, 1)) return;
     if (!id) return;
+    const type = cell(row, 0);
+    const why = cell(row, 6);
     charges.push({
       rowNumber: index + 1,
-      type: cell(row, 0),
+      type,
       date: cell(row, 1),
       merchant: merchant || "(no merchant)",
       amount: parseSheetAmount(amountLabel),
       amountLabel,
       suggestedShow: cell(row, 4),
       confidence: cell(row, 5),
-      why: cell(row, 6),
+      why,
       decision: cell(row, 7),
       id,
+      cardLast4: extractAmexLast4([type, merchant, why].filter(Boolean).join(" ")),
     });
   });
   return charges;

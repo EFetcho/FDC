@@ -64,6 +64,10 @@ test("Needs Routing parsing keeps unreviewed rows and skips a filled decision", 
   assert.equal(charges[0]?.suggestedShow, "Parkview Leadership Summit");
   assert.equal(charges[0]?.id, "chg-1001");
   assert.equal(charges[0]?.amount, 186.42);
+  assert.equal(charges[0]?.cardLast4, "2093");
+  assert.equal(charges[1]?.cardLast4, "1012");
+  assert.equal(charges[3]?.cardLast4, "2077");
+  assert.equal(charges[2]?.cardLast4, null);
   const pending = unreviewedCharges(charges);
   assert.equal(pending.length, 6);
   assert.equal(pending.some((row) => row.id === "chg-1000"), false);
