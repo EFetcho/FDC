@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { amexCardholderLabel } from "../../lib/amexCardholders";
 import { formatMoney } from "../../lib/crm/format";
 import {
   ROUTING_APPROVE,
@@ -68,6 +69,7 @@ export default function NeedsRoutingPanel({
           const busy = busyId === charge.id;
           const rerouteValue = reroute[charge.id] ?? "";
           const dismissValue = dismiss[charge.id] ?? "";
+          const cardLabel = amexCardholderLabel(charge.cardLast4);
           return (
             <article key={charge.id} className="routing-card">
               <div className="routing-main">
@@ -78,6 +80,7 @@ export default function NeedsRoutingPanel({
                   {charge.suggestedShow ? ` · ${charge.suggestedShow}` : " · No suggested show"}
                   {charge.confidence ? ` · ${charge.confidence}` : ""}
                 </p>
+                {cardLabel ? <p className="routing-cardholder">{cardLabel}</p> : null}
                 {charge.why ? <p className="quiet routing-why">{charge.why}</p> : null}
               </div>
               <div className="routing-actions">

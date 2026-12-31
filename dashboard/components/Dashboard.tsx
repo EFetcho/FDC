@@ -128,11 +128,11 @@ export default function Dashboard({
             <p className="sub">Eastern Time · Indianapolis · Updated {data.updatedLabel}</p>
           </div>
           <div className="top-actions ops-desktop-actions ops-home-actions">
-            <OpsPagesMenu links={pageLinks} />
+            <ThemeToggle />
             <button className="ghost" type="button" onClick={() => void refresh()} disabled={refreshing}>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>
-            <ThemeToggle />
+            <OpsPagesMenu links={pageLinks} />
           </div>
         </header>
 
