@@ -455,6 +455,7 @@ export default function RoomPlanner({
             {pushing ? "Pushing…" : "Push to Lasso"}
           </button>
         </div>
+        {status ? <p className="cable-why">{status}</p> : null}
         {pushOutcome ? (
           <div className="cable-push-result">
             <p>
