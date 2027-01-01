@@ -6,6 +6,7 @@ import { sampleGroups, sampleLines } from "./sample.ts";
 import {
   SCAN_CATALOG_KEY,
   SCAN_CATALOG_LOCK,
+  SCAN_CATALOG_STALE_KEY,
   SCAN_CATALOG_TTL,
   catalogFromRows,
   hasNoScanTag,
@@ -399,6 +400,33 @@ describe("pull and return sheets keep only scannable lines", { concurrency: fals
         [`${new URL(BASE).pathname}/products`, `${new URL(BASE).pathname}/serialized_items`],
       );
       assert.equal(cache.writes.find((entry) => entry.key === SCAN_CATALOG_KEY)?.ttl, SCAN_CATALOG_TTL);
+      assert.equal(cache.writes.some((entry) => entry.key === SCAN_CATALOG_STALE_KEY), true);
+    });
+  });
+
+  test("an expired scan catalog is served while the reload runs in the background", async () => {
+    await withKey(async () => {
+      const cache = memoryCache();
+      let lists = 0;
+      const list = async (path: string) => {
+        lists += 1;
+        if (path === "/products") return SMALL_PRODUCTS;
+        if (path === "/serialized_items") return SMALL_SERIALIZED;
+        return [];
+      };
+      const pending: Array<() => Promise<void>> = [];
+      const first = await sheetLinesForGroups(SMALL_GROUPS, { cache, list });
+      await cache.del?.(SCAN_CATALOG_KEY);
+      const stale = await sheetLinesForGroups(SMALL_GROUPS, {
+        cache,
+        list,
+        defer: (work) => pending.push(work),
+      });
+      assert.equal(lists, 2);
+      assert.deepEqual(stale, first);
+      assert.equal(pending.length, 1);
+      await pending[0]!();
+      assert.equal(lists, 4);
     });
   });
 

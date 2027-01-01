@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { store } from "../store.ts";
+import { clearProductCache } from "./jobs.ts";
 import { readSerializedItem } from "./rfid-service.ts";
 
 async function withoutLasso<T>(run: () => Promise<T>): Promise<T> {
@@ -46,6 +48,53 @@ test("an asset tag matches only when that lookup is asked for", async () => {
     assert.equal(found.item.listenCode, "FD-EPSON-2002");
     assert.equal(found.item.productName, "Epson L690U");
   });
+});
+
+test("detail and product lookups for one scan overlap", async () => {
+  const previous = process.env.LASSO_API_KEY;
+  process.env.LASSO_API_KEY = "test-key";
+  let active = 0;
+  let maxActive = 0;
+  const fetchImpl: typeof fetch = async (url) => {
+    const href = String(url);
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    active -= 1;
+    if (href.includes("/serialized_items?")) {
+      return new Response(JSON.stringify({ results: [{ id: 9, asset_serial_code: "E280116060000209A1B2C3D4", product: 44 }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (href.includes("/serialized_items/9")) {
+      return new Response(JSON.stringify({ id: 9, asset_serial_code: "E280116060000209A1B2C3D4", product: 44 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (href.includes("/products/44")) {
+      return new Response(JSON.stringify({ id: 44, name: "Show Workbox" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+  };
+  const original = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  try {
+    await clearProductCache();
+    await store.del("warehouse:lasso:product:v1:44");
+    const found = await readSerializedItem("E280116060000209A1B2C3D4");
+    assert.equal(found.ok, true);
+    if (found.ok) assert.equal(found.item.productName, "Show Workbox");
+    assert.ok(maxActive > 1);
+  } finally {
+    globalThis.fetch = original;
+    if (previous === undefined) delete process.env.LASSO_API_KEY;
+    else process.env.LASSO_API_KEY = previous;
+  }
 });
 
 test("a tag that is not in the sample set is unknown", async () => {

@@ -102,16 +102,38 @@ async function catalogProduct(id: string): Promise<Record<string, unknown> | nul
   }
 }
 
-async function namedAsset(listRecord: Record<string, unknown>, detail: unknown): Promise<AssetView | null> {
+async function namedAsset(
+  listRecord: Record<string, unknown>,
+  detail: unknown,
+  catalogPrefetch?: Promise<Record<string, unknown> | null>,
+): Promise<AssetView | null> {
   const source = asProduct(detail) ?? listRecord;
   const view = assetView(source) ?? assetView(listRecord);
   if (!view) return null;
   let identity = describeProduct(source, null);
   if (identity.unresolved && identity.productId) {
-    const catalog = await catalogProduct(identity.productId);
+    const catalog = catalogPrefetch && identity.productId === productIdFrom(listRecord)
+      ? await catalogPrefetch
+      : await catalogProduct(identity.productId);
     if (catalog) identity = describeProduct(source, catalog);
   }
   return withProduct(view, identity);
+}
+
+/** Detail and product name lookups do not depend on each other once the list row is known. */
+async function resolveNamedAsset(
+  record: Record<string, unknown>,
+  deps?: LookupDeps,
+  detail?: unknown | null,
+): Promise<{ view: AssetView | null; detail: unknown | null }> {
+  const preliminary = assetView(record);
+  if (!preliminary) return { view: null, detail: detail ?? null };
+  const productId = preliminary.productId;
+  const catalogPrefetch = preliminary.unresolved && productId ? catalogProduct(productId) : Promise.resolve(null);
+  const resolvedDetail = detail === undefined ? readDetail(preliminary.id, deps) : Promise.resolve(detail);
+  const [resolved, catalog] = await Promise.all([resolvedDetail, catalogPrefetch]);
+  const view = (await namedAsset(record, resolved, Promise.resolve(catalog))) ?? preliminary;
+  return { view, detail: resolved };
 }
 
 export async function lookupBarcode(code: string): Promise<LookupStop | LookupReady> {
@@ -130,18 +152,9 @@ export async function lookupBarcode(code: string): Promise<LookupStop | LookupRe
   const record = matches[0];
   const preliminary = assetView(record);
   if (!preliminary) return { ok: false, tone: "error", message: "That asset record is missing an id." };
-  let detail: unknown = null;
-  try {
-    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(preliminary.id)}`, { method: "GET" });
-    if (page.status >= 200 && page.status < 300) {
-      const rows = matchRecords(page.body);
-      detail = rows[0] ?? page.body;
-    }
-  } catch {
-    detail = null;
-  }
-  const view = (await namedAsset(record, detail)) ?? preliminary;
-  return assessAsset(view, manufacturerSerialFromRecords([detail, record]), trimmed);
+  const resolved = await resolveNamedAsset(record);
+  const view = resolved.view ?? preliminary;
+  return assessAsset(view, manufacturerSerialFromRecords([resolved.detail, record]), trimmed);
 }
 
 export type PullIdentity =
@@ -184,17 +197,8 @@ export async function identifyForPull(code: string): Promise<PullIdentity> {
   if (named && !named.unresolved) {
     return { ok: true, assetId: named.id, productId: named.productId, productName: named.productName, serial: named.serial || trimmed };
   }
-  let detail: unknown = null;
-  try {
-    const page = await lassoRequest(`${lassoBase()}/serialized_items/${encodeURIComponent(preliminary.id)}`, { method: "GET" });
-    if (page.status >= 200 && page.status < 300) {
-      const rows = matchRecords(page.body);
-      detail = rows[0] ?? page.body;
-    }
-  } catch {
-    detail = null;
-  }
-  const view = (await namedAsset(record, detail)) ?? preliminary;
+  const resolved = await resolveNamedAsset(record);
+  const view = resolved.view ?? preliminary;
   return { ok: true, assetId: view.id, productId: view.productId, productName: view.productName, serial: view.serial || trimmed };
 }
 
@@ -289,25 +293,30 @@ export async function lookupSerializedItems(code: string, deps?: LookupDeps): Pr
 
 async function lookupRecords(code: string, deps?: LookupDeps): Promise<Record<string, unknown>[]> {
   const byId = new Map<string, Record<string, unknown>>();
-  for (const row of await liveMatches(code, deps)) {
+  const livePromise = liveMatches(code, deps);
+  const indexPromise = loadLookupIndex(deps).then(
+    (rows) => ({ ok: true as const, rows }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  for (const row of await livePromise) {
     const id = assetIdFrom(row);
     if (!id || !matchKindFor(row, code)) continue;
     byId.set(id, row);
   }
-  try {
-    const index = await loadLookupIndex(deps);
-    for (const row of index) {
-      if (byId.has(row.id)) continue;
-      const stub: Record<string, unknown> = {
-        id: row.id,
-        asset_serial_code: row.asset_serial_code,
-        manufacturer_serial_number: row.manufacturer_serial_number,
-      };
-      if (!matchKindFor(stub, code)) continue;
-      byId.set(row.id, stub);
-    }
-  } catch (error) {
-    if (byId.size === 0) throw error;
+  const index = await indexPromise;
+  if (!index.ok) {
+    if (byId.size === 0) throw index.error;
+    return [...byId.values()];
+  }
+  for (const row of index.rows) {
+    if (byId.has(row.id)) continue;
+    const stub: Record<string, unknown> = {
+      id: row.id,
+      asset_serial_code: row.asset_serial_code,
+      manufacturer_serial_number: row.manufacturer_serial_number,
+    };
+    if (!matchKindFor(stub, code)) continue;
+    byId.set(row.id, stub);
   }
   return [...byId.values()];
 }
@@ -340,8 +349,9 @@ async function presentRead(
 ): Promise<ReadItem | null> {
   const preliminary = assetView(record);
   if (!preliminary) return null;
-  const resolved = detail === undefined ? await readDetail(preliminary.id, deps) : detail;
-  const view = (await namedAsset(record, resolved)) ?? preliminary;
+  const resolvedAsset = await resolveNamedAsset(record, deps, detail);
+  const resolved = resolvedAsset.detail;
+  const view = resolvedAsset.view ?? preliminary;
   const detailRecord = asProduct(resolved);
   const facts = preferFacts(detailRecord ? itemFacts(detailRecord) : itemFacts({}), itemFacts(record));
   const serial = view.serial || scanned;

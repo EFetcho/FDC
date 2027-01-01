@@ -44,6 +44,7 @@ export default async function CablesPage() {
       </header>
 
       {shows?.sample ? <p className="cable-empty">Sample show only. LASSO_API_KEY is not set, so Lasso is not being called.</p> : null}
+      {shows?.warning ? <p className="cable-empty">{shows.warning}</p> : null}
       {error ? <p className="cable-empty">{error}</p> : null}
       {!error && shows && shows.shows.length === 0 ? <p className="cable-empty">No upcoming confirmed gear orders are on the list.</p> : null}
 

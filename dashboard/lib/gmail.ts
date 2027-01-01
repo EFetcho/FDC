@@ -128,7 +128,8 @@ export async function loadDrafts(email: string): Promise<DraftItem[]> {
         email,
         `/drafts/${encodeURIComponent(draft.id!)}?format=metadata&metadataHeaders=Subject&metadataHeaders=To&metadataHeaders=Date`,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof UserFacingError && error.status === 429) throw error;
       return draft;
     }
   });
@@ -240,6 +241,7 @@ export async function loadFollowUps(email: string): Promise<FollowUpItem[]> {
       );
       return await classifyThread(email, full, eric, today);
     } catch (error) {
+      if (error instanceof UserFacingError && error.status === 429) throw error;
       console.error("Skipped a Gmail thread", error instanceof Error ? error.message : error);
       return null;
     }

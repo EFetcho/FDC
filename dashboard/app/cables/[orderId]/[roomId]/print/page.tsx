@@ -75,14 +75,14 @@ export default async function CablePrintPage({ params }: { params: Promise<{ ord
           <tbody>
             {pkg.lines.map((line) => (
               <tr key={line.id}>
-                <td>{line.productId ?? "Pull note"}</td>
-                <td>{line.name}</td>
-                <td>{line.quantity}</td>
-                <td>
+                <td data-label="SKU">{line.productId ?? "Pull note"}</td>
+                <td data-label="Item">{line.name}</td>
+                <td data-label="Qty">{line.quantity}</td>
+                <td data-label="Base + spare">
                   {line.base} + {line.spare}
                   {line.rooms > 1 ? ` × ${line.rooms}` : ""}
                 </td>
-                <td>
+                <td data-label="Notes">
                   {line.notes ? `${line.notes} · ` : ""}
                   {line.why}
                 </td>

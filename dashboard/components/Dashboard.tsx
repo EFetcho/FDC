@@ -50,6 +50,13 @@ export default function Dashboard({
     );
   }, []);
 
+  useEffect(() => {
+    if (initial.demo) return;
+    void refresh();
+    // First paint uses the cached dashboard. This refresh fills in Google and Todoist behind it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial.demo]);
+
   const counts = useMemo(
     () => ({
       events: data.calendar.count,
@@ -156,7 +163,9 @@ export default function Dashboard({
               <h2>Calendar</h2>
             </header>
             <div className="card-scroll">
-              {data.calendar.error ? <p className="error">{data.calendar.error}</p> : null}
+              {data.calendar.error ? (
+                <p className={data.calendar.days.length > 0 ? "warn" : "error"}>{data.calendar.error}</p>
+              ) : null}
               {!data.calendar.error && data.calendar.days.length === 0 ? (
                 <p className="empty">Nothing on your calendar for these 3 days.</p>
               ) : null}
@@ -229,7 +238,9 @@ export default function Dashboard({
               </button>
             </form>
             <div className="card-scroll">
-              {data.tasks.error ? <p className="error">{data.tasks.error}</p> : null}
+              {data.tasks.error ? (
+                <p className={data.tasks.items.length > 0 ? "warn" : "error"}>{data.tasks.error}</p>
+              ) : null}
               {!data.tasks.error && data.tasks.items.length === 0 ? <p className="empty">No open tasks.</p> : null}
               {data.tasks.items.map((task) => (
                 <article className="row task-row" key={task.id}>
@@ -303,7 +314,9 @@ export default function Dashboard({
               <h2>Drafts</h2>
             </header>
             <div className="card-scroll">
-              {data.drafts.error ? <p className="error">{data.drafts.error}</p> : null}
+              {data.drafts.error ? (
+                <p className={data.drafts.items.length > 0 ? "warn" : "error"}>{data.drafts.error}</p>
+              ) : null}
               {!data.drafts.error && data.drafts.items.length === 0 ? <p className="empty">No drafts to show.</p> : null}
               {data.drafts.items.map((draft) => (
                 <article className="row mail-row" key={draft.id}>
@@ -380,7 +393,9 @@ export default function Dashboard({
               <h2>Follow-ups</h2>
             </header>
             <div className="card-scroll">
-              {data.followups.error ? <p className="error">{data.followups.error}</p> : null}
+              {data.followups.error ? (
+                <p className={data.followups.items.length > 0 ? "warn" : "error"}>{data.followups.error}</p>
+              ) : null}
               {!data.followups.error && data.followups.items.length === 0 ? (
                 <p className="empty">Nothing is waiting on a reply.</p>
               ) : null}

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { store } from "../store";
 import { PRODUCT_TYPE_ITEM, productType } from "./asset-fields";
 import { lassoConfigured, lassoList } from "./lasso";
@@ -20,9 +21,11 @@ import { productIdFrom } from "./rfid";
  */
 
 export const SCAN_CATALOG_KEY = "warehouse:lasso:scan-catalog:v1";
+export const SCAN_CATALOG_STALE_KEY = "warehouse:lasso:scan-catalog:stale:v1";
 export const SCAN_CATALOG_LOCK = "warehouse:lasso:scan-catalog:lock";
 /** Long enough that opening a sheet does not recrawl Lasso, short enough that a new asset shows up. */
 export const SCAN_CATALOG_TTL = 10 * 60;
+export const SCAN_CATALOG_STALE_TTL = 60 * 60 * 24;
 
 const SCAN_PAGE_LIMIT = 250;
 const SCAN_LOCK_TTL = 180;
@@ -56,6 +59,7 @@ export type ScanCatalogDeps = {
   /** Test double for `/products` and `/serialized_items`. */
   list?: (path: string) => Promise<unknown[]>;
   pageLimit?: number;
+  defer?: (work: () => Promise<void>) => void;
 };
 
 type CachedScanCatalog = {
@@ -64,6 +68,7 @@ type CachedScanCatalog = {
 };
 
 let pending: Promise<ScanCatalog | null> | null = null;
+let refreshingCatalog = false;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -215,14 +220,63 @@ function parseScanCatalog(raw: string): ScanCatalog | null {
   }
 }
 
-async function readCached(cache: ScanCache): Promise<ScanCatalog | null> {
+async function readCached(cache: ScanCache, stale = false): Promise<ScanCatalog | null> {
   try {
-    const raw = await cache.get(SCAN_CATALOG_KEY);
+    const raw = await cache.get(stale ? SCAN_CATALOG_STALE_KEY : SCAN_CATALOG_KEY);
     if (!raw) return null;
     return parseScanCatalog(raw);
   } catch {
     return null;
   }
+}
+
+async function writeCatalog(cache: ScanCache, catalog: ScanCatalog): Promise<void> {
+  const body = serializeCatalog(catalog);
+  await cache.set(SCAN_CATALOG_KEY, body, SCAN_CATALOG_TTL);
+  await cache.set(SCAN_CATALOG_STALE_KEY, body, SCAN_CATALOG_STALE_TTL);
+}
+
+function deferCatalogRefresh(deps: ScanCatalogDeps | undefined, work: () => Promise<void>): void {
+  if (deps?.defer) {
+    deps.defer(work);
+    return;
+  }
+  const safe = () =>
+    work().catch((error) => {
+      console.error("Scan catalog refresh failed", error instanceof Error ? error.message : error);
+    });
+  try {
+    after(safe);
+  } catch {
+    void safe();
+  }
+}
+
+function scheduleCatalogRefresh(deps: ScanCatalogDeps | undefined, cache: ScanCache): void {
+  if (refreshingCatalog) return;
+  refreshingCatalog = true;
+  deferCatalogRefresh(deps, async () => {
+    let locked = false;
+    try {
+      if (cache.setNx) {
+        locked = await cache.setNx(SCAN_CATALOG_LOCK, "1", SCAN_LOCK_TTL);
+        if (!locked) return;
+      }
+      const catalog = await fetchCatalog(deps);
+      await writeCatalog(cache, catalog);
+    } catch (error) {
+      console.error("Scan catalog could not be refreshed", error instanceof Error ? error.message : error);
+    } finally {
+      if (locked && cache.del) {
+        try {
+          await cache.del(SCAN_CATALOG_LOCK);
+        } catch {
+          // The lock expires on its own.
+        }
+      }
+      refreshingCatalog = false;
+    }
+  });
 }
 
 async function listRows(path: string, deps: ScanCatalogDeps | undefined): Promise<unknown[]> {
@@ -258,18 +312,23 @@ async function readScanCatalog(deps?: ScanCatalogDeps): Promise<ScanCatalog | nu
   const cache = deps?.cache ?? store;
   const cached = await readCached(cache);
   if (cached) return cached;
+  const stale = await readCached(cache, true);
+  if (stale) {
+    scheduleCatalogRefresh(deps, cache);
+    return stale;
+  }
 
   let locked = false;
   try {
     if (cache.setNx) {
       locked = await cache.setNx(SCAN_CATALOG_LOCK, "1", SCAN_LOCK_TTL);
-      if (!locked) return waitForCached(cache, deps?.sleep);
+      if (!locked) return (await waitForCached(cache, deps?.sleep)) ?? (await readCached(cache, true));
     }
     const again = await readCached(cache);
     if (again) return again;
     const catalog = await fetchCatalog(deps);
     try {
-      await cache.set(SCAN_CATALOG_KEY, serializeCatalog(catalog), SCAN_CATALOG_TTL);
+      await writeCatalog(cache, catalog);
     } catch (error) {
       console.error("Scan catalog could not be cached", error instanceof Error ? error.message : error);
     }
@@ -288,7 +347,7 @@ async function readScanCatalog(deps?: ScanCatalogDeps): Promise<ScanCatalog | nu
   }
 }
 
-/** Product metadata and the serialized product ids, served from the 10 minute cache when it is fresh. */
+/** Product metadata and the serialized product ids. Fresh cache is instant; a stale list is served while it reloads. */
 export function loadScanCatalog(deps?: ScanCatalogDeps): Promise<ScanCatalog | null> {
   if (deps) return readScanCatalog(deps);
   if (!pending) {
