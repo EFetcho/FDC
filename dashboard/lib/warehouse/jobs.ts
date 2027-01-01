@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { UserFacingError, friendlyError } from "../errors";
 import { store } from "../store";
-import { dateKey } from "../time";
+import { dateKey, formatWhen } from "../time";
 import { attachEvents } from "./events";
 import { readOrderLines, writeOrderLines } from "./line-cache";
 import { lassoConfigured, lassoList, lassoRequest, type LassoPage } from "./lasso";
@@ -24,6 +24,7 @@ const LIST_TTL = 180;
 const PRODUCT_TTL = 6 * 60 * 60;
 const PRODUCT_REFRESH_AFTER_MS = 60 * 60 * 1000;
 const PRODUCT_CHUNK = 100;
+const REFRESH_WARNING_KEY = "warehouse:joblist:refresh-warning";
 
 type CachedOrders = { orders: WarehouseOrder[]; fetchedAt: string };
 
@@ -151,7 +152,6 @@ export async function loadOrders(refresh = false, loader: JobLoader = {}): Promi
   }
   const list = resolveLoader(loader).list;
   await dropLegacyOrderCache().catch(() => undefined);
-  if (refresh) await store.del(ORDERS_KEY);
   if (!refresh) {
     const cached = parseOrders(await store.get(ORDERS_KEY));
     if (cached) return { ...cached, sample: false };
@@ -164,16 +164,40 @@ export async function loadOrders(refresh = false, loader: JobLoader = {}): Promi
     await store.set(ORDERS_STALE, JSON.stringify(payload), STALE_TTL);
     return { ...payload, sample: false };
   } catch (error) {
-    const stale = parseOrders(await store.get(ORDERS_STALE));
+    const current = parseOrders(await store.get(ORDERS_KEY));
+    const stale = current ?? parseOrders(await store.get(ORDERS_STALE));
     if (stale) {
       return {
         ...stale,
         sample: false,
-        warning: `${friendlyError(error, "Lasso didn't answer.")} Showing the last saved list.`,
+        warning: refresh ? refreshNotice(stale.fetchedAt) : `${friendlyError(error, "Lasso didn't answer.")} Showing the last saved list.`,
       };
     }
     throw error;
   }
+}
+
+function refreshNotice(fetchedAt: string): string {
+  const when = new Date(fetchedAt);
+  const label = Number.isNaN(when.getTime()) ? fetchedAt : formatWhen(when);
+  return `Couldn't refresh, showing copy from ${label}`;
+}
+
+async function readRefreshWarning(): Promise<string | undefined> {
+  const raw = await store.get(REFRESH_WARNING_KEY);
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as { warning?: unknown };
+    return typeof parsed.warning === "string" && parsed.warning.trim() ? parsed.warning : undefined;
+  } catch {
+    return raw;
+  }
+}
+
+async function writeRefreshWarning(fetchedAt: string): Promise<string> {
+  const warning = refreshNotice(fetchedAt);
+  await store.set(REFRESH_WARNING_KEY, JSON.stringify({ fetchedAt, warning }), STALE_TTL);
+  return warning;
 }
 
 async function decorate(groups: JobGroup[]): Promise<JobGroup[]> {
@@ -229,11 +253,11 @@ async function buildJobList(
   return { saved, groups: await decorate(groupsFrom(named, kind, includeQuoting, today)) };
 }
 
-function published(saved: SavedList, groups: JobGroup[]) {
+function published(saved: SavedList, groups: JobGroup[], warning?: string) {
   return {
     sample: saved.sample,
     fetchedAt: saved.fetchedAt,
-    warning: saved.warning,
+    warning: warning ?? saved.warning,
     groups,
   };
 }
@@ -260,9 +284,42 @@ async function refreshJobList(kind: JobKind, includeQuoting: boolean, loader: Re
       sample: false,
       warning: loaded.warning,
     });
+    if (!loaded.warning) await store.del(REFRESH_WARNING_KEY);
   } catch (error) {
     console.error("Job list could not be refreshed", error instanceof Error ? error.message : error);
     if ((await store.get(lock)) === token) await store.del(lock);
+  }
+}
+
+/** Manual refresh. Keeps the last good list when Lasso does not answer. */
+export async function refreshWarehouseLists(loader: JobLoader = {}): Promise<{ ok: boolean; warning?: string }> {
+  const resolved = resolveLoader(loader);
+  if (!lassoConfigured()) return { ok: true };
+  try {
+    const loaded = await loadOrders(true, loader);
+    if (loaded.warning) {
+      return { ok: false, warning: await writeRefreshWarning(loaded.fetchedAt) };
+    }
+    const today = dateKey(resolved.now());
+    for (const kind of ["pull", "return"] as const) {
+      for (const quoting of [false, true]) {
+        const named = await nameVisible(loaded.orders, kind, quoting, today, resolved);
+        await saveJobList(kind, quoting, {
+          todayKey: today,
+          orders: named,
+          fetchedAt: loaded.fetchedAt,
+          sample: false,
+        });
+      }
+    }
+    await store.del(REFRESH_WARNING_KEY);
+    return { ok: true };
+  } catch (error) {
+    const current = parseOrders(await store.get(ORDERS_KEY)) ?? parseOrders(await store.get(ORDERS_STALE));
+    const list = parseSaved(await store.get(listKey("pull", false, true))) ?? parseSaved(await store.get(listKey("pull", false)));
+    const fetchedAt = current?.fetchedAt ?? list?.fetchedAt;
+    if (fetchedAt) return { ok: false, warning: await writeRefreshWarning(fetchedAt) };
+    throw error;
   }
 }
 
@@ -297,18 +354,19 @@ export async function loadJobList(kind: JobKind, includeQuoting: boolean, refres
     return published(built.saved, built.groups);
   }
   const today = dateKey(resolved.now());
+  const refreshWarning = await readRefreshWarning();
   const cached = parseSaved(await store.get(listKey(kind, includeQuoting)));
   if (cached && cached.todayKey === today) {
     scheduleRefresh(kind, includeQuoting, resolved);
-    return published(cached, await decorate(groupsFrom(cached.orders, kind, includeQuoting, today)));
+    return published(cached, await decorate(groupsFrom(cached.orders, kind, includeQuoting, today)), refreshWarning);
   }
   try {
     const built = await buildJobList(kind, includeQuoting, false, resolved);
-    return published(built.saved, built.groups);
+    return published(built.saved, built.groups, refreshWarning ?? built.saved.warning);
   } catch (error) {
-    const stale = parseSaved(await store.get(listKey(kind, includeQuoting, true)));
+    const stale = parseSaved(await store.get(listKey(kind, includeQuoting, true))) ?? cached;
     if (stale) {
-      const warning = `${friendlyError(error, "Lasso didn't answer.")} Showing the last saved list.`;
+      const warning = refreshWarning ?? `${friendlyError(error, "Lasso didn't answer.")} Showing the last saved list.`;
       return { sample: false, fetchedAt: stale.fetchedAt, warning, groups: await decorate(groupsFrom(stale.orders, kind, includeQuoting, today)) };
     }
     throw error;
@@ -324,6 +382,18 @@ function parseProductMeta(raw: string | null): ProductMeta | null {
   } catch {
     return null;
   }
+}
+
+export async function cachedProductById(id: string): Promise<Record<string, unknown> | null> {
+  const cached = await readProducts();
+  if (!cached) return null;
+  for (const row of cached.rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const product = row as Record<string, unknown>;
+    const rowId = product.id ?? product.pk;
+    if (String(rowId) === id) return product;
+  }
+  return null;
 }
 
 async function readProducts(): Promise<{ rows: unknown[]; fetchedAt: string } | null> {

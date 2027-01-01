@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { store } from "../store.ts";
+import { clearProductCache } from "./jobs.ts";
 import { readSerializedItem } from "./rfid-service.ts";
 
 async function withoutLasso<T>(run: () => Promise<T>): Promise<T> {
@@ -82,6 +84,8 @@ test("detail and product lookups for one scan overlap", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = fetchImpl;
   try {
+    await clearProductCache();
+    await store.del("warehouse:lasso:product:v1:44");
     const found = await readSerializedItem("E280116060000209A1B2C3D4");
     assert.equal(found.ok, true);
     if (found.ok) assert.equal(found.item.productName, "Show Workbox");

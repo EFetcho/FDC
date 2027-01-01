@@ -66,6 +66,40 @@ function alive(entry: { value: string; exp?: number } | undefined): string | nul
   return entry.value;
 }
 
+let memoryLock: Promise<void> = Promise.resolve();
+
+function withMemoryLock<T>(work: () => T | Promise<T>): Promise<T> {
+  const run = memoryLock.then(work, work);
+  memoryLock = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function readRev(raw: string | null): number {
+  const value = Number(raw ?? "0");
+  return Number.isInteger(value) && value >= 0 ? value : 0;
+}
+
+const CAS_SCRIPT = `
+local current = redis.call('GET', KEYS[2])
+if current == false then current = '0' end
+if tostring(current) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2])
+redis.call('SET', KEYS[2], ARGV[3])
+return 1
+`;
+
+const REPLACE_SCRIPT = `
+local current = redis.call('GET', KEYS[2])
+if current == false then current = '0' end
+local nextRev = tonumber(current) + 1
+redis.call('SET', KEYS[1], ARGV[1])
+redis.call('SET', KEYS[2], tostring(nextRev))
+return nextRev
+`;
+
 export const store = {
   async get(key: string): Promise<string | null> {
     assertStoreAvailable();
@@ -170,5 +204,49 @@ export const store = {
     mem.kv[key] = { value: String(next), exp: Date.now() + ttlSeconds * 1000 };
     saveDisk(mem);
     return next;
+  },
+
+  async getRev(revKey: string): Promise<number> {
+    return readRev(await this.get(revKey));
+  },
+
+  /**
+   * Writes `value` only when `revKey` is still `expectedRev`.
+   * A missing revision counts as 0. True when this call stored the value.
+   */
+  async cas(dataKey: string, revKey: string, expectedRev: number, value: string): Promise<boolean> {
+    assertStoreAvailable();
+    const nextRev = expectedRev + 1;
+    const client = redis();
+    if (client) {
+      const result = await client.eval(CAS_SCRIPT, [dataKey, revKey], [String(expectedRev), value, String(nextRev)]);
+      return result === 1 || result === "1";
+    }
+    return withMemoryLock(async () => {
+      const mem = await memory();
+      if (readRev(alive(mem.kv[revKey])) !== expectedRev) return false;
+      mem.kv[dataKey] = { value };
+      mem.kv[revKey] = { value: String(nextRev) };
+      saveDisk(mem);
+      return true;
+    });
+  },
+
+  /** Overwrites `dataKey` and bumps `revKey`, even when another writer just saved. */
+  async replace(dataKey: string, revKey: string, value: string): Promise<number> {
+    assertStoreAvailable();
+    const client = redis();
+    if (client) {
+      const result = await client.eval(REPLACE_SCRIPT, [dataKey, revKey], [value]);
+      return readRev(result == null ? null : String(result));
+    }
+    return withMemoryLock(async () => {
+      const mem = await memory();
+      const nextRev = readRev(alive(mem.kv[revKey])) + 1;
+      mem.kv[dataKey] = { value };
+      mem.kv[revKey] = { value: String(nextRev) };
+      saveDisk(mem);
+      return nextRev;
+    });
   },
 };

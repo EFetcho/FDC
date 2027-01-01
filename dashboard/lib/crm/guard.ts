@@ -3,7 +3,7 @@ import { currentSession } from "../cookies";
 import { UserFacingError } from "../errors";
 import { accountGrant, grantAllows, homePath } from "../permissions";
 import { markPresence } from "./audit";
-import { ensureMember, loadCrm, saveCrm } from "./db";
+import { ensureMember, loadCrm, mutateCrm } from "./db";
 import { isWarehouseOnly } from "../warehouse/access";
 import { crmSessionFromOperations, operationsSessionMayEnterCrm } from "./ops-access";
 import { readCrmSession, type CrmSession } from "./session";
@@ -21,8 +21,12 @@ async function blockLimitedCrm(mode: "page" | "api"): Promise<void> {
 
 async function withActivity(session: CrmSession): Promise<{ session: CrmSession; db: CrmDb; today: string }> {
   const db = await loadCrm();
-  if (markPresence(db, session, "active")) await saveCrm(db);
-  return { session, db, today: dateKey(new Date()) };
+  if (!markPresence(db, session, "active")) return { session, db, today: dateKey(new Date()) };
+  const saved = await mutateCrm((fresh) => {
+    markPresence(fresh, session, "active");
+    return fresh;
+  });
+  return { session, db: saved.db, today: dateKey(new Date()) };
 }
 
 /**

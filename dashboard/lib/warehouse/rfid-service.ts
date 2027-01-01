@@ -26,6 +26,7 @@ import {
   type LookupStop,
   type SavedFields,
 } from "./rfid";
+import { cachedProductById } from "./jobs";
 import { itemFacts, listenCodeFor, matchingAssetTags, preferFacts, type ItemOrder } from "./item-facts";
 import { collectLookupMatches, loadLookupIndex, matchKindFor, LOOKUP_MATCH_LIMIT, type LookupDeps } from "./item-lookup";
 import { displayStatus } from "./identify";
@@ -69,6 +70,11 @@ async function catalogProduct(id: string): Promise<Record<string, unknown> | nul
       // Fetch again.
     }
   }
+  const fromCatalog = await cachedProductById(id);
+  if (fromCatalog) {
+    await store.set(key, JSON.stringify(fromCatalog), PRODUCT_TTL);
+    return fromCatalog;
+  }
   const listRaw = await store.get("warehouse:lasso:products");
   if (listRaw) {
     try {
@@ -81,7 +87,7 @@ async function catalogProduct(id: string): Promise<Record<string, unknown> | nul
         }
       }
     } catch {
-      // The list cache is optional.
+      // The older list cache is optional.
     }
   }
   try {
@@ -184,6 +190,13 @@ export async function identifyForPull(code: string): Promise<PullIdentity> {
   const record = matches[0];
   const preliminary = assetView(record);
   if (!preliminary) return { ok: false, message: "That asset record is missing an id." };
+  if (!preliminary.unresolved) {
+    return { ok: true, assetId: preliminary.id, productId: preliminary.productId, productName: preliminary.productName, serial: preliminary.serial || trimmed };
+  }
+  const named = await namedAsset(record, null);
+  if (named && !named.unresolved) {
+    return { ok: true, assetId: named.id, productId: named.productId, productName: named.productName, serial: named.serial || trimmed };
+  }
   const resolved = await resolveNamedAsset(record);
   const view = resolved.view ?? preliminary;
   return { ok: true, assetId: view.id, productId: view.productId, productName: view.productName, serial: view.serial || trimmed };

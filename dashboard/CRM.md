@@ -55,7 +55,7 @@ Use the same Google client as the operations dashboard. Add a second redirect UR
 
 ## Database
 
-Deals, companies, contacts, and the team are one JSON record in the existing Upstash Redis (`crm:database`). No new database. If Redis is missing and `DEMO_MODE` is off, production will not save.
+Deals, companies, contacts, and the team are one JSON record in the existing Upstash Redis (`crm:database`). No new database. If Redis is missing and `DEMO_MODE` is off, production will not save. A save reads that record, applies the change, and writes it back only if nobody else saved in between. If two people save at the same time, the second save retries on the latest record so neither change is dropped. Older records without a revision still load.
 
 On a laptop with `DEMO_MODE=true`, the app stores that record in `dashboard/.data/`, which is not committed.
 

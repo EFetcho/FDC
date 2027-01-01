@@ -36,9 +36,11 @@ function taskCacheKey(listId: string): string {
   return `tasks:slack-list:v3:${listId}`;
 }
 const MEMBER_CACHE = "tasks:slack-members:v1";
+const LIST_CACHE = "tasks:slack-lists:v1";
 const DEMO_KEY = "tasks:demo:v1";
 const TASK_TTL_SECONDS = 45;
 const MEMBER_TTL_SECONDS = 10 * 60;
+const LIST_TTL_SECONDS = 10 * 60;
 
 type SlackFailure = { ok?: false; error?: string; needed?: string };
 
@@ -171,8 +173,14 @@ type FilesPage = {
 };
 
 /** Lists this app can already open. files.list is preferred; the known workspace lists are the fallback. */
-export async function listChoices(): Promise<SlackListChoice[]> {
+export async function listChoices(fresh = false): Promise<SlackListChoice[]> {
   if (demoMode() || !token()) return fallbackLists();
+  if (!fresh) {
+    const cached = await readCache<SlackListChoice[]>(LIST_CACHE);
+    if (cached && Array.isArray(cached) && cached.every((list) => list && isListId(list.id) && typeof list.name === "string")) {
+      return cached;
+    }
+  }
   try {
     const found: SlackListChoice[] = [];
     for (let page = 1; page <= 5; page += 1) {
@@ -191,7 +199,9 @@ export async function listChoices(): Promise<SlackListChoice[]> {
       if (page >= pages) break;
     }
     found.sort((a, b) => a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id));
-    return found.length > 0 ? found : fallbackLists();
+    const lists = found.length > 0 ? found : fallbackLists();
+    if (found.length > 0) await writeCache(LIST_CACHE, lists, LIST_TTL_SECONDS);
+    return lists;
   } catch (error) {
     console.error("Slack list catalog skipped", error instanceof Error ? error.message : error);
     return fallbackLists();
@@ -547,7 +557,7 @@ async function saveCells(listId: string, schema: TaskSchema, cells: Record<strin
 }
 
 export async function loadBoard(today: string, options?: { fresh?: boolean; listId?: string | null }): Promise<TasksBoard> {
-  const lists = await listChoices();
+  const lists = await listChoices(Boolean(options?.fresh));
   if (options?.listId && isListId(options.listId) && !lists.some((list) => list.id === options.listId)) {
     throw new UserFacingError("Choose a Slack list this app can open.");
   }
@@ -563,7 +573,7 @@ export async function loadBoard(today: string, options?: { fresh?: boolean; list
 async function reload(today: string, listId: string): Promise<TasksBoard> {
   if (demoMode()) return loadBoard(today, { listId });
   await invalidateTaskCache(listId);
-  const lists = await listChoices();
+  const lists = await listChoices(true);
   return liveBoard(today, true, listId, lists);
 }
 

@@ -15,7 +15,7 @@ import {
   type PullSheet,
   type SheetActor,
 } from "../../../../../../lib/warehouse/pull-sheet";
-import { readSheet, saveSheet } from "../../../../../../lib/warehouse/pull-store";
+import { mutateSheet, readSheet } from "../../../../../../lib/warehouse/pull-store";
 import { sheetLinesForGroups } from "../../../../../../lib/warehouse/scan-catalog";
 import { identifyForPull } from "../../../../../../lib/warehouse/rfid-service";
 import { normalizeRead, splitReads } from "../../../../../../lib/warehouse/scan-queue";
@@ -51,39 +51,64 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       if (existing.status !== "active") return json({ error: "Resume the sheet before scanning." }, 409);
       const pieces = splitReads(String(body.code ?? "")).map((piece) => normalizeRead(piece)).filter(Boolean);
       if (pieces.length === 0) return json({ error: "Scan a barcode or an RFID tag." }, 400);
-      let current = existing;
-      let effect: "counted" | "duplicate" | "unmatched" | "error" = "error";
-      let message = "That scan could not be read.";
+      const identified: Array<
+        | { ok: true; code: string; assetId: string; productId: string; productName: string }
+        | { ok: false; code: string; message: string }
+      > = [];
       for (const code of pieces) {
-        let identified;
         try {
-          identified = await identifyForPull(code);
+          const found = await identifyForPull(code);
+          identified.push(
+            found.ok
+              ? { ok: true, code, assetId: found.assetId, productId: found.productId, productName: found.productName }
+              : { ok: false, code, message: found.message },
+          );
         } catch (error) {
           if (busy(error)) {
-            if (current !== existing) await saveSheet(current);
+            if (identified.length > 0) {
+              const saved = await mutateSheet(orderId, kind, (sheet) => {
+                let current = sheet;
+                let effect: "counted" | "duplicate" | "unmatched" | "error" = "error";
+                let message = "That scan could not be read.";
+                for (const item of identified) {
+                  const applied = applyScan(current, lines, actor, item);
+                  current = applied.sheet;
+                  effect = applied.effect;
+                  message = applied.message;
+                }
+                return { sheet: current, result: { effect, message } };
+              });
+              return json({
+                ok: false,
+                transient: true,
+                message: "Lasso is busy. Trying again.",
+                view: buildPullView(saved.sheet, lines),
+              }, 429);
+            }
             return json({
               ok: false,
               transient: true,
               message: "Lasso is busy. Trying again.",
-              view: buildPullView(current, lines),
+              view: buildPullView(existing, lines),
             }, 429);
           }
-          identified = { ok: false as const, message: friendlyError(error, "That scan could not be checked.") };
+          identified.push({ ok: false, code, message: friendlyError(error, "That scan could not be checked.") });
         }
-        const applied = applyScan(
-          current,
-          lines,
-          actor,
-          identified.ok
-            ? { ok: true, code, assetId: identified.assetId, productId: identified.productId, productName: identified.productName }
-            : { ok: false, code, message: identified.message },
-        );
-        current = applied.sheet;
-        effect = applied.effect;
-        message = applied.message;
       }
-      await saveSheet(current);
-      return json({ ok: true, effect, message, view: buildPullView(current, lines) });
+      const saved = await mutateSheet(orderId, kind, (sheet) => {
+        if (sheet.status !== "active") throw new UserFacingError("Resume the sheet before scanning.", 409);
+        let current = sheet;
+        let effect: "counted" | "duplicate" | "unmatched" | "error" = "error";
+        let message = "That scan could not be read.";
+        for (const item of identified) {
+          const applied = applyScan(current, lines, actor, item);
+          current = applied.sheet;
+          effect = applied.effect;
+          message = applied.message;
+        }
+        return { sheet: current, result: { effect, message } };
+      });
+      return json({ ok: true, effect: saved.result.effect, message: saved.result.message, view: buildPullView(saved.sheet, lines) });
     }
 
     if (action === "approve") {
@@ -91,59 +116,69 @@ export async function POST(request: Request, context: { params: Promise<{ orderI
       const scanId = typeof body.scanId === "string" ? body.scanId : "";
       const approved = approveAdd(existing, scanId, actor);
       if (!approved.ok) return json({ error: approved.message }, 400);
-      let next: PullSheet = approved.sheet;
+      let addResult: { status: "pending" | "sent" | "failed"; message: string; lineId?: string } | null = null;
       const warehouseId = warehouseForAdd(lines.map((line) => line.warehouse));
       if (!approved.add.productId) {
-        next = setAddResult(next, approved.add.id, {
+        addResult = {
           status: "failed",
           message: "This item has no Lasso product id, so it was not sent.",
-        });
+        };
       } else if (warehouseAddsEnabled()) {
         const sent = await sendWarehouseAdd({
           orderId,
           productId: approved.add.productId,
           warehouseId,
         });
-        next = setAddResult(next, approved.add.id, {
+        addResult = {
           status: sent.sent ? "sent" : sent.failed ? "failed" : "pending",
           message: sent.message,
           lineId: sent.lineId,
-        });
+        };
       }
-      await saveSheet(next);
-      return json({ ok: true, view: buildPullView(next, lines) });
+      const saved = await mutateSheet(orderId, kind, (sheet) => {
+        if (sheet.status !== "active") throw new UserFacingError("Resume the sheet before adding.", 409);
+        const nextApproved = approveAdd(sheet, scanId, actor);
+        if (!nextApproved.ok) throw new UserFacingError(nextApproved.message, 400);
+        let next: PullSheet = nextApproved.sheet;
+        if (addResult) next = setAddResult(next, nextApproved.add.id, addResult);
+        return { sheet: next, result: next };
+      });
+      return json({ ok: true, view: buildPullView(saved.sheet, lines) });
     }
 
     if (action === "pause") {
-      const paused = pauseSheet(existing, actor.at);
-      await saveSheet(paused);
-      return json({ ok: true, view: buildPullView(paused, lines) });
+      const saved = await mutateSheet(orderId, kind, (sheet) => ({ sheet: pauseSheet(sheet, actor.at), result: null }));
+      return json({ ok: true, view: buildPullView(saved.sheet, lines) });
     }
 
     if (action === "resume") {
-      if (existing.status === "complete") return json({ error: "This sheet is already complete." }, 409);
-      const resumed = resumeSheet(existing);
-      await saveSheet(resumed);
-      return json({ ok: true, view: buildPullView(resumed, lines) });
+      const saved = await mutateSheet(orderId, kind, (sheet) => {
+        if (sheet.status === "complete") throw new UserFacingError("This sheet is already complete.", 409);
+        return { sheet: resumeSheet(sheet), result: null };
+      });
+      return json({ ok: true, view: buildPullView(saved.sheet, lines) });
     }
 
     if (action === "override") {
-      if (existing.status !== "active") return json({ error: "Resume the sheet before overriding." }, 409);
       const issueKey = typeof body.issueKey === "string" ? body.issueKey : "";
       const note = typeof body.note === "string" ? body.note : "";
-      if (!openIssues(existing, lines).some((issue) => issue.key === issueKey)) {
-        return json({ error: "That item is already resolved." }, 400);
-      }
-      const next = applyOverride(existing, issueKey, note, actor);
-      await saveSheet(next);
-      return json({ ok: true, view: buildPullView(next, lines) });
+      const saved = await mutateSheet(orderId, kind, (sheet) => {
+        if (sheet.status !== "active") throw new UserFacingError("Resume the sheet before overriding.", 409);
+        if (!openIssues(sheet, lines).some((issue) => issue.key === issueKey)) {
+          throw new UserFacingError("That item is already resolved.", 400);
+        }
+        return { sheet: applyOverride(sheet, issueKey, note, actor), result: null };
+      });
+      return json({ ok: true, view: buildPullView(saved.sheet, lines) });
     }
 
     if (action === "complete") {
-      const finished = finishSheet(existing, lines, actor);
-      if (!finished.ok) return json({ error: finished.message, view: buildPullView(existing, lines) }, 409);
-      await saveSheet(finished.sheet);
-      return json({ ok: true, view: buildPullView(finished.sheet, lines) });
+      const saved = await mutateSheet(orderId, kind, (sheet) => {
+        const finished = finishSheet(sheet, lines, actor);
+        if (!finished.ok) throw new UserFacingError(finished.message, 409);
+        return { sheet: finished.sheet, result: null };
+      });
+      return json({ ok: true, view: buildPullView(saved.sheet, lines) });
     }
 
     return json({ error: "That action is not on the pull sheet." }, 400);
