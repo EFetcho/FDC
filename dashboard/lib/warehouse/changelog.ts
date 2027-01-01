@@ -1,7 +1,10 @@
+import { UserFacingError } from "../errors";
 import { store } from "../store";
 
 const KEY = "warehouse:rfid:changelog";
+const REV_KEY = "warehouse:rfid:changelog:rev";
 const LIMIT = 200;
+const SAVE_TRIES = 12;
 
 export type RfidChange = {
   id: string;
@@ -38,19 +41,27 @@ export async function loadChanges(): Promise<RfidChange[]> {
   return parseList(await store.get(KEY));
 }
 
+async function mutateChanges(change: (list: RfidChange[]) => RfidChange[]): Promise<RfidChange[]> {
+  for (let attempt = 0; attempt < SAVE_TRIES; attempt += 1) {
+    const rev = await store.getRev(REV_KEY);
+    const list = parseList(await store.get(KEY));
+    const next = change(list);
+    if (await store.cas(KEY, REV_KEY, rev, JSON.stringify(next))) return next;
+  }
+  throw new UserFacingError("Someone else saved a conversion at the same time. Try again.", 409);
+}
+
 export async function appendChange(change: RfidChange): Promise<RfidChange[]> {
-  const list = await loadChanges();
-  const next = [change, ...list].slice(0, LIMIT);
-  await store.set(KEY, JSON.stringify(next));
-  return next;
+  return mutateChanges((list) => [change, ...list].slice(0, LIMIT));
 }
 
 export async function markUndone(id: string): Promise<RfidChange | null> {
-  const list = await loadChanges();
-  const found = list.find((item) => item.id === id);
-  if (!found) return null;
-  found.undone = true;
-  await store.set(KEY, JSON.stringify(list));
+  let found: RfidChange | null = null;
+  await mutateChanges((list) => {
+    found = list.find((item) => item.id === id) ?? null;
+    if (found) found.undone = true;
+    return list;
+  });
   return found;
 }
 

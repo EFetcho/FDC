@@ -12,7 +12,7 @@ import { jobListPath, jobPagePath, jobScopeFromParam } from "../../../../lib/war
 import { includeStatus } from "../../../../lib/warehouse/orders";
 import { buildPullView, createSheet } from "../../../../lib/warehouse/pull-sheet";
 import { sheetLinesForGroups } from "../../../../lib/warehouse/scan-catalog";
-import { readSheet, saveSheet } from "../../../../lib/warehouse/pull-store";
+import { createSheetIfMissing, readSheet } from "../../../../lib/warehouse/pull-store";
 
 export const dynamic = "force-dynamic";
 
@@ -35,8 +35,7 @@ export default async function WarehouseSheetPage({
 
   let sheet = existing;
   if (!sheet) {
-    sheet = createSheet(orderId, kind);
-    await saveSheet(sheet);
+    sheet = await createSheetIfMissing(createSheet(orderId, kind));
   }
   const view = buildPullView(sheet, await sheetLinesForGroups(job.groups));
   const title = job.order.eventName || job.order.name;

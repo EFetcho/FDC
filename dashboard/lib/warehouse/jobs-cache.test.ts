@@ -3,7 +3,7 @@ import test from "node:test";
 import { store } from "../store.ts";
 import { dateKey, zonedDateTime } from "../time.ts";
 import { ORDER_STATUS, type JobKind } from "./orders.ts";
-import { clearOrderCache, clearProductCache, jobListCacheKey, loadJob, loadJobList, type JobLoader } from "./jobs.ts";
+import { clearOrderCache, clearProductCache, jobListCacheKey, loadJob, loadJobList, refreshWarehouseLists, type JobLoader } from "./jobs.ts";
 import { invalidateOrderLines } from "./line-cache.ts";
 import { sendWarehouseAdd } from "./warehouse-adds.ts";
 
@@ -231,6 +231,45 @@ test("a saved job list returns immediately and one refresh runs behind it", () =
     } finally {
       for (const work of pending.splice(0)) await work().catch(() => undefined);
       await clearOrderCache();
+      restore("LASSO_API_KEY", previous);
+    }
+  }));
+
+test("a failed manual refresh keeps the last good job list", () =>
+  solo(async () => {
+    const previous = process.env.LASSO_API_KEY;
+    process.env.LASSO_API_KEY = "test-key";
+    let fail = false;
+    const rows = [rawOrder("41", "9601", ORDER_STATUS.confirmed, TODAY)];
+    const loader: JobLoader = {
+      now: () => NOW,
+      list: async () => {
+        if (fail) throw new Error("down");
+        return rows;
+      },
+      get: async (url) => {
+        const id = url.split("/").pop() ?? "";
+        return { status: 200, body: { name: `Event ${id}`, client: { id: 4, name: "Saved Client" } } };
+      },
+      defer: () => undefined,
+    };
+    try {
+      await clearOrderCache();
+      await store.del("warehouse:joblist:refresh-warning");
+      await forgetNames(["9601"]);
+      const first = await loadJobList("pull", false, false, loader);
+      assert.equal(first.groups[0]?.jobs[0]?.orderId, "41");
+      fail = true;
+      const refreshed = await refreshWarehouseLists(loader);
+      assert.equal(refreshed.ok, false);
+      assert.match(refreshed.warning ?? "", /Couldn't refresh, showing copy from /);
+      const kept = await loadJobList("pull", false, false, loader);
+      assert.equal(kept.groups[0]?.jobs[0]?.orderId, "41");
+      assert.equal(kept.groups[0]?.jobs[0]?.name, "Event 9601");
+      assert.match(kept.warning ?? "", /Couldn't refresh, showing copy from /);
+    } finally {
+      await clearOrderCache();
+      await store.del("warehouse:joblist:refresh-warning");
       restore("LASSO_API_KEY", previous);
     }
   }));
