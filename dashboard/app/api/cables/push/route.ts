@@ -33,17 +33,24 @@ export async function POST(request: Request) {
         preview,
         message: "Dry run only. This sample show is not in Lasso, so nothing was written.",
         createdLineIds: [],
+        added: [],
+        alreadyThere: [],
+        failed: [],
+        rolledBack: false,
+        leftoverLineIds: [],
         totalBefore: detail.show.total,
         totalAfter: detail.show.total,
       });
     }
     const result = await pushCablePackage({
       orderId,
+      roomId,
       roomName,
       pkg: view.pkg,
       live,
     });
-    if (result.sent) await rememberPushedLines(orderId, roomId, result.createdLineIds);
+    if (result.createdLineIds.length > 0) await rememberPushedLines(orderId, roomId, result.createdLineIds);
+    if (result.failed.length > 0) return json({ ...result, error: result.message }, 502);
     return json(result);
   } catch (error) {
     return errorResponse(error);
