@@ -1,30 +1,33 @@
 import { redirect } from "next/navigation";
 import { currentSession } from "../cookies";
+import { loadTeam } from "../crm/db";
 import { readCrmSession, type CrmSession } from "../crm/session";
 import { UserFacingError } from "../errors";
-import { accountGrant, grantAllows, homePath, keepsCrmSignIn } from "../permissions";
+import { grantAllows, homePath } from "../permissions";
 import { dateKey } from "../time";
-
-function needsOperationsSession(email: string): boolean {
-  return Boolean(accountGrant(email) && !keepsCrmSignIn(email));
-}
+import {
+  crmSessionMayOpenTasks,
+  needsOperationsSession,
+  operationsSessionMayOpenTasks,
+  resolveTasksAccess,
+} from "./access";
 
 async function tasksSession(): Promise<CrmSession | null> {
   const ops = await currentSession();
-  if (ops?.stage === "full" && needsOperationsSession(ops.email) && grantAllows(ops.email, "tasks")) {
-    return {
-      email: ops.email,
-      name: ops.name || accountGrant(ops.email)?.name || ops.email,
-      role: "WAREHOUSE",
-      demo: ops.demo,
-      exp: ops.exp,
-    };
+  const crm = await readCrmSession();
+  let team: Awaited<ReturnType<typeof loadTeam>> = [];
+  if (ops && operationsSessionMayOpenTasks(ops) && !needsOperationsSession(ops.email) && !crmSessionMayOpenTasks(crm)) {
+    try {
+      team = await loadTeam();
+    } catch {
+      team = [];
+    }
   }
-  const session = await readCrmSession();
-  if (!session) return null;
-  if (needsOperationsSession(session.email)) return null;
-  if (accountGrant(session.email) && !grantAllows(session.email, "tasks")) return null;
-  return session;
+  return resolveTasksAccess({ crm, ops, team });
+}
+
+export async function readTasksSession(): Promise<CrmSession | null> {
+  return tasksSession();
 }
 
 export async function requireTasksPage(): Promise<{ session: CrmSession; today: string }> {

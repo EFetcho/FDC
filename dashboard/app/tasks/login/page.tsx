@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import ThemeToggle from "../../../components/ThemeToggle";
 import { demoMode, sessionSecret } from "../../../lib/config";
 import { allowedDomains } from "../../../lib/crm/access";
+import { readTasksSession } from "../../../lib/tasks/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +16,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function TasksLoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (await readTasksSession()) redirect("/tasks");
   const params = await searchParams;
   const error = params.error ? ERRORS[params.error] : undefined;
   const demo = demoMode();
@@ -35,7 +38,7 @@ export default async function TasksLoginPage({ searchParams }: { searchParams: P
           <img className="logo" src="/brand/logo" alt="FDC Event Technology" />
           <h1>Tasks</h1>
           <p className="lead">
-            The Slack lists, in one place. Sign in with Google. Accounts on {domains.map((domain) => `@${domain}`).join(" and ")} can enter. This is the same sign-in as the sales CRM.
+            The Slack lists, in one place. Sign in with Google. Accounts on {domains.map((domain) => `@${domain}`).join(" and ")} can enter. A finished operations dashboard sign-in also opens Tasks. Sales accounts can use the same Google sign-in as the CRM.
           </p>
           {error ? <p className="error">{error}</p> : null}
           {demo ? (
