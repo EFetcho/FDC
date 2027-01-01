@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import WiringBoard from "./WiringBoard";
 import type { TitleMeta } from "./SignalDiagram";
 import type { CableLine, CablePackage, CustomLine, GearLine, LineOverride, RoomAnswers } from "../../lib/cable-package/types";
@@ -14,6 +14,15 @@ type Preview = {
   writesEnabled: boolean;
   refused: string | null;
   lines: { productId: number; name: string; quantity: number; post: Record<string, unknown>; patch: Record<string, unknown> }[];
+};
+
+type PushLine = { name: string; quantity: number; productId: number; lineId?: string };
+type PushFailed = { name: string; productId: number; reason: string };
+type PushOutcome = {
+  added: PushLine[];
+  alreadyThere: PushLine[];
+  failed: PushFailed[];
+  rolledBack: boolean;
 };
 
 export default function RoomPlanner({
@@ -51,8 +60,11 @@ export default function RoomPlanner({
   const [customLines, setCustomLines] = useState<CustomLine[]>(initialCustomLines);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pushing, setPushing] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [pushOutcome, setPushOutcome] = useState<PushOutcome | null>(null);
   const [addSku, setAddSku] = useState(choices[0]?.id ?? 0);
+  const pushLock = useRef(false);
 
   const gearSummary = useMemo(() => {
     const counts = new Map<string, number>();
@@ -71,7 +83,11 @@ export default function RoomPlanner({
       body: JSON.stringify(body),
     });
     const data = (await response.json().catch(() => ({}))) as { error?: string } & Record<string, unknown>;
-    if (!response.ok) throw new Error(data.error || "That did not save.");
+    if (!response.ok) {
+      const error = new Error(data.error || "That did not save.") as Error & { data?: Record<string, unknown> };
+      error.data = data;
+      throw error;
+    }
     return data;
   }
 
@@ -104,16 +120,40 @@ export default function RoomPlanner({
   }
 
   async function dryRun(live: boolean) {
+    if (pushLock.current) return;
+    pushLock.current = true;
     setBusy(true);
+    setPushing(live);
     setStatus("");
+    if (live) setPushOutcome(null);
     try {
       await post("/api/cables/plans", { orderId, roomId, answers, overrides, customLines });
       const data = await post("/api/cables/push", { orderId, roomId, live });
       setPreview(data.preview as Preview);
+      if (live && data.dryRun !== true) {
+        setPushOutcome({
+          added: Array.isArray(data.added) ? (data.added as PushLine[]) : [],
+          alreadyThere: Array.isArray(data.alreadyThere) ? (data.alreadyThere as PushLine[]) : [],
+          failed: Array.isArray(data.failed) ? (data.failed as PushFailed[]) : [],
+          rolledBack: data.rolledBack === true,
+        });
+      }
       setStatus(typeof data.message === "string" ? data.message : "Preview ready.");
     } catch (error) {
+      const data = error instanceof Error ? (error as Error & { data?: Record<string, unknown> }).data : undefined;
+      if (live && data && (Array.isArray(data.added) || Array.isArray(data.failed))) {
+        setPreview((data.preview as Preview) ?? preview);
+        setPushOutcome({
+          added: Array.isArray(data.added) ? (data.added as PushLine[]) : [],
+          alreadyThere: Array.isArray(data.alreadyThere) ? (data.alreadyThere as PushLine[]) : [],
+          failed: Array.isArray(data.failed) ? (data.failed as PushFailed[]) : [],
+          rolledBack: data.rolledBack === true,
+        });
+      }
       setStatus(error instanceof Error ? error.message : "The Lasso preview could not be built.");
     } finally {
+      pushLock.current = false;
+      setPushing(false);
       setBusy(false);
     }
   }
@@ -412,9 +452,54 @@ export default function RoomPlanner({
             Dry-run preview
           </button>
           <button className="ghost" type="button" onClick={() => void dryRun(true)} disabled={busy || locked}>
-            Push to Lasso
+            {pushing ? "Pushing…" : "Push to Lasso"}
           </button>
         </div>
+        {status ? <p className="cable-why">{status}</p> : null}
+        {pushOutcome ? (
+          <div className="cable-push-result">
+            <p>
+              Added {pushOutcome.added.length}. Already on the order: {pushOutcome.alreadyThere.length}. Failed: {pushOutcome.failed.length}.
+              {pushOutcome.rolledBack ? " Lines added in that push were removed." : ""}
+            </p>
+            {pushOutcome.added.length > 0 ? (
+              <div>
+                <p className="cable-why">Added</p>
+                <ul>
+                  {pushOutcome.added.map((line) => (
+                    <li key={`added-${line.lineId ?? line.productId}-${line.name}`}>
+                      {line.quantity} × {line.name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {pushOutcome.alreadyThere.length > 0 ? (
+              <div>
+                <p className="cable-why">Already there</p>
+                <ul>
+                  {pushOutcome.alreadyThere.map((line) => (
+                    <li key={`there-${line.lineId ?? line.productId}-${line.name}`}>
+                      {line.quantity} × {line.name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {pushOutcome.failed.length > 0 ? (
+              <div>
+                <p className="cable-why">Failed</p>
+                <ul>
+                  {pushOutcome.failed.map((line) => (
+                    <li key={`failed-${line.productId}-${line.name}`}>
+                      {line.name}: {line.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {preview ? (
           <div>
             <p>

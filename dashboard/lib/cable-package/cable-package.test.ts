@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canOpenCables } from "./access.ts";
-import { applyEdits, assertCatalogLines, calculatePackage, suggestAnswers } from "./calculate.ts";
+import { applyEdits, assertCatalogLines, calculatePackage, pushableLines, suggestAnswers } from "./calculate.ts";
 import { catalogItem, requireSku, skuByName } from "./catalog.ts";
 import { ledCableMath } from "./led.ts";
 import {
@@ -13,6 +13,7 @@ import {
   type LassoCall,
 } from "./lasso-write.ts";
 import { groupRooms, parseCopies, parseDimensions } from "./rooms.ts";
+import type { CablePushStore } from "./push-record.ts";
 import { spareCount } from "./spares.ts";
 import { buildRoomWiring, CABLE_COLORS } from "./wiring.ts";
 import { layoutSheet } from "./wiring-layout.ts";
@@ -20,6 +21,26 @@ import type { GearLine, ParsedRoom, RawGroup } from "./types.ts";
 
 function gear(name: string, quantity: number, quoteOnly = false): GearLine {
   return { productId: "1", name, quantity, quoteOnly, internalOnly: false, groupId: "g", groupName: "Room" };
+}
+
+function memoryRecords(): CablePushStore {
+  const kv = new Map<string, string>();
+  return {
+    async get(key) {
+      return kv.get(key) ?? null;
+    },
+    async set(key, value) {
+      kv.set(key, value);
+    },
+    async setNx(key, value) {
+      if (kv.has(key)) return false;
+      kv.set(key, value);
+      return true;
+    },
+    async del(key) {
+      kv.delete(key);
+    },
+  };
 }
 
 function room(partial: Partial<ParsedRoom> & { gear: GearLine[] }): ParsedRoom {
@@ -285,6 +306,9 @@ test("POST then PATCH runs only when the flag is on, and a locked order is refus
     if (call.method === "GET" && call.path.startsWith("/order_groups")) {
       return { status: 200, body: { results: [] } };
     }
+    if (call.method === "GET" && call.path.startsWith("/order_line_items")) {
+      return { status: 200, body: { results: [] } };
+    }
     if (call.method === "POST" && call.path === "/order_groups") {
       return { status: 201, body: { id: 77, name: call.body?.name } };
     }
@@ -292,18 +316,20 @@ test("POST then PATCH runs only when the flag is on, and a locked order is refus
       return { status: 201, body: [{ id: 900 + calls.length, rate: 5 }] };
     }
     if (call.method === "PATCH") return { status: 200, body: { id: 1, rate: 0 } };
+    if (call.method === "DELETE") return { status: 204, body: null };
     return { status: 404, body: null };
   };
 
+  const records = memoryRecords();
   delete process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE;
-  const dry = await pushCablePackage({ orderId: "183001", roomName: "Ballroom", pkg, live: true }, { transport });
+  const dry = await pushCablePackage({ orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true }, { transport, records });
   assert.equal(dry.dryRun, true);
   assert.equal(dry.sent, false);
   assert.equal(calls.some((call) => call.method === "POST" || call.method === "PATCH"), false);
 
   process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE = "true";
   calls.length = 0;
-  const live = await pushCablePackage({ orderId: "183001", roomName: "Ballroom", pkg, live: true }, { transport });
+  const live = await pushCablePackage({ orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true }, { transport, records });
   assert.equal(live.sent, true);
   const posts = calls.filter((call) => call.method === "POST" && call.path === "/order_line_items");
   const patches = calls.filter((call) => call.method === "PATCH");
@@ -321,7 +347,7 @@ test("POST then PATCH runs only when the flag is on, and a locked order is refus
     return { status: 500, body: null };
   };
   calls.length = 0;
-  const locked = await pushCablePackage({ orderId: "159330", roomName: "GS", pkg, live: true }, { transport: lockedTransport });
+  const locked = await pushCablePackage({ orderId: "159330", roomId: "gs", roomName: "GS", pkg, live: true }, { transport: lockedTransport, records });
   assert.equal(locked.sent, false);
   assert.match(locked.message, /locked/i);
   assert.equal(calls.some((call) => call.method !== "GET"), false);
@@ -341,12 +367,18 @@ test("a total change after the write is reported", async () => {
       reads += 1;
       return { status: 200, body: { list_price: reads === 1 ? 100 : 140, charge_total_locked: false } };
     }
-    if (call.method === "GET") return { status: 200, body: { results: [{ id: 5, name: "Cable Package — Room" }] } };
+    if (call.method === "GET" && call.path.startsWith("/order_groups")) {
+      return { status: 200, body: { results: [{ id: 5, name: "Cable Package — Room" }] } };
+    }
+    if (call.method === "GET" && call.path.startsWith("/order_line_items")) {
+      return { status: 200, body: { results: [] } };
+    }
     if (call.method === "POST") return { status: 201, body: { id: 44 } };
+    if (call.method === "DELETE") return { status: 204, body: null };
     return { status: 200, body: { id: 44, rate: 0 } };
   };
   await assert.rejects(
-    () => pushCablePackage({ orderId: "1", roomName: "Room", pkg, live: true }, { transport }),
+    () => pushCablePackage({ orderId: "1", roomId: "room", roomName: "Room", pkg, live: true }, { transport, records: memoryRecords() }),
     /total changed/,
   );
   if (previous === undefined) delete process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE;
@@ -411,6 +443,233 @@ test("an HDMI-only switcher keeps laptop feeds on HDMI and does not invent SDI c
   const sheet = buildRoomWiring(parsed, suggestAnswers(parsed)).video;
   assert.ok(sheet?.links.some((item) => item.kind === "hdmi"));
   assert.equal(sheet?.devices.some((device) => /HDMI to SDI/i.test(device.model)), false);
+});
+
+type MockLine = {
+  id: number;
+  order: number;
+  order_group: number;
+  product: number;
+  quantity: number;
+  rate: number;
+  charge_quantity: number;
+  internal_only: boolean;
+};
+
+function mockLasso(options?: {
+  failProductId?: number;
+  timeoutProductId?: number;
+  hideLinesUntilRetry?: boolean;
+  holdFirstPost?: Promise<void>;
+}) {
+  const groups: { id: number; name: string; order: number }[] = [];
+  const lines: MockLine[] = [];
+  const calls: LassoCall[] = [];
+  let nextId = 500;
+  let held = false;
+  let hideLines = false;
+  const transport = async (call: LassoCall) => {
+    calls.push(call);
+    if (call.method === "GET" && call.path.startsWith("/orders/")) {
+      return { status: 200, body: { id: 183001, list_price: 5000, charge_total_locked: false } };
+    }
+    if (call.method === "GET" && call.path.startsWith("/order_groups")) {
+      return { status: 200, body: { results: groups } };
+    }
+    if (call.method === "GET" && call.path.startsWith("/order_line_items")) {
+      if (hideLines) return { status: 502, body: null };
+      return { status: 200, body: { results: lines } };
+    }
+    if (call.method === "POST" && call.path === "/order_groups") {
+      const created = { id: nextId++, name: String(call.body?.name ?? ""), order: Number(call.body?.order ?? 0) };
+      groups.push(created);
+      return { status: 201, body: created };
+    }
+    if (call.method === "POST" && call.path === "/order_line_items") {
+      if (options?.holdFirstPost && !held) {
+        held = true;
+        await options.holdFirstPost;
+      }
+      const product = Number(call.body?.product);
+      if (options?.failProductId != null && product === options.failProductId) {
+        return { status: 502, body: { error: "nope" } };
+      }
+      const created: MockLine = {
+        id: nextId++,
+        order: Number(call.body?.order ?? 0),
+        order_group: Number(call.body?.order_group ?? 0),
+        product,
+        quantity: Number(call.body?.quantity ?? 0),
+        rate: 5,
+        charge_quantity: 0,
+        internal_only: true,
+      };
+      lines.push(created);
+      if (options?.timeoutProductId != null && product === options.timeoutProductId) {
+        if (options.hideLinesUntilRetry) hideLines = true;
+        throw new Error("network timeout");
+      }
+      return { status: 201, body: [created] };
+    }
+    if (call.method === "PATCH") {
+      const id = Number(call.path.split("/").pop());
+      const line = lines.find((row) => row.id === id);
+      if (line) {
+        line.rate = 0;
+        line.charge_quantity = 0;
+        if (typeof call.body?.quantity === "number") line.quantity = call.body.quantity;
+      }
+      return { status: 200, body: { id, rate: 0 } };
+    }
+    if (call.method === "DELETE") {
+      const id = Number(call.path.split("/").pop());
+      const index = lines.findIndex((row) => row.id === id);
+      if (index >= 0) lines.splice(index, 1);
+      return { status: 204, body: null };
+    }
+    return { status: 404, body: null };
+  };
+  return {
+    transport,
+    lines,
+    groups,
+    calls,
+    revealLines() {
+      hideLines = false;
+    },
+  };
+}
+
+async function withWriteFlag<T>(run: () => Promise<T>): Promise<T> {
+  const previous = process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE;
+  process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE = "true";
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE;
+    else process.env.ENABLE_CABLE_PACKAGE_LASSO_WRITE = previous;
+  }
+}
+
+test("pressing Push twice does not add the same cable lines again", async () => {
+  await withWriteFlag(async () => {
+    const parsed = room({ gear: [gear("QSC K8.2 8\" Powered Active Speaker", 2)] });
+    const pkg = calculatePackage(parsed, { ...suggestAnswers(parsed), tier: "small", walkwayCrossings: 0 });
+    const desired = pushableLines(pkg);
+    assert.ok(desired.length > 1);
+    const lasso = mockLasso();
+    const records = memoryRecords();
+    const first = await pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: lasso.transport, records },
+    );
+    assert.equal(first.sent, true);
+    assert.equal(first.added.length, desired.length);
+    assert.equal(first.alreadyThere.length, 0);
+    assert.equal(lasso.lines.length, desired.length);
+
+    const second = await pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: lasso.transport, records },
+    );
+    assert.equal(second.sent, true);
+    assert.equal(second.added.length, 0);
+    assert.equal(second.alreadyThere.length, desired.length);
+    assert.equal(lasso.lines.length, desired.length);
+    assert.match(second.message, /Already on the order/);
+  });
+});
+
+test("a retry after a timeout does not duplicate the line Lasso already created", async () => {
+  await withWriteFlag(async () => {
+    const parsed = room({ gear: [gear("QSC K8.2 8\" Powered Active Speaker", 2)] });
+    const pkg = calculatePackage(parsed, { ...suggestAnswers(parsed), tier: "small", walkwayCrossings: 0 });
+    const desired = pushableLines(pkg);
+    const timeoutProductId = desired[0]?.productId as number;
+    const lasso = mockLasso({ timeoutProductId, hideLinesUntilRetry: true });
+    const records = memoryRecords();
+    const first = await pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: lasso.transport, records },
+    );
+    assert.equal(first.sent, false);
+    assert.equal(first.failed.length, 1);
+    assert.equal(lasso.lines.filter((line) => line.product === timeoutProductId).length, 1);
+
+    lasso.revealLines();
+    const retry = await pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: lasso.transport, records },
+    );
+    assert.equal(retry.sent, true);
+    assert.equal(lasso.lines.length, desired.length);
+    assert.equal(lasso.lines.filter((line) => line.product === timeoutProductId).length, 1);
+    assert.ok(retry.alreadyThere.some((line) => line.productId === timeoutProductId));
+  });
+});
+
+test("a failure midway rolls back lines from that run, and a retry does not duplicate", async () => {
+  await withWriteFlag(async () => {
+    const parsed = room({ gear: [gear("QSC K8.2 8\" Powered Active Speaker", 2)] });
+    const pkg = calculatePackage(parsed, { ...suggestAnswers(parsed), tier: "small", walkwayCrossings: 0 });
+    const desired = pushableLines(pkg);
+    assert.ok(desired.length > 2);
+    const failProductId = desired[2]?.productId as number;
+    const lasso = mockLasso({ failProductId });
+    const records = memoryRecords();
+    const failed = await pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: lasso.transport, records },
+    );
+    assert.equal(failed.sent, false);
+    assert.equal(failed.failed.length, 1);
+    assert.equal(failed.rolledBack, true);
+    assert.equal(lasso.lines.length, 0);
+    assert.match(failed.message, /Added 0/);
+    assert.match(failed.message, /Failed: 1/);
+
+    const retryLasso = mockLasso();
+    retryLasso.groups.push(...lasso.groups);
+    const retry = await pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: retryLasso.transport, records },
+    );
+    assert.equal(retry.sent, true);
+    assert.equal(retry.added.length, desired.length);
+    assert.equal(retryLasso.lines.length, desired.length);
+  });
+});
+
+test("a concurrent push for the same room is refused while the first is running", async () => {
+  await withWriteFlag(async () => {
+    const parsed = room({ gear: [gear("QSC K8.2 8\" Powered Active Speaker", 2)] });
+    const pkg = calculatePackage(parsed, { ...suggestAnswers(parsed), tier: "small", walkwayCrossings: 0 });
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const lasso = mockLasso({ holdFirstPost: hold });
+    const records = memoryRecords();
+    const first = pushCablePackage(
+      { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+      { transport: lasso.transport, records },
+    );
+    const started = Date.now();
+    while (!lasso.calls.some((call) => call.method === "POST" && call.path === "/order_line_items") && Date.now() - started < 1000) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await assert.rejects(
+      () =>
+        pushCablePackage(
+          { orderId: "183001", roomId: "ballroom", roomName: "Ballroom", pkg, live: true },
+          { transport: lasso.transport, records },
+        ),
+      /already running/,
+    );
+    release();
+    const done = await first;
+    assert.equal(done.sent, true);
+  });
 });
 
 test("cable access is Eric and warehouse staff, never the kiosk or sales-only accounts", () => {
