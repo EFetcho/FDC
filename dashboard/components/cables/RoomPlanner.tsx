@@ -341,7 +341,7 @@ export default function RoomPlanner({
             <tbody>
               {pkg.lines.map((line) => (
                 <tr key={line.id}>
-                  <td>
+                  <td data-label="Item">
                     {line.pullNote ? <span className="cable-note">Pull note · </span> : null}
                     {line.pullNote ? (
                       line.name
@@ -363,8 +363,8 @@ export default function RoomPlanner({
                       onChange={(event) => editLine(line, { notes: event.target.value })}
                     />
                   </td>
-                  <td>{line.productId ?? "—"}</td>
-                  <td>
+                  <td data-label="SKU">{line.productId ?? "—"}</td>
+                  <td data-label="Qty">
                     <input
                       type="number"
                       min={0}
@@ -372,12 +372,12 @@ export default function RoomPlanner({
                       onChange={(event) => editLine(line, { quantity: Math.max(0, Number(event.target.value) || 0) })}
                     />
                   </td>
-                  <td>
+                  <td data-label="Base + spare">
                     {line.base} + {line.spare}
                     {copies > 1 ? ` × ${copies}` : ""}
                   </td>
-                  <td className="cable-why">{line.why}</td>
-                  <td className="no-print">
+                  <td className="cable-why" data-label="Why">{line.why}</td>
+                  <td className="no-print" data-label="Remove">
                     <button className="ghost" type="button" onClick={() => removeLine(line)}>
                       Remove
                     </button>
@@ -433,14 +433,14 @@ export default function RoomPlanner({
               <tbody>
                 {preview.lines.map((line) => (
                   <tr key={`${line.productId}-${line.name}`}>
-                    <td>
+                    <td data-label="Product">
                       {line.name} ({line.productId})
                     </td>
-                    <td>{line.quantity}</td>
-                    <td>
+                    <td data-label="Qty">{line.quantity}</td>
+                    <td data-label="POST">
                       <code>{JSON.stringify(line.post)}</code>
                     </td>
-                    <td>
+                    <td data-label="PATCH">
                       <code>{JSON.stringify(line.patch)}</code>
                     </td>
                   </tr>

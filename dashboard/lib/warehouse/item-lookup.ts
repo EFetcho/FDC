@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { UserFacingError } from "../errors";
 import { store } from "../store";
 import {
@@ -38,17 +39,22 @@ export type LookupDeps = {
   sleep?: (ms: number) => Promise<void>;
   cache?: LookupCache;
   pageLimit?: number;
+  defer?: (work: () => Promise<void>) => void;
 };
 
 export const LOOKUP_INDEX_TTL_SECONDS = 120;
+/** Last good item list, kept so a scan does not wait when the short cache expires. */
+export const LOOKUP_INDEX_STALE_TTL_SECONDS = 60 * 60 * 24;
 export const LOOKUP_MATCH_LIMIT = 30;
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 250;
 const CHUNK_SIZE = 500;
 const META_KEY = "warehouse:lasso:serialized-lookup:v1";
+const META_STALE_KEY = "warehouse:lasso:serialized-lookup:stale:v1";
 const CHUNK_PREFIX = "warehouse:lasso:serialized-lookup:v1:chunk:";
 const LOCK_KEY = "warehouse:lasso:serialized-lookup:lock";
+let refreshingIndex = false;
 
 const KIND_ORDER: Record<MatchKind, number> = {
   rfid: 0,
@@ -178,9 +184,7 @@ function parseRows(raw: string): IndexRow[] | null {
   }
 }
 
-async function readIndex(cache: LookupCache): Promise<IndexRow[] | null> {
-  const meta = parseMeta(await cache.get(META_KEY));
-  if (!meta) return null;
+async function readIndexFromMeta(cache: LookupCache, meta: IndexMeta): Promise<IndexRow[] | null> {
   if (meta.chunks === 0) return meta.total === 0 ? [] : null;
   const parts = await Promise.all(Array.from({ length: meta.chunks }, (_, index) => cache.get(chunkKey(index))));
   const rows: IndexRow[] = [];
@@ -194,21 +198,68 @@ async function readIndex(cache: LookupCache): Promise<IndexRow[] | null> {
   return rows;
 }
 
+async function readIndex(cache: LookupCache, stale = false): Promise<IndexRow[] | null> {
+  const meta = parseMeta(await cache.get(stale ? META_STALE_KEY : META_KEY));
+  if (!meta) return null;
+  return readIndexFromMeta(cache, meta);
+}
+
 async function writeIndex(cache: LookupCache, rows: IndexRow[]): Promise<void> {
-  const previous = parseMeta(await cache.get(META_KEY));
+  const previous = parseMeta(await cache.get(META_STALE_KEY)) ?? parseMeta(await cache.get(META_KEY));
   const chunks: IndexRow[][] = [];
   for (let index = 0; index < rows.length; index += CHUNK_SIZE) chunks.push(rows.slice(index, index + CHUNK_SIZE));
-  await Promise.all(chunks.map((chunk, index) => cache.set(chunkKey(index), JSON.stringify(chunk), LOOKUP_INDEX_TTL_SECONDS)));
-  await cache.set(
-    META_KEY,
-    JSON.stringify({ chunks: chunks.length, total: rows.length, fetchedAt: new Date().toISOString() } satisfies IndexMeta),
-    LOOKUP_INDEX_TTL_SECONDS,
-  );
+  const meta = JSON.stringify({ chunks: chunks.length, total: rows.length, fetchedAt: new Date().toISOString() } satisfies IndexMeta);
+  await Promise.all(chunks.map((chunk, index) => cache.set(chunkKey(index), JSON.stringify(chunk), LOOKUP_INDEX_STALE_TTL_SECONDS)));
+  await cache.set(META_KEY, meta, LOOKUP_INDEX_TTL_SECONDS);
+  await cache.set(META_STALE_KEY, meta, LOOKUP_INDEX_STALE_TTL_SECONDS);
   if (previous && previous.chunks > chunks.length && cache.del) {
     await Promise.all(
       Array.from({ length: previous.chunks - chunks.length }, (_, index) => cache.del?.(chunkKey(chunks.length + index)) ?? Promise.resolve()),
     );
   }
+}
+
+function deferIndexRefresh(deps: LookupDeps | undefined, work: () => Promise<void>): void {
+  if (deps?.defer) {
+    deps.defer(work);
+    return;
+  }
+  const safe = () =>
+    work().catch((error) => {
+      console.error("Item list refresh failed", error instanceof Error ? error.message : error);
+    });
+  try {
+    after(safe);
+  } catch {
+    void safe();
+  }
+}
+
+async function rebuildIndex(deps: LookupDeps | undefined, cache: LookupCache): Promise<IndexRow[]> {
+  const records = await fetchSerializedPages(deps);
+  const rows = records.map(toLookupIndexRow).filter((row): row is IndexRow => Boolean(row));
+  await writeIndex(cache, rows);
+  return rows;
+}
+
+function scheduleIndexRefresh(deps: LookupDeps | undefined, cache: LookupCache): void {
+  if (refreshingIndex) return;
+  refreshingIndex = true;
+  deferIndexRefresh(deps, async () => {
+    try {
+      if (cache.setNx) {
+        const locked = await cache.setNx(LOCK_KEY, "1", 90);
+        if (!locked) return;
+      }
+      try {
+        await rebuildIndex(deps, cache);
+      } finally {
+        if (cache.del) await cache.del(LOCK_KEY);
+      }
+    } finally {
+      refreshingIndex = false;
+    }
+  });
 }
 
 /**
@@ -253,11 +304,16 @@ export async function fetchSerializedPages(deps?: LookupDeps): Promise<Record<st
   return rows;
 }
 
-/** Slim index of serialized items, served from the short cache when it is still fresh. */
+/** Slim index of serialized items. Fresh cache is instant; an expired list is served while it reloads. */
 export async function loadLookupIndex(deps?: LookupDeps): Promise<IndexRow[]> {
   const cache = deps?.cache ?? store;
   const cached = await readIndex(cache);
   if (cached) return cached;
+  const stale = await readIndex(cache, true);
+  if (stale) {
+    scheduleIndexRefresh(deps, cache);
+    return stale;
+  }
   const sleep = deps?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   let locked = false;
   if (cache.setNx) {
@@ -265,16 +321,13 @@ export async function loadLookupIndex(deps?: LookupDeps): Promise<IndexRow[]> {
     if (!locked) {
       for (let attempt = 0; attempt < 40; attempt += 1) {
         await sleep(250);
-        const ready = await readIndex(cache);
+        const ready = (await readIndex(cache)) ?? (await readIndex(cache, true));
         if (ready) return ready;
       }
     }
   }
   try {
-    const records = await fetchSerializedPages(deps);
-    const rows = records.map(toLookupIndexRow).filter((row): row is IndexRow => Boolean(row));
-    await writeIndex(cache, rows);
-    return rows;
+    return await rebuildIndex(deps, cache);
   } finally {
     if (locked && cache.del) await cache.del(LOCK_KEY);
   }

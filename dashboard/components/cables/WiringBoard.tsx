@@ -62,10 +62,10 @@ function PullSummary({ pkg }: { pkg: CablePackage }) {
       <tbody>
         {pkg.lines.map((line) => (
           <tr key={line.id}>
-            <td>{line.productId ?? "Pull note"}</td>
-            <td>{line.name}</td>
-            <td>{line.quantity}</td>
-            <td>
+            <td data-label="SKU">{line.productId ?? "Pull note"}</td>
+            <td data-label="Item">{line.name}</td>
+            <td data-label="Qty">{line.quantity}</td>
+            <td data-label="Base + spare">
               {line.base} + {line.spare}
             </td>
           </tr>

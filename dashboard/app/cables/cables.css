@@ -115,6 +115,26 @@
 @media (max-width: 800px) {
   .cable-grid { grid-template-columns: 1fr; }
   .cable-top { flex-direction: column; }
+  .cable-table, .cable-table tbody, .cable-table tr, .cable-table td { display: block; width: 100%; }
+  .cable-table thead { display: none; }
+  .cable-table tr {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    background: var(--card);
+  }
+  .cable-table td { border: 0; padding: 6px 0; }
+  .cable-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .cable-table select, .cable-table input { width: 100%; }
+  .cable-table code { display: block; overflow-wrap: anywhere; white-space: pre-wrap; }
 }
 
 @media print {

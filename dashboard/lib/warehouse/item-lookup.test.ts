@@ -283,4 +283,33 @@ test("the index cache serves a second read without another list", async () => {
     restore("LASSO_API_KEY", previous);
   }
 });
+
+test("an expired item list is served while the reload runs in the background", async () => {
+  const previous = process.env.LASSO_API_KEY;
+  process.env.LASSO_API_KEY = "test-key";
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1;
+    return json({ count: 1, results: [{ id: 7, asset_serial_code: "FD-7", manufacturer_serial_number: "H-7" }] });
+  };
+  const cache = memoryCache();
+  const pending: Array<() => Promise<void>> = [];
+  try {
+    const first = await loadLookupIndex({ fetchImpl, cache, sleep: async () => undefined });
+    await cache.del?.("warehouse:lasso:serialized-lookup:v1");
+    const stale = await loadLookupIndex({
+      fetchImpl,
+      cache,
+      sleep: async () => undefined,
+      defer: (work) => pending.push(work),
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(stale, first);
+    assert.equal(pending.length, 1);
+    await pending[0]!();
+    assert.equal(calls, 2);
+  } finally {
+    restore("LASSO_API_KEY", previous);
+  }
+});
 });
