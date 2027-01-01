@@ -176,9 +176,16 @@ export async function setProjectPlStatus(input: {
   await writeIndexStatus(storedIndex, input.lassoEventId, status);
   await writeEventStatus(input.lassoEventId, status);
 
-  const overrides = withStatusOverride(await readStatusOverrides(), input.lassoEventId, status, input.updatedBy, updatedAt);
-  await store.set(PL_STATUS_OVERRIDES_KEY, JSON.stringify(overrides));
-  return { lassoEventId: input.lassoEventId, status, updatedAt };
+  const overridesKey = PL_STATUS_OVERRIDES_KEY;
+  const overridesRevKey = `${PL_STATUS_OVERRIDES_KEY}:rev`;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const rev = await store.getRev(overridesRevKey);
+    const overrides = withStatusOverride(await readStatusOverrides(), input.lassoEventId, status, input.updatedBy, updatedAt);
+    if (await store.cas(overridesKey, overridesRevKey, rev, JSON.stringify(overrides))) {
+      return { lassoEventId: input.lassoEventId, status, updatedAt };
+    }
+  }
+  throw new UserFacingError("Someone else updated project status at the same time. Try again.", 409);
 }
 
 export function projectPlShowNames(index: ProjectPlIndex): string[] {

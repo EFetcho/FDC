@@ -1,11 +1,23 @@
+import { UserFacingError } from "../errors";
 import { store } from "../store";
 import type { JobKind } from "./orders";
 import type { PullSheet, SheetStatus } from "./pull-sheet";
 
-const KEY = "warehouse:pull-sheets";
+/** Older deployments stored every sheet in this one blob. Reads still fall back to it. */
+const LEGACY_KEY = "warehouse:pull-sheets";
+const INDEX_KEY = "warehouse:pull-sheets:index";
+const SAVE_TRIES = 12;
 
 export function sheetSlot(orderId: string, kind: JobKind): string {
   return `${orderId}:${kind}`;
+}
+
+function sheetKey(slot: string): string {
+  return `warehouse:pull-sheet:v1:${slot}`;
+}
+
+function sheetRevKey(slot: string): string {
+  return `${sheetKey(slot)}:rev`;
 }
 
 function asStatus(value: unknown): SheetStatus | null {
@@ -36,8 +48,17 @@ function clean(value: unknown): PullSheet | null {
   };
 }
 
-async function readMap(): Promise<Record<string, PullSheet>> {
-  const raw = await store.get(KEY);
+function parseSheet(raw: string | null): PullSheet | null {
+  if (!raw) return null;
+  try {
+    return clean(JSON.parse(raw) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+async function readLegacyMap(): Promise<Record<string, PullSheet>> {
+  const raw = await store.get(LEGACY_KEY);
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -53,17 +74,73 @@ async function readMap(): Promise<Record<string, PullSheet>> {
   }
 }
 
+type SheetRecord = { sheet: PullSheet | null; rev: number };
+
+async function readRecord(orderId: string, kind: JobKind): Promise<SheetRecord> {
+  const slot = sheetSlot(orderId, kind);
+  const raw = await store.get(sheetKey(slot));
+  const sheet = parseSheet(raw);
+  if (sheet) return { sheet, rev: await store.getRev(sheetRevKey(slot)) };
+  const legacy = (await readLegacyMap())[slot] ?? null;
+  return { sheet: legacy, rev: await store.getRev(sheetRevKey(slot)) };
+}
+
+async function writeRecord(sheet: PullSheet, expectedRev: number): Promise<boolean> {
+  const slot = sheetSlot(sheet.orderId, sheet.kind);
+  const saved = await store.cas(sheetKey(slot), sheetRevKey(slot), expectedRev, JSON.stringify(sheet));
+  if (saved) await store.sadd(INDEX_KEY, slot);
+  return saved;
+}
+
 export async function readAllSheets(): Promise<Record<string, PullSheet>> {
-  return readMap();
+  const map = await readLegacyMap();
+  const slots = new Set([...Object.keys(map), ...(await store.smembers(INDEX_KEY))]);
+  await Promise.all(
+    [...slots].map(async (slot) => {
+      const sheet = parseSheet(await store.get(sheetKey(slot)));
+      if (sheet) map[slot] = sheet;
+    }),
+  );
+  return map;
 }
 
 export async function readSheet(orderId: string, kind: JobKind): Promise<PullSheet | null> {
-  const map = await readMap();
-  return map[sheetSlot(orderId, kind)] ?? null;
+  return (await readRecord(orderId, kind)).sheet;
 }
 
 export async function saveSheet(sheet: PullSheet): Promise<void> {
-  const map = await readMap();
-  map[sheetSlot(sheet.orderId, sheet.kind)] = sheet;
-  await store.set(KEY, JSON.stringify(map));
+  const slot = sheetSlot(sheet.orderId, sheet.kind);
+  await store.replace(sheetKey(slot), sheetRevKey(slot), JSON.stringify(sheet));
+  await store.sadd(INDEX_KEY, slot);
+}
+
+/** Opens a sheet once. A second opener keeps the sheet that landed first. */
+export async function createSheetIfMissing(sheet: PullSheet): Promise<PullSheet> {
+  const existing = await readSheet(sheet.orderId, sheet.kind);
+  if (existing) return existing;
+  const slot = sheetSlot(sheet.orderId, sheet.kind);
+  const saved = await store.cas(sheetKey(slot), sheetRevKey(slot), 0, JSON.stringify(sheet));
+  if (saved) {
+    await store.sadd(INDEX_KEY, slot);
+    return sheet;
+  }
+  return (await readSheet(sheet.orderId, sheet.kind)) ?? sheet;
+}
+
+/**
+ * Re-reads the latest sheet, applies `change`, and retries when another save landed first.
+ * Two people scanning different jobs, or the same job, no longer overwrite each other.
+ */
+export async function mutateSheet<T>(
+  orderId: string,
+  kind: JobKind,
+  change: (sheet: PullSheet) => { sheet: PullSheet; result: T } | Promise<{ sheet: PullSheet; result: T }>,
+): Promise<{ sheet: PullSheet; result: T }> {
+  for (let attempt = 0; attempt < SAVE_TRIES; attempt += 1) {
+    const current = await readRecord(orderId, kind);
+    if (!current.sheet) throw new UserFacingError("Open the sheet before scanning.", 409);
+    const next = await change(current.sheet);
+    if (await writeRecord(next.sheet, current.rev)) return next;
+  }
+  throw new UserFacingError("Someone else saved this sheet at the same time. Try again.", 409);
 }

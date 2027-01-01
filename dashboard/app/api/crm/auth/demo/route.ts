@@ -3,7 +3,7 @@ import { appOrigin, demoMode } from "../../../../../lib/config";
 import { errorResponse, json } from "../../../../../lib/guard";
 import { assertSameOrigin } from "../../../../../lib/guard";
 import { resolveRole } from "../../../../../lib/crm/access";
-import { ensureMember, loadCrm, recordSignIn, saveCrm } from "../../../../../lib/crm/db";
+import { ensureMember, loadCrm, mutateCrm, recordSignIn } from "../../../../../lib/crm/db";
 import { CRM_COOKIE, createCrmToken, crmCookieOptions } from "../../../../../lib/crm/session";
 import { landingPath } from "../../../../../lib/warehouse/access";
 
@@ -23,13 +23,14 @@ export async function POST(request: Request) {
     const choice = form.get("as");
     const as = choice === "sales" ? "sales" : choice === "warehouse" ? "warehouse" : "admin";
     const person = PEOPLE[as];
-    const db = await loadCrm();
-    await ensureMember(db, person);
+    let db = await ensureMember(await loadCrm(), person);
     if (as === "warehouse") {
       const member = db.team.find((item) => item.email === person.email);
       if (member && member.role !== "WAREHOUSE") {
-        member.role = "WAREHOUSE";
-        await saveCrm(db);
+        db = (await mutateCrm((fresh) => {
+          const row = fresh.team.find((item) => item.email === person.email);
+          if (row) row.role = "WAREHOUSE";
+        })).db;
       }
     }
     await recordSignIn(person);
